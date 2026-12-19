@@ -1,0 +1,502 @@
+import Foundation
+import SwiftUI
+import AppKit
+
+enum Route: Hashable {
+    case overview
+    case category(Category)
+}
+
+/// Per-page UI state: filter, grouping, selection, which groups are collapsed / fully shown.
+struct PageState: Equatable {
+    var filter: ItemFilter
+    var groupBy: GroupBy
+    var selection: Selection
+    /// User overrides of the default (context groups start collapsed, others open).
+    var collapsed: [String: Bool] = [:]
+    /// Groups showing every row instead of the first `rowLimit`.
+    var expanded: Set<String> = []
+    /// Item whose detail panel is open (one per page); a row click toggles it.
+    var detail: String?
+    /// Active column sort, always shown on its header; starts at the category's default.
+    var sort: ColumnSort
+
+    static let rowLimit = 6
+
+    init(category: Category, items: [CleanItem]) {
+        filter = ItemFilter.defaultFor(items)
+        groupBy = GroupBy.defaultFor(category)
+        selection = Selection()  // nothing is picked until the user ticks it (SPEC §3)
+        sort = ColumnSort.defaultFor(category)
+    }
+
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+}
+
+/// Outcome of one clean, shown as a banner after the Executor returns.
+struct CleanReport: Equatable {
+    var done: Int
+    var skipped: Int
+    var failed: Int
+    var bytes: Int64
+    /// A few "title: reason" lines for skipped/failed items.
+    var notes: [String]
+
+    /// True for a simulator shutdown report ("Shut down 1 · skipped 0 · failed 0").
+    var shutdown = false
+    /// Dev build: nothing was run, only recorded.
+    var dryRun = false
+
+    init(outcomes: [ExecutionOutcome], shutdown: Bool = false) {
+        self.shutdown = shutdown
+        dryRun = outcomes.contains(where: \.dryRun)
+        done = outcomes.filter { $0.result == .done }.count
+        skipped = outcomes.filter { $0.result == .skipped }.count
+        failed = outcomes.filter { $0.result == .failed }.count
+        bytes = outcomes.filter { $0.result == .done }.reduce(0) { $0 + ($1.item.bytes ?? 0) }
+        notes = outcomes.filter { $0.result != .done }.prefix(4).map { "\($0.item.title): \($0.reason)" }
+    }
+
+    var summary: String {
+        let tail = dryRun ? L(" · dry run, nothing changed") : ""
+        if shutdown { return L("Shut down \(done) · skipped \(skipped) · failed \(failed)") + tail }
+        return tail.isEmpty ? plainSummary : plainSummary + tail
+    }
+
+    private var plainSummary: String {
+        L("Cleaned \(done) · skipped \(skipped) · failed \(failed)")
+            + (bytes > 0 ? " · \(Fmt.bytes(bytes))" : "")
+    }
+}
+
+@MainActor
+final class SweeperStore: ObservableObject {
+    let provider: ScanProvider
+    var now: () -> Date
+
+    @Published var route: Route = .overview
+
+    /// The Settings popup over the main window (DESIGN §4). Changes save at once; the rescans they
+    /// need run when it closes (`onSettingsClosed`).
+    @Published private(set) var showingSettings = false
+    var onSettingsClosed: (() -> Void)?
+
+    func closeSettings() {
+        guard showingSettings else { return }
+        showingSettings = false
+        onSettingsClosed?()
+    }
+
+    /// Settings changed the project folders: rescan everything.
+    func scanSettingsSaved() { rescan() }
+    @Published private(set) var scans: [Category: CategoryScan] = [:] { didSet { cachedOverview = nil } }
+    /// `overview` is read by every redraw of the window and the menu: computed once per scan change.
+    private var cachedOverview: OverviewStats?
+    @Published private(set) var scanning: Set<Category> = []
+    /// True from the start of a scan until its `.completed` event.
+    @Published private(set) var isScanning = false
+    /// Categories of the current scan that have not reported `.finished` yet.
+    @Published private(set) var pendingScan: Set<Category> = []
+    private var scanTotal = 0
+    @Published private(set) var lastScan: Date?
+    @Published private(set) var disk: DiskStatus?
+    @Published private(set) var history: [HistoryEntry] = []
+    @Published var pages: [Category: PageState] = [:]
+    /// The confirmation sheet being shown, if any.
+    @Published var confirm: ConfirmModel?
+    /// The "Shut down simulator?" sheet, if shown. Separate from `confirm`: a shutdown is not a clean.
+    @Published var shutdown: ShutdownModel?
+    @Published private(set) var isCleaning = false
+    @Published var report: CleanReport?
+    /// Free space when the last scan finished, for "−1.2 GB since 09:48".
+    @Published private(set) var diskAtScan: DiskStatus?
+    /// Categories whose folders changed after their last scan, with when that was first noticed.
+    @Published private(set) var changed: [Category: Date] = [:]
+    /// Free-space samples and per-scan category totals (overview chart and sparklines).
+    @Published private(set) var trendSamples: [TrendSample] = []
+    @Published var trendRange: TrendRange = .week
+    /// Cleanup history sheet: open, and which run (minute) to scroll to.
+    @Published private(set) var showingHistory = false
+    @Published private(set) var historyFocus: Int?
+
+    /// Opens the history sheet, scrolled to the run at `date` when given (chart marker, card row).
+    func openHistory(at date: Date? = nil) {
+        historyFocus = date.map(CleanupRun.minute(of:))
+        showingHistory = true
+    }
+
+    func closeHistory() { showingHistory = false }
+    /// Whether the live reading is running (the overview shows LIVE only then).
+    @Published private(set) var isLive = false
+
+    private var scanTask: Task<Void, Never>?
+    private let trend: TrendStore
+    private var liveTimer: Timer?
+    private var watcher: AnyObject?
+
+    init(provider: ScanProvider, now: @escaping () -> Date = Date.init) {
+        self.provider = provider
+        self.now = now
+        trend = provider.makeTrendStore()
+        trendSamples = trend.samples
+    }
+
+    // MARK: Live (free space every few seconds, folder watching)
+
+    static let liveInterval: TimeInterval = 5
+
+    /// Starts the live reading of free space and the folder watch (main window open).
+    func startLive() {
+        guard liveTimer == nil else { return }
+        isLive = true
+        let t = Timer(timeInterval: Self.liveInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in self?.tickLive() }
+        }
+        t.tolerance = 1
+        RunLoop.main.add(t, forMode: .common)
+        liveTimer = t
+        watcher = provider.watchChanges(categories) { [weak self] c in
+            Task { @MainActor in self?.noteChange(c) }
+        }
+    }
+
+    static func visiblyDifferent(_ a: DiskStatus?, _ b: DiskStatus?) -> Bool {
+        guard let a, let b else { return (a == nil) != (b == nil) }
+        let step: Int64 = 50_000_000
+        if a.name != b.name || a.totalBytes != b.totalBytes || a.others.map(\.name) != b.others.map(\.name) { return true }
+        if abs(a.freeBytes - b.freeBytes) >= step { return true }
+        return zip(a.others, b.others).contains { abs($0.freeBytes - $1.freeBytes) >= step }
+    }
+
+    func stopLive() {
+        liveTimer?.invalidate()
+        liveTimer = nil
+        watcher = nil
+        isLive = false
+    }
+
+    /// One live tick: re-read free space, and keep a sample every 15 minutes for the chart.
+    func tickLive() {
+        let fresh = provider.diskStatus()
+        // Publishing redraws the whole window: only when the change can be seen (≥ 50 MB).
+        if Self.visiblyDifferent(fresh, disk) { disk = fresh }
+        if let d = fresh, trend.needsPeriodicSample(now: now()) { record(TrendSample(date: now(), freeBytes: d.freeBytes)) }
+    }
+
+    /// A watched folder changed. Ignored while that category is being scanned or a clean runs
+    /// (our own writes), and for categories never scanned.
+    func noteChange(_ c: Category) {
+        guard !isPending(c), !isCleaning, scans[c] != nil, changed[c] == nil else { return }
+        changed[c] = now()
+    }
+
+    private func record(_ sample: TrendSample) {
+        trend.append(sample)
+        trendSamples = trend.samples
+    }
+
+    /// Per category for the trend: the cleanable count always, the byte total when sizes are known.
+    private func categoryValues() -> [String: Double] {
+        var out: [String: Double] = [:]
+        // Only categories measured to the end: a total read while sizes are still coming in made the
+        // trend jump (simulators 9.5 → 139 GB in minutes) and would look like growth.
+        for card in overview.cards where !isPending(card.category) && !isMeasuring(card.category) {
+            out[TrendMath.key(card.category, bytes: false)] = Double(card.selectableCount)
+            if card.hasBytes { out[TrendMath.key(card.category, bytes: true)] = Double(card.totalBytes) }
+        }
+        return out
+    }
+
+    /// Agent categories in sidebar order, then the user's files (DESIGN §8).
+    var categories: [Category] { Self.agentOrder + Category.fileCategories }
+    static let agentOrder: [Category] = [.simulators, .caches, .sessions, .build, .worktrees, .agentData]
+
+    /// Off categories are not scanned; the user's files start off (SPEC §13).
+    func isEnabled(_ c: Category) -> Bool { provider.enabledCategories.contains(c) }
+
+    /// Growth watching (SPEC §9.2): a category finished measuring / a scan ended (wired by the app).
+    var onCategoryComplete: ((Category) -> Void)?
+    var onScanCompleted: (() -> Void)?
+    /// The row opened from a growth notice or the overview: highlighted for a few seconds.
+    @Published var highlighted: String?
+    /// What growth watching found (SPEC §9.2), kept current by `GrowthMonitor`.
+    @Published var growth = GrowthState()
+    /// Opens a growth finding (wired to `GrowthMonitor.open`, which also marks it seen).
+    var onOpenGrowth: ((String?, Category?) -> Void)?
+
+    func openGrowth(itemID: String?, category: Category?) {
+        if let h = onOpenGrowth { h(itemID, category); return }
+        guard let c = category else { return }
+        route = .category(c)
+        if let id = itemID { focus(itemID: id, in: c) }
+    }
+
+    /// An item's size history from the ledger (detail chart), with its latest profile.
+    func growthHistory(_ itemID: String) -> (points: [SizePoint], profile: ItemProfile?) {
+        guard let e = provider.ledger?.snapshot.items[itemID] else { return ([], nil) }
+        return (e.points, e.profile)
+    }
+
+    /// Shows an item: its group expanded, its detail open, the row highlighted.
+    func focus(itemID: String, in c: Category) {
+        update(c) { p in
+            p.detail = itemID
+            p.filter = .all
+        }
+        highlighted = itemID
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            if self?.highlighted == itemID { self?.highlighted = nil }
+        }
+    }
+
+    /// Opens Settings on a tab (wired by the app; nil in tests and snapshots).
+    var onOpenSettings: ((SettingsTab?) -> Void)?
+
+    /// Shows the Settings popup; nil keeps the tab it was last on.
+    func openSettings(_ tab: SettingsTab? = nil) {
+        onOpenSettings?(tab)
+        showingSettings = true
+    }
+
+    /// "Turn on and scan" on an off page (screen 21): turns the category on and scans it. This is
+    /// the first time the app reads its folder, so macOS may ask for access now.
+    func enable(_ c: Category) {
+        provider.setEnabled(c, true)
+        categoryToggled(c, on: true)
+    }
+
+    /// Opening a category page: an enabled category with no results and nothing scanning it (its
+    /// results were dropped, or its scan never ran) is scanned now rather than shown as "Nothing found".
+    func ensureScanned(_ c: Category) {
+        guard isEnabled(c), scans[c] == nil, !isPending(c), !isCleaning, lastScan != nil else { return }
+        if isScanning { rescan() } else { rescan(c) }
+    }
+
+    /// A category was turned on or off (here or in Settings): scan it, or forget its results.
+    func categoryToggled(_ c: Category, on: Bool) {
+        objectWillChange.send()
+        if on {
+            if isScanning { rescan() } else { rescan(c) }
+        } else {
+            scans[c] = nil
+            pages[c] = nil
+            changed[c] = nil
+            pendingScan.remove(c)
+            scanning.remove(c)
+        }
+    }
+
+    // MARK: Scanning
+
+    /// Rescans `only` (every category when nil). A partial rescan while a full scan runs becomes a full one.
+    func rescan(only: [Category]? = nil) {
+        let cats = (only == nil || isScanning) ? categories : only!
+        scanTask?.cancel()
+        beginScan(cats)
+        disk = provider.diskStatus()
+        history = provider.recentHistory()
+        let stream = provider.scan(categories: cats)
+        scanTask = Task { [weak self] in
+            for await event in stream {
+                guard let self, !Task.isCancelled else { return }
+                self.apply(event)
+            }
+        }
+    }
+
+    /// Rescans one category (the card's "Rescan this" after its folders changed).
+    func rescan(_ c: Category) {
+        guard !isScanning else { return }
+        scanTask?.cancel()
+        beginScan([c])
+        let stream = provider.scan(categories: [c])
+        scanTask = Task { [weak self] in
+            for await event in stream {
+                guard let self, !Task.isCancelled else { return }
+                // A one-category rescan keeps the overall "scanned at" time of the last full scan.
+                if case .completed = event { self.finishPartialScan(); continue }
+                self.apply(event)
+            }
+        }
+    }
+
+    private func finishPartialScan() {
+        scanning.removeAll()
+        pendingScan.removeAll()
+        isScanning = false
+        scanTotal = 0
+    }
+
+    /// Marks a scan of `cats` as running (called by `rescan`; tests and snapshots call it directly).
+    func beginScan(_ cats: [Category]) {
+        isScanning = true
+        pendingScan = Set(cats)
+        scanTotal = cats.count
+    }
+
+    /// Whether `c` is being (re)scanned right now; its numbers may be stale until it finishes.
+    func isPending(_ c: Category) -> Bool { scanning.contains(c) || pendingScan.contains(c) }
+
+    /// Listed but sizes not measured yet: the headline would be an item count, so show a spinner.
+    func isMeasuring(_ c: Category) -> Bool { scans[c]?.measuringSizes ?? false }
+
+    /// Categories finished out of the current scan, for the progress bar.
+    var scanProgress: (done: Int, total: Int) {
+        let total = max(scanTotal, pendingScan.count)
+        return (total - pendingScan.count, total)
+    }
+
+    /// Applies one scan event (also used by tests and snapshots to load data synchronously).
+    func apply(_ event: UIScanEvent) {
+        switch event {
+        case .started(let c):
+            scanning.insert(c)
+            isScanning = true
+        case .finished(let scan):
+            scanning.remove(scan.category)
+            pendingScan.remove(scan.category)
+            changed[scan.category] = nil
+            scans[scan.category] = scan
+            if var page = pages[scan.category] {
+                page.selection.prune(to: scan.items)
+                pages[scan.category] = page
+            } else {
+                pages[scan.category] = PageState(category: scan.category, items: scan.items)
+            }
+            if scan.complete { onCategoryComplete?(scan.category) }
+        case .completed(let date):
+            scanning.removeAll()
+            pendingScan.removeAll()
+            isScanning = false
+            scanTotal = 0
+            lastScan = date
+            disk = provider.diskStatus()
+            diskAtScan = disk
+            if let d = disk { record(TrendSample(date: date, freeBytes: d.freeBytes, categoryValues: categoryValues())) }
+            onScanCompleted?()
+        }
+    }
+
+    func load(_ scans: [CategoryScan], at date: Date) {
+        disk = provider.diskStatus()
+        history = provider.recentHistory()
+        for s in scans { apply(.finished(s)) }
+        apply(.completed(date))
+    }
+
+    // MARK: Page helpers
+
+    func scan(_ c: Category) -> CategoryScan { scans[c] ?? CategoryScan(category: c, items: []) }
+
+    func page(_ c: Category) -> PageState {
+        pages[c] ?? PageState(category: c, items: scan(c).items)
+    }
+
+    func update(_ c: Category, _ change: (inout PageState) -> Void) {
+        var p = page(c)
+        change(&p)
+        pages[c] = p
+    }
+
+    func groups(_ c: Category) -> [DisplayGroup] {
+        let p = page(c)
+        let groups = CategoryGrouping.groups(for: scan(c), filter: p.filter, groupBy: p.groupBy, home: provider.displayHome)
+        return groups.map { g in var g = g; g.rows = p.sort.sorted(g.rows); return g }
+    }
+
+    func selectedItems(_ c: Category) -> [CleanItem] { page(c).selection.items(in: scan(c).items) }
+
+    var overview: OverviewStats {
+        if let o = cachedOverview { return o }
+        let o = OverviewStats(scans: scans, categories: categories)
+        cachedOverview = o
+        return o
+    }
+
+    // MARK: Cleaning (every path goes through the provider's Executor)
+
+    func requestClean(_ c: Category) {
+        let items = selectedItems(c)
+        // Not while this category is being rescanned: the selection may be about to change.
+        guard !items.isEmpty, !isPending(c) else { return }
+        confirm = ConfirmModel(items: items)
+    }
+
+    /// "Clean N safe items" on the overview: safe items without a confirmation gate.
+    func requestSafeClean() {
+        let items = overview.safeCleanItems
+        guard !items.isEmpty, !isScanning else { return }
+        confirm = ConfirmModel(items: items)
+    }
+
+    func cancelConfirm() { confirm = nil }
+
+    /// Runs the confirmed items through the Executor off the main thread, then rescans.
+    func runConfirmed() {
+        guard let model = confirm, model.canConfirm, !isCleaning else { return }
+        let items = model.items.filter(\.isSelectable)
+        confirm = nil
+        guard !items.isEmpty else { return }
+        isCleaning = true
+        let executor = provider.makeExecutor()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let outcomes = executor.execute(items, trigger: .manual)
+            await self?.finishClean(outcomes)
+        }
+    }
+
+    private func finishClean(_ outcomes: [ExecutionOutcome]) {
+        isCleaning = false
+        report = CleanReport(outcomes: outcomes)
+        rescan()
+    }
+
+    // MARK: Shutting simulators down (manual only, through the Executor)
+
+    /// "Shut down…" on a Booted row. Not tied to the selection: kept rows stay unselectable.
+    func requestShutdown(_ items: [CleanItem]) {
+        let model = ShutdownModel(items: items)
+        guard !model.items.isEmpty, !isCleaning, !isPending(.simulators) else { return }
+        shutdown = model
+    }
+
+    func cancelShutdown() { shutdown = nil }
+
+    /// Runs the confirmed shutdowns (trigger manual), then rescans the Simulators category.
+    func runShutdown() {
+        guard let model = shutdown, model.canConfirm, !isCleaning else { return }
+        let requests = model.requests
+        shutdown = nil
+        guard !requests.isEmpty else { return }
+        isCleaning = true
+        let executor = provider.makeExecutor()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let outcomes = executor.execute(requests, trigger: .manual)
+            await self?.finishShutdown(outcomes)
+        }
+    }
+
+    private func finishShutdown(_ outcomes: [ExecutionOutcome]) {
+        isCleaning = false
+        report = CleanReport(outcomes: outcomes, shutdown: true)
+        rescan(only: [.simulators])
+    }
+
+    // MARK: Finder / browser (read-only)
+
+    func revealInFinder(_ paths: [String]) {
+        let urls = paths.filter { FileManager.default.fileExists(atPath: $0) }.map { URL(fileURLWithPath: $0) }
+        guard !urls.isEmpty else { NSSound.beep(); return }
+        NSWorkspace.shared.activateFileViewerSelecting(urls)
+    }
+
+    func copyPath(_ path: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(path, forType: .string)
+    }
+
+    func openRemote(_ display: String) {
+        guard let url = URL(string: "https://" + display) else { return }
+        NSWorkspace.shared.open(url)
+    }
+}

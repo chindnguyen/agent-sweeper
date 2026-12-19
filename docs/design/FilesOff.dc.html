@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Sweeper — Agent Sweeper — Your files (off)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+a{color:#F5A524}a:hover{color:#FFC765}
+.si{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:3px;font-size:13px;color:#E4E2DA;text-decoration:none}
+.si .n{margin-left:auto;font-size:12px;color:#9A9890;font-variant-numeric:tabular-nums}
+.card{background:#101218;border-radius:4px;box-shadow:0 0 0 1px #1E212B;padding:16px;display:flex;flex-direction:column;gap:10px}
+.b{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:3px}
+.b.safe{background:#0F1F14;color:#7BD88F}.b.rev{background:#1F1B0C;color:#E6C84F}.b.keep{background:#161922;color:#9A9890}
+.btn{font:inherit;font-size:13px;border:0;border-radius:3px;padding:6px 14px;cursor:pointer}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{font-size:11px;font-weight:600;color:#9A9890;text-align:left;padding:6px 12px;border-bottom:1px solid #1E212B;background:#0E1016}
+.t td{padding:8px 12px;border-bottom:1px solid #161922;vertical-align:middle}
+.t tbody tr:last-child td{border-bottom:0}
+.gh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1E212B}
+.chip{font-size:11px;padding:1px 7px;border-radius:5px;background:#161922;color:#C9C7BE;font-family:'IBM Plex Mono',monospace}
+.lk{font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
+.b{font-family:'IBM Plex Mono',monospace!important;text-transform:uppercase;letter-spacing:.05em;border-radius:3px!important;font-size:10.5px!important;font-weight:600!important}
+.t th{font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-weight:500!important;color:#85837B!important}
+input[type=number],select{background:#0E1016!important;color:#E4E2DA!important;border-color:#2A2E3A!important}
+.chip{border-radius:3px!important;color:#F5A524!important;background:#17140C!important}
+.t th:first-child,.t td:first-child{width:40px;padding-left:0;padding-right:0;text-align:center}
+.t th button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.t th[aria-sort] button{color:#F5A524}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover td{box-shadow:inset 0 0 0 999px rgba(255,255,255,.04)}
+.gh{padding:10px 10px 10px 0!important;cursor:pointer}
+.gh:hover{background:rgba(255,255,255,.04)}
+.ck{width:40px;flex:none;display:flex;justify-content:center}
+.lastc{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.abar{position:sticky;bottom:0;flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#101218;border-radius:4px;box-shadow:0 0 0 1px #2A2E3A,0 6px 14px rgba(0,0,0,.5)}
+.abar.inline{box-shadow:0 0 0 1px #1E212B}
+</style>
+</helmet>
+<!-- Screen 21: a "Your files" category while it is off (the default). The sidebar shows OFF in mono; the page explains what is read and asks before any access. Screenshots uses the same layout with its own copy. -->
+<div style="width:1280px;height:800px;box-sizing:border-box;padding:24px;background:#05060A;display:flex">
+<div style="flex:1;min-height:0;display:flex;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #2A2E3A,0 20px 50px rgba(0,0,0,.6);background:#101218">
+<aside style="width:240px;flex:none;background:#161922;border-right:1px solid #1E212B;display:flex;flex-direction:column;padding:14px 10px;gap:2px">
+<div style="display:flex;gap:8px;padding:2px 6px 16px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:50%;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:50%;background:#28c840"></span></div>
+<div style="display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:600;color:#E4E2DA;padding:0 6px 14px;letter-spacing:-.01em"><svg width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true" style="flex:none"><rect x="100" y="100" width="824" height="824" rx="185" fill="#0B0C10" stroke="#2A2E3A" stroke-width="24"/><path d="M286 340 L466 512 L286 684" fill="none" stroke="#F5A524" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/><rect x="524" y="648" width="236" height="72" rx="14" fill="#F5A524"/><rect x="606" y="520" width="52" height="52" rx="8" fill="#F5A524" opacity=".75"/><rect x="692" y="430" width="40" height="40" rx="7" fill="#F5A524" opacity=".5"/><rect x="756" y="352" width="28" height="28" rx="5" fill="#F5A524" opacity=".28"/></svg><span><span style="color:#F5A524">agent</span><span style="color:#85837B">/</span>sweeper</span></div>
+<a href="OverviewLive.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg><span style="">Overview</span><span class="n">30.2 GB</span></a>
+<div style="font-size:10.5px;font-weight:500;color:#85837B;padding:14px 10px 4px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em">Categories</div>
+<a href="Category.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></svg><span style="">iOS Simulators</span><span class="n">140 GB</span></a>
+<a href="Caches.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg><span style="">Caches &amp; downloads</span><span class="n">32.2 GB</span></a>
+<a href="Sessions.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3z"/><path d="M6 8h4M6 10.5h4"/></svg><span style="">Session history</span><span class="n">8.5 GB</span></a>
+<a href="Build.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M2.5 13.5l4-4M9 2.5l4.5 4.5-5 5L4 7.5z"/></svg><span style="">Xcode build cache</span><span class="n">1.9 GB</span></a>
+<a href="Worktrees.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-6 1.5-6 2.8"/></svg><span style="">Git worktrees</span><span class="n">0</span></a>
+<a href="AgentData.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v7H2z"/></svg><span style="">Unused agent data</span><span class="n">6.5 GB</span></a>
+<div style="font-size:10.5px;font-weight:500;color:#85837B;padding:14px 10px 4px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em">Your files</div>
+<a href="Installers.dc.html" class="si" aria-current="page" style="background:#F5A524;color:#0B0C10"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M2.5 5L8 2l5.5 3v6L8 14l-5.5-3z"/><path d="M2.5 5L8 8l5.5-3M8 8v6"/></svg>Installers<span class="n" style="color:#0B0C10">Off</span></a>
+<a href="Screenshots.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#85837B" stroke-width="1.5" aria-hidden="true"><path d="M2 5V2.5h2.5M11.5 2.5H14V5M14 11v2.5h-2.5M4.5 13.5H2V11"/><circle cx="8" cy="8" r="2.2"/></svg><span style="color:#9A9890">Screenshots</span><span class="n" style="font-family:'IBM Plex Mono',monospace;font-size:10.5px;letter-spacing:.06em;color:#85837B">Off</span></a>
+<div style="margin-top:auto;padding:12px 10px 4px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font-size:12px"><span style="font-weight:600">Macintosh HD</span><span style="color:#9A9890">20 GB free</span></div>
+<div style="height:6px;border-radius:3px;background:#1E212B;overflow:hidden"><div style="width:98%;height:100%;background:#FF6B6B"></div></div>
+<div style="font-size:11px;color:#9A9890;font-family:'IBM Plex Mono',monospace">975/995 GB · External 51 GB free</div>
+</div>
+</aside>
+<main style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#0B0C10">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid #1E212B;background:#101218"><div style="display:flex;flex-direction:column;flex:1"><span style="font-size:15px;font-weight:600">Installers</span><span style="font-size:11px;color:#9A9890">Off · ~/Downloads is not read</span></div></header>
+<div style="flex:1;display:flex;align-items:center;justify-content:center;padding:24px"><div class="card" style="width:520px;padding:24px;gap:14px"><div style="display:flex;align-items:center;gap:10px"><svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M2.5 5L8 2l5.5 3v6L8 14l-5.5-3z"/><path d="M2.5 5L8 8l5.5-3M8 8v6"/></svg><span style="font-size:15px;font-weight:600">Clean up installers you&#39;re done with</span><span class="b keep" style="margin-left:auto">Off</span></div><span style="font-size:13px;color:#C9C7BE;line-height:1.5">Finds .dmg and .pkg files directly in ~/Downloads. An installer whose app is already installed at the same or a newer version, and that hasn&#39;t been opened for 7 days, is safe. Everything only goes to the Trash and is never cleaned automatically.</span><div style="display:flex;gap:8px;align-items:flex-start;padding:10px 12px;border-radius:3px;background:#0E1016;box-shadow:inset 0 0 0 1px #1E212B;font-size:12px;color:#9A9890"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true" style="flex:none;margin-top:1px"><rect x="3" y="7" width="10" height="7" rx="1"/><path d="M5 7V5a3 3 0 0 1 6 0v2"/></svg><span>macOS will ask to let Agent Sweeper read your Downloads folder when you turn this on. The app only reads names, sizes, dates and, for .dmg files, the version of the app inside; the disk image is attached read-only and detached right away.</span></div><div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" style="background:#101218;box-shadow:0 0 0 1px #2A2E3A">Open Settings</button><button class="btn" style="background:#F5A524;color:#0B0C10;font-weight:600">Turn on and scan installers</button></div></div></div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

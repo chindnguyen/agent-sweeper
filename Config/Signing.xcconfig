@@ -1,0 +1,10 @@
+// Code signing for local and release builds.
+//
+// The Apple developer team is not stored in the repo. Put yours in Config/Local.xcconfig
+// (git-ignored), one line:
+//
+//   DEVELOPMENT_TEAM = ABCDE12345
+//
+// Without it, Xcode signs the app to run locally only, which is enough to build and test.
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

@@ -1,0 +1,26 @@
+import XCTest
+
+final class ProcessRunnerTests: XCTestCase {
+    private func openDescriptors() -> Int {
+        (try? FileManager.default.contentsOfDirectory(atPath: "/dev/fd").count) ?? -1
+    }
+
+    /// Each command's pipes are closed when it returns: the timeout watchdog used to keep the process
+    /// and both pipes alive for the whole timeout, so a scan piled up thousands of open pipes and
+    /// spawning failed with "Bad file descriptor".
+    func testPipesAreClosedWhenACommandReturns() {
+        let runner = ProcessRunner()
+        _ = runner.run("/bin/echo", ["warm up"], environment: [:])
+        let before = openDescriptors()
+        for i in 0..<300 {
+            let r = runner.run("/bin/echo", ["\(i)"], environment: [:])
+            XCTAssertEqual(r.out, "\(i)")
+        }
+        XCTAssertLessThanOrEqual(openDescriptors(), before + 4, "pipes leaked")
+    }
+
+    func testTimeoutStillStopsAHungCommand() {
+        let r = ProcessRunner(timeout: 1).run("/bin/sleep", ["30"], environment: [:])
+        XCTAssertEqual(r.code, -2)
+    }
+}

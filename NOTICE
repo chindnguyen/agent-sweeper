@@ -1,0 +1,35 @@
+Agent Sweeper
+Copyright (C) 2026 chindnguyen (https://github.com/chindnguyen)
+
+This program is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License, version 3 only, as published by
+the Free Software Foundation. See the LICENSE file for the full text.
+
+Additional term under section 7(e) of the GNU GPL version 3
+------------------------------------------------------------
+
+This license does not grant any right to use the name "Agent Sweeper", the
+Agent Sweeper icon or logo, or any confusingly similar name or mark.
+
+The icon and logo artwork is not licensed under the GPL. All rights reserved.
+It is included so that the app can be built from source, and it covers these
+files:
+
+  Resources/Assets.xcassets/AppIcon.appiconset/
+  Resources/Assets.xcassets/MenuBarIcon.imageset/
+  docs/brand/app-icon.svg
+  docs/brand/menubar-glyph.svg
+
+You may use these files unmodified to build and run Agent Sweeper for
+yourself. A distributed modified version must replace them with its own
+artwork. The code that draws the logo
+(Sources/Design/Components/LogoMark.swift) is GPL like the rest of the code,
+but the logo it draws is part of the mark above.
+
+If you distribute a modified version of this program, you must give it a different
+name and a different icon, and you must not present it as Agent Sweeper or as
+endorsed by its authors. You may still state accurately that your version is
+based on Agent Sweeper.
+
+Third-party components keep their own licenses (for example, Sparkle is
+distributed under the MIT license).

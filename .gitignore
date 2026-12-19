@@ -1,0 +1,13 @@
+build/
+*.xcodeproj/
+Info.plist
+Config/Local.xcconfig
+.DS_Store
+xcuserdata/
+.vercel
+.env*
+
+# Internal notes: never pushed from the public repo
+docs/superpowers/
+docs/research/
+docs/IMPLEMENTATION_*.md

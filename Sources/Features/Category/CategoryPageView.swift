@@ -1,0 +1,305 @@
+import SwiftUI
+
+/// Screens 2 and 8–12: header with filter / group-by / rescan, banner, group cards, footer.
+struct CategoryPageView: View {
+    @ObservedObject var store: SweeperStore
+    let category: Category
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        if category.isUserFiles && !store.isEnabled(category) {
+            UserFilesOffView(store: store, category: category)
+        } else {
+            page
+                .onAppear { store.ensureScanned(category) }
+                .onChange(of: category) { store.ensureScanned($0) }
+        }
+    }
+
+    @ViewBuilder private var page: some View {
+        let scan = store.scan(category)
+        let page = store.page(category)
+        let groups = store.groups(category)
+        let counts = CategoryGrouping.counts(scan.items)
+        let selected = store.selectedItems(category)
+        let pending = store.isPending(category)
+
+        VStack(spacing: 0) {
+            PageHeader(title: CategoryCopy.title(category),
+                       subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
+                       progress: pending ? store.headerProgress : nil) {
+                FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
+                          selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
+                HStack(spacing: 6) {
+                    Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
+                    SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
+                               selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
+                }
+                RescanButton(store: store)
+            }
+
+            ActionScroll(padding: EdgeInsets(top: 24, leading: 24, bottom: 16, trailing: 24), spacing: 12) {
+                if let r = store.report { ReportBanner(report: r) { store.report = nil } }
+                if let why = scan.problem {
+                    Banner(kind: .danger, text: why + " " + L("Rescan to try again."))
+                }
+                if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
+                if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
+                if groups.isEmpty && pending {
+                    HStack(spacing: 8) {
+                        Spinner(size: 12)
+                        Text(L("Scanning…")).font(Typo.body).foregroundColor(p.accent)
+                    }
+                    .padding(.vertical, 20)
+                } else if groups.isEmpty && scan.problem == nil {
+                    Text(scan.items.isEmpty ? L("Nothing found.") : L("Nothing matches this filter."))
+                        .font(Typo.body).foregroundColor(p.secondary).padding(.vertical, 20)
+                }
+                Group {
+                    ForEach(groups) { g in
+                        GroupSection(store: store, category: category, group: g, scan: scan, page: page)
+                    }
+                }
+                // Previous results stay readable but faded, and cannot be acted on until the scan ends.
+                .opacity(pending ? 0.45 : 1)
+                .allowsHitTesting(!pending)
+            } bar: {
+                let bytes = selected.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+                (Text(L("Selected \(selected.count)")).font(Typo.bodySemibold)
+                 + Text(" · " + (category == .worktrees ? "\(selected.count) \(CategoryCopy.unit(category, selected.count))" : Fmt.bytes(bytes))).font(Typo.body))
+                    .foregroundColor(p.text)
+                    .monospacedDigit()
+                Spacer()
+                Button(L("Show in Finder")) { store.revealInFinder(selected.map(\.path)) }
+                    .buttonStyle(.sweep(.secondary))
+                    .disabled(selected.isEmpty)
+                let action = FooterAction.make(category: category, selected: selected)
+                Button(action.title) { store.requestClean(category) }
+                    .buttonStyle(.sweep(action.style == .danger ? .danger : .primary))
+                    .disabled(selected.isEmpty || store.isCleaning || pending)
+                // Deliberately no .keyboardShortcut(.defaultAction): Return never starts a clean.
+            }
+        }
+    }
+}
+
+/// One group card with its table.
+struct GroupSection: View {
+    @ObservedObject var store: SweeperStore
+    let category: Category
+    let group: DisplayGroup
+    let scan: CategoryScan
+    let page: PageState
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        let collapsed = page.isCollapsed(group)
+        GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: group.repo?.branch,
+                  status: group.status, meta: meta, amount: CategoryCopy.groupAmount(category, group), badge: group.badge,
+                  check: page.selection.state(of: group), checkDisabled: !group.hasSelectable, collapsed: collapsed,
+                  onToggleCollapse: { store.update(category) { $0.collapsed[group.id] = !collapsed } },
+                  onToggleCheck: { store.update(category) { $0.selection.toggle(group: group) } },
+                  onLink: link) {
+            table
+        }
+    }
+
+    private var icon: String {
+        switch group.kind {
+        case .repo: return Icons.repo
+        case .folder: return Icons.folder
+        case .noRepo: return group.hasSelectable ? Icons.folder : Icons.noRepo
+        case .flat: return Icons.category(category)
+        }
+    }
+
+    private var meta: [MetaPart] {
+        if let repo = group.repo {
+            var m: [MetaPart] = [.path(repo.path)]
+            if let r = repo.remoteDisplay { m.append(.remote(r, id: "remote")) }
+            m.append(.link(L("Show in Finder"), external: false, id: "finder"))
+            if let note = group.subtitle { m.append(.text(note)) }
+            return m
+        }
+        guard let s = group.subtitle else { return [] }
+        return s.components(separatedBy: " · ").map { part in
+            part.hasPrefix("~") || part.hasPrefix("/") || part.hasPrefix(".") ? .path(part) : .text(part)
+        }
+    }
+
+    private func link(_ id: String) {
+        guard let repo = group.repo else { return }
+        if id == "remote", let r = repo.remoteDisplay { store.openRemote(r) }
+        if id == "finder" { store.revealInFinder([repo.path]) }
+    }
+
+    // MARK: Table
+
+    private var columns: [(CategoryCopy.Column, CGFloat)] { CategoryCopy.columns(category) }
+
+    private var table: some View {
+        let expanded = page.expanded.contains(group.id)
+        let shown = expanded ? group.rows : Array(group.rows.prefix(PageState.rowLimit))
+        let hidden = group.rows.count - shown.count
+        return VStack(spacing: 0) {
+            ColumnsLayout(leading: ColumnsLayout.rowLeading, fractions: columns.map(\.1)) {
+                Color.clear.frame(height: 1)
+                ForEach(Array(columns.enumerated()), id: \.offset) { i, col in
+                    SortableColumnHeader(title: CategoryCopy.columnTitle(col.0, category),
+                                         alignment: col.0 == .size ? .trailing : .leading,
+                                         sortAscending: page.sort.column == col.0 ? page.sort.ascending : nil) {
+                        store.update(category) { $0.sort = ColumnSort.next(after: $0.sort, clicking: col.0) }
+                    }
+                    .padding(.leading, i == 0 ? 0 : 12)
+                    .padding(.trailing, 12)
+                }
+            }
+            .padding(.vertical, 6)
+            .background(p.panel)
+            .overlay(alignment: .bottom) { Rule(color: p.border) }
+
+            ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
+                rowWithDetail(item)
+                if i < shown.count - 1 { Rule(color: p.line) }
+            }
+            if hidden > 0 {
+                Rule(color: p.line)
+                Button { store.update(category) { $0.expanded.insert(group.id) } } label: {
+                    Text(CategoryCopy.moreRows(category, hidden: hidden, group: group))
+                        .font(Typo.small).foregroundColor(p.secondary)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.leading, ColumnsLayout.rowLeading).padding(.trailing, 14).padding(.top, 8).padding(.bottom, 10)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointer()
+            }
+        }
+    }
+
+    /// A row plus, when opened, its detail panel. Clicking the row opens or closes the panel; the
+    /// checkbox (and the panel's Select button) is how an item gets selected.
+    private func rowWithDetail(_ item: CleanItem) -> some View {
+        let on = page.selection.contains(item)
+        let open = page.detail == item.id
+        let highlighted = store.highlighted == item.id
+        return VStack(spacing: 0) {
+            row(item, open: open)
+            if open {
+                ItemDetailPanel(item: item,
+                                detail: ItemDetail.make(item, detail: scan.details[item.id], home: store.provider.displayHome),
+                                selected: on,
+                                onToggleSelect: { store.update(category) { $0.selection.toggle(item) } },
+                                onReveal: { store.revealInFinder([item.path]) },
+                                onCopyPath: { store.copyPath(item.path) },
+                                growth: store.growthHistory(item.id),
+                                onRevealFile: { store.revealInFinder([$0]) })
+            }
+        }
+        // An open row stands out from its neighbours: a lifted background, an accent bar on the
+        // leading edge and a hairline frame (selected rows keep their accent tint underneath).
+        // A row opened from a growth notice is tinted for a few seconds.
+        .background(on || highlighted ? p.accentBg : (open ? p.line : Color.clear))
+        .animation(.easeOut(duration: 0.6), value: highlighted)
+        .overlay(alignment: .leading) {
+            if open || highlighted { Rectangle().fill(p.accent).frame(width: 3) }
+        }
+        .overlay {
+            if open { Rectangle().strokeBorder(p.accentBorder, lineWidth: 1) }
+        }
+        .zIndex(open ? 1 : 0)
+    }
+
+    private func row(_ item: CleanItem, open: Bool) -> some View {
+        let on = page.selection.contains(item)
+        return ColumnsLayout(leading: ColumnsLayout.rowLeading, fractions: columns.map(\.1)) {
+            CheckBox(state: on ? .on : .off, disabled: !item.isSelectable, label: item.title) {
+                store.update(category) { $0.selection.toggle(item) }
+            }
+            .frame(width: ColumnsLayout.iconWidth)
+            .padding(.leading, ColumnsLayout.leadingWidth)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            ForEach(Array(columns.enumerated()), id: \.offset) { i, col in
+                cell(col.0, item)
+                    .padding(.leading, i == 0 ? 0 : 12)
+                    .padding(.trailing, 12)
+                    .frame(maxWidth: .infinity, alignment: col.0 == .size ? .trailing : .leading)
+            }
+        }
+        .padding(.vertical, 8)
+        .overlay(alignment: .trailing) {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 9, weight: .bold))
+                .foregroundColor(open ? p.accent : p.faint)
+                .rotationEffect(.degrees(open ? 0 : -90))
+                .padding(.trailing, 14)
+                .accessibilityHidden(true)
+        }
+        .contentShape(Rectangle())
+        .hoverHighlight()
+        .onTapGesture { store.update(category) { $0.detail = open ? nil : item.id } }
+        .pointer()
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: open ? L("Hide details") : L("Show details")) {
+            store.update(category) { $0.detail = open ? nil : item.id }
+        }
+    }
+
+    @ViewBuilder private func cell(_ col: CategoryCopy.Column, _ item: CleanItem) -> some View {
+        switch col {
+        case .name:
+            HStack(spacing: 10) {
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(spacing: 8) {
+                        Text(item.title).font(Typo.body).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
+                        if let tag = item.tag { Badge(text: tag, fg: p.secondary, bg: p.control).fixedSize() }
+                        if let f = store.growth.finding(for: item.id) {
+                            GrowthPill(text: GrowthCopy.label(f), flagged: true)
+                                .help(L("Grew \(Fmt.bytes(f.delta)) recently"))
+                        }
+                    }
+                    let detail = RowLine.detail(item, detail: scan.details[item.id] ?? SimulatorUsageCopy.line(item.simulator),
+                                                home: store.provider.displayHome,
+                                                reasonColumn: CategoryCopy.columns(category).contains { $0.0 == .reason })
+                    if !detail.isEmpty {
+                        Text(detail)
+                            .font(category == .worktrees ? Typo.mono(11) : Typo.small)
+                            .foregroundColor(p.secondary).lineLimit(1).truncationMode(.tail)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                if item.canShutDown { shutdownControls(item) }
+            }
+        case .reason:
+            Text(item.reason).font(Typo.body).foregroundColor(p.text).lineLimit(1)
+        case .size:
+            Text(Fmt.bytes(item.bytes)).font(Typo.body).monospacedDigit().foregroundColor(p.text).lineLimit(1)
+        case .lastUsed:
+            Text(Fmt.relative(item.lastUsed)).font(Typo.body).foregroundColor(p.text).lineLimit(1)
+        case .idle:
+            Text(Fmt.idle(item.lastUsed)).font(Typo.body).foregroundColor(p.text).lineLimit(1)
+        case .safety:
+            SafetyBadge(safety: item.safety, text: rowBadge(item))
+        }
+    }
+
+    /// Booted simulator rows: "No tool holding it" label + "Shut down…". The button opens its own
+    /// sheet; it never touches the selection (kept rows stay unselectable).
+    @ViewBuilder private func shutdownControls(_ item: CleanItem) -> some View {
+        if item.simulator?.isUnheld == true {
+            Badge(text: L("Unheld"), fg: p.review, bg: p.reviewBg)
+                .help(L("Running · no tool holding it"))
+        }
+        Button(L("Shut down…")) { store.requestShutdown([item]) }
+            .buttonStyle(.sweep(.secondary))
+            .disabled(store.isCleaning)
+            .fixedSize()
+    }
+
+    /// Kept rows show their short reason ("In use", "Claude is open") when it fits; worktrees
+    /// have a status column, so they keep "Kept".
+    private func rowBadge(_ item: CleanItem) -> String? {
+        guard item.safety == .keep, category != .worktrees, item.reason.count <= 16 else { return nil }
+        return item.reason
+    }
+}

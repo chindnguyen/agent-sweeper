@@ -1,0 +1,333 @@
+import SwiftUI
+import AppKit
+
+/// The main window (DESIGN §6: 1232×752, min 960×560): sidebar + page, confirmation sheets.
+struct MainWindow: View {
+    /// Shared with the menu bar (one scan for both).
+    @ObservedObject var store: SweeperStore
+    /// Shown in the Settings popup.
+    var settings: SettingsModel? = nil
+    @AppStorage(SettingsKey.language) private var language = AppLanguage.system.rawValue
+
+    var body: some View {
+        ThemedRoot {
+            MainContent(store: store, settings: settings)
+                .id(language)   // strings are looked up at render time; rebuild on language change
+                .devBanner()
+                .frame(minWidth: 960, minHeight: 560)
+                .onAppear {
+                    Typo.registerBundledFonts()
+                    if store.lastScan == nil { store.rescan() }
+                    store.startLive()
+                }
+                .onDisappear { store.stopLive() }
+                .onChange(of: language) { _ in store.rescan() }
+        }
+    }
+}
+
+/// Sidebar + routed page + sheet. Also rendered directly by snapshot tests.
+struct MainContent: View {
+    @ObservedObject var store: SweeperStore
+    var settings: SettingsModel? = nil
+    @Environment(\.palette) private var p
+    @Environment(\.isSnapshot) private var isSnapshot
+    /// 0 = never dragged: the width that shows every name and size in full (`SidebarWidth.fitting`).
+    @AppStorage(SidebarWidth.key) private var sidebarWidth: Double = 0
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Sidebar(store: store, width: isSnapshot ? SidebarWidth.standard : SidebarWidth.resolved(sidebarWidth))
+            SidebarDivider(width: $sidebarWidth)
+            Group {
+                switch store.route {
+                case .overview: OverviewView(store: store)
+                case .category(let c): CategoryPageView(store: store, category: c)
+                }
+            }
+            // The gear on every page header opens the Settings popup.
+            .environment(\.openSettingsAction, { store.openSettings() })
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(p.bg)
+        }
+        .background(p.bg)
+        .foregroundColor(p.text)
+        .overlay {
+            if store.showingSettings, let settings {
+                SettingsPopup(model: settings) { store.closeSettings() }
+                    .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: store.showingSettings)
+        .sheet(isPresented: Binding(get: { store.confirm != nil && !isSnapshot },
+                                    set: { if !$0 { store.cancelConfirm() } })) {
+            ConfirmSheetHost(store: store)
+                .environment(\.palette, p)
+        }
+        .sheet(isPresented: Binding(get: { store.shutdown != nil && !isSnapshot },
+                                    set: { if !$0 { store.cancelShutdown() } })) {
+            if let model = store.shutdown {
+                ShutdownSheet(model: model, repos: store.scan(.simulators).repos,
+                              onCancel: { store.cancelShutdown() },
+                              onConfirm: { acked in
+                                  store.shutdown?.acknowledged = acked
+                                  store.runShutdown()
+                              })
+                    .environment(\.palette, p)
+            }
+        }
+        .sheet(isPresented: Binding(get: { store.showingHistory && !isSnapshot },
+                                    set: { if !$0 { store.closeHistory() } })) {
+            HistorySheet(history: store.history, home: store.provider.displayHome,
+                         focus: store.historyFocus, onClose: { store.closeHistory() })
+                .environment(\.palette, p)
+        }
+    }
+}
+
+// MARK: - Sidebar
+
+struct Sidebar: View {
+    @ObservedObject var store: SweeperStore
+    var width: CGFloat = SidebarWidth.standard
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        let stats = store.overview
+        VStack(alignment: .leading, spacing: 2) {
+            // The lockup goes back to the overview, like a site logo.
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Button { store.route = .overview } label: {
+                    // Mark's left edge on the row icons' column (sidebar 10 + row 10); same 10pt gap as a row.
+                    BrandLockup(fontSize: 14, iconSize: 28, spacing: 10).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .pointer()
+                .help(L("Overview"))
+                .accessibilityLabel(L("Agent Sweeper, go to Overview"))
+                Spacer(minLength: 4)
+                VersionLabel()   // right edge on the size column of the rows below
+            }
+            .padding(.horizontal, 10)
+            // Centred on the page header beside it (title + subtitle), not pushed below it.
+            .padding(.top, 13)
+            .padding(.bottom, store.provider.isSample ? 4 : 12)
+
+            if store.provider.isSample {
+                Text(L("Sample data"))
+                    .monoLabel(0.8)
+                    .foregroundColor(p.review)
+                    .padding(.leading, 10 + 28 + 10)  // under the wordmark, past the mark
+                    .padding(.bottom, 10)
+            }
+
+            item(route: .overview, icon: Icons.overview, title: L("Overview"),
+                 value: Fmt.bytes(stats.safeBytes))
+
+            groupLabel(L("Categories"))
+
+            ForEach(SweeperStore.agentOrder) { c in
+                let card = stats.card(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: card?.headline ?? "—", busy: store.isPending(c) || store.isMeasuring(c))
+            }
+
+            // DESIGN §8: the user's files, off until turned on.
+            groupLabel(L("Your files"))
+            ForEach(Category.fileCategories) { c in
+                let on = store.isEnabled(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
+            }
+
+            Spacer(minLength: 12)
+            settingsItem
+                .padding(.bottom, 8)
+            disk
+        }
+        .padding(.horizontal, 10)
+        .padding(.bottom, 14)
+        .frame(width: width)
+        .frame(maxHeight: .infinity, alignment: .top)
+        .background(p.sidebar)
+    }
+
+    private func groupLabel(_ text: String) -> some View {
+        Text(text)
+            .font(Typo.mono(10.5, .medium))
+            .tracking(0.85)
+            .textCase(.uppercase)
+            .foregroundColor(p.muted)
+            .padding(.horizontal, 10)
+            .padding(.top, 14)
+            .padding(.bottom, 4)
+    }
+
+    private func item(route: Route, icon: String, title: String, value: String, busy: Bool = false, off: Bool = false) -> some View {
+        let on = store.route == route
+        return Button { store.route = route } label: {
+            HStack(spacing: 10) {
+                Image(systemName: icon)
+                    .font(.system(size: 13, weight: .regular))
+                    .foregroundColor(on ? p.onAccent : (off ? p.muted : p.accent))
+                    .frame(width: 16)
+                Text(title).font(Typo.body).foregroundColor(on ? p.onAccent : (off ? p.secondary : p.text)).lineLimit(1)
+                    .truncationMode(.tail)   // same size for every name; long ones end in "…"
+                Spacer(minLength: 4)
+                if busy {
+                    // Spinner in place of the number while this category is being scanned.
+                    Spinner(size: 11, color: on ? p.onAccent : nil)
+                } else if off {
+                    Text(value).font(Typo.mono(10.5, .medium)).tracking(0.6).foregroundColor(on ? p.onAccent : p.muted)
+                        .lineLimit(1).fixedSize()
+                } else {
+                    Text(value).font(Typo.small).monospacedDigit().foregroundColor(on ? p.onAccent : p.secondary).lineLimit(1)
+                        .fixedSize()
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.accentFill : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointer()
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+
+    /// Opens the Settings popup (not a page: the current page stays behind it).
+    private var settingsItem: some View {
+        Button { store.openSettings() } label: {
+            HStack(spacing: 10) {
+                Image(systemName: Icons.settings).font(.system(size: 13)).foregroundColor(p.accent).frame(width: 16)
+                Text(L("Settings")).font(Typo.body).foregroundColor(p.text).lineLimit(1)
+                Spacer(minLength: 4)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .pointer()
+    }
+
+    @ViewBuilder private var disk: some View {
+        if let d = store.disk {
+            let warn = Int64(AppSettings().alertsWarnBelowGB) * 1_000_000_000
+            let low = d.freeBytes < warn
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text(d.name).font(Typo.sans(12, .semibold)).foregroundColor(p.text)
+                    Spacer()
+                    HStack(spacing: 6) {
+                        if store.isLive { LiveDot(size: 6) }
+                        Text(L("\(Fmt.bytes(d.freeBytes)) free")).font(Typo.small).foregroundColor(p.secondary)
+                    }
+                }
+                GeometryReader { geo in
+                    ZStack(alignment: .leading) {
+                        RoundedRectangle(cornerRadius: 3).fill(p.border)
+                        Rectangle().fill(low ? p.danger : p.accent)
+                            .frame(width: geo.size.width * CGFloat(d.totalBytes > 0 ? Double(d.usedBytes) / Double(d.totalBytes) : 0))
+                    }
+                    .clipShape(RoundedRectangle(cornerRadius: 3))
+                }
+                .frame(height: 6)
+                let others = d.others.map { L("\($0.name) \(Fmt.diskBytes($0.freeBytes)) free") }
+                Text(([diskUsage(d)] + others).joined(separator: " · "))
+                    .font(Typo.mono(11)).foregroundColor(p.secondary).lineLimit(1)
+                if d.purgeableBytes >= 100_000_000 {
+                    Text(L("+\(Fmt.bytes(d.purgeableBytes)) macOS can free"))
+                        .font(Typo.mono(11)).foregroundColor(p.secondary).lineLimit(1)
+                        .help(L("Space macOS frees on its own when needed (system caches, local snapshots). Not counted as free, as in Disk Utility."))
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.top, 12)
+            .padding(.bottom, 4)
+        }
+    }
+
+    private func diskUsage(_ d: DiskStatus) -> String {
+        let used = Int((Double(d.usedBytes) / 1e9).rounded())
+        let total = Int((Double(d.totalBytes) / 1e9).rounded())
+        return "\(used)/\(total) GB"
+    }
+}
+
+// MARK: - Resizable sidebar
+
+enum SidebarWidth {
+    /// UI-only preference (not an app setting), so it lives here rather than in SettingsKey.
+    static let key = "ui.sidebarWidth"
+    static let standard: CGFloat = 240
+    static let range: ClosedRange<CGFloat> = 200...380
+
+    static func clamp(_ w: CGFloat) -> CGFloat { min(range.upperBound, max(range.lowerBound, w)) }
+
+    /// The stored width, or (0: never dragged, or reset) the width that fits every row.
+    static func resolved(_ stored: Double) -> CGFloat { stored > 0 ? clamp(CGFloat(stored)) : fitting }
+
+    /// Wide enough that no sidebar name is cut ("Unused agent data", "Dữ liệu agent không dùng") next
+    /// to a wide size ("888.8 GB"), in the current language and font; never below `standard`.
+    static let fitting: CGFloat = {
+        let names = [L("Overview"), L("Settings")] + (SweeperStore.agentOrder + Category.fileCategories).map(CategoryCopy.title)
+        let body = Typo.nsSans(13), small = Typo.nsSans(12)
+        let name = names.map { ($0 as NSString).size(withAttributes: [.font: body]).width }.max() ?? 0
+        let value = ("888.8 GB" as NSString).size(withAttributes: [.font: small]).width
+        // sidebar padding 10+10, row padding 10+10, icon 16, three 10pt gaps, spacer 4, a little air
+        let need = ceil(20 + 20 + 16 + 30 + 4 + name + value + 6)
+        return clamp(max(standard, need))
+    }()
+}
+
+/// The 1pt line between sidebar and page, with an 8pt grab area: drag to resize the sidebar
+/// (200–380pt, remembered), double-click to reset to 0 (the fitting width).
+struct SidebarDivider: View {
+    @Environment(\.palette) private var p
+    @Binding var width: Double
+    @State private var dragStart: CGFloat?
+    @State private var hovering = false
+
+    var body: some View {
+        Rectangle()
+            .fill(hovering || dragStart != nil ? p.accentBorder : p.border)
+            .frame(width: 1)
+            .overlay(
+                Color.clear
+                    .frame(width: 8)
+                    .contentShape(Rectangle())
+                    .onContinuousHover { phase in
+                        switch phase {
+                        case .active: hovering = true; NSCursor.resizeLeftRight.set()
+                        case .ended: hovering = false; if dragStart == nil { NSCursor.arrow.set() }
+                        }
+                    }
+                    .gesture(
+                        DragGesture(minimumDistance: 1, coordinateSpace: .global)
+                            .onChanged { v in
+                                let start = dragStart ?? SidebarWidth.resolved(width)
+                                dragStart = start
+                                width = Double(SidebarWidth.clamp(start + v.translation.width))
+                                NSCursor.resizeLeftRight.set()
+                            }
+                            .onEnded { _ in
+                                dragStart = nil
+                                if !hovering { NSCursor.arrow.set() }
+                            }
+                    )
+                    .onTapGesture(count: 2) { width = 0 }   // back to the width that fits
+            )
+            .zIndex(1)
+            .accessibilityElement()
+            .accessibilityLabel(L("Sidebar width"))
+            .accessibilityValue("\(Int(SidebarWidth.clamp(CGFloat(width))))")
+            .accessibilityAdjustableAction { dir in
+                switch dir {
+                case .increment: width = Double(SidebarWidth.clamp(CGFloat(width) + 20))
+                case .decrement: width = Double(SidebarWidth.clamp(CGFloat(width) - 20))
+                @unknown default: break
+                }
+            }
+    }
+}

@@ -1,0 +1,163 @@
+import Foundation
+
+/// Per-category wording and table layout of a category page (screens 2, 8–12).
+enum CategoryCopy {
+    /// Sidebar / page title. Simulators read "iOS Simulators" in the design.
+    static func title(_ c: Category) -> String {
+        c == .simulators ? L("iOS Simulators") : c.title
+    }
+
+    /// Order of the category checkboxes in Settings and onboarding (screens 5, 16).
+    static let settingsOrder: [Category] = [.worktrees, .simulators, .caches, .build, .sessions, .agentData]
+
+    /// One-word name for legends ("Cache 25.3 GB").
+    static func shortTitle(_ c: Category) -> String {
+        switch c {
+        case .simulators: return "Simulator"
+        case .caches: return "Cache"
+        case .sessions: return "Session"
+        case .build: return "Build"
+        case .worktrees: return "Worktree"
+        case .agentData: return L("Agent data")
+        case .installers: return L("Installers")
+        case .screenshots: return L("Screenshots")
+        }
+    }
+
+    /// Unit used in counts ("44 simulators", "89 worktrees").
+    static func unit(_ c: Category, _ n: Int) -> String {
+        switch c {
+        case .simulators: return n == 1 ? L("simulator") : L("simulators")
+        case .worktrees: return n == 1 ? L("worktree") : L("worktrees")
+        case .sessions: return n == 1 ? L("folder") : L("folders")
+        case .installers, .screenshots: return n == 1 ? L("file") : L("files")
+        default: return n == 1 ? L("item") : L("items")
+        }
+    }
+
+    /// Header subtitle: "44 simulators · 140 GB · deleted with xcrun simctl delete".
+    static func subtitle(_ c: Category, items: [CleanItem]) -> String {
+        let n = items.count
+        let bytes = Fmt.bytes(items.reduce(0) { $0 + ($1.bytes ?? 0) })
+        switch c {
+        case .simulators:
+            return "\(n) \(unit(c, n)) · \(bytes) · " + L("deleted with xcrun simctl delete")
+        case .worktrees:
+            let repos = Set(items.compactMap(\.repoPath)).count
+            return "\(n) \(unit(c, n)) · " + L("\(repos) repo\(repos == 1 ? "" : "s")")
+        case .sessions:
+            return L("Claude Code transcripts") + " · ~/.claude/projects · \(n) \(unit(c, n)) · \(bytes)"
+        case .caches:
+            return bytes + " · " + L("rebuilt when needed · caches of open apps are kept")
+        case .build:
+            return "DerivedData · \(bytes) · " + L("Xcode rebuilds it when needed")
+        case .agentData:
+            let days = AppSettings().staleDays
+            return L("Coding agent folders in ~") + " · \(bytes) · "
+                + L("unused for \(days) days")
+        case .installers:
+            return L(".dmg/.pkg files in ~/Downloads") + " · \(n) \(unit(c, n)) · \(bytes) · " + L("Trash only")
+        case .screenshots:
+            let folders = Array(NSOrderedSet(array: items.compactMap { $0.file?.folder }.map { Fmt.abbreviate($0, home: AppEnvironment.current.home) })) as? [String] ?? []
+            let days = AppSettings().screenshotsMinAgeDays
+            return (folders.isEmpty ? "~/Desktop" : folders.joined(separator: " · ")) + " · \(n) \(unit(c, n)) · \(bytes) · "
+                + L("newer than \(days) days not shown")
+        }
+    }
+
+    /// Banner above the groups.
+    static func banner(_ c: Category, items: [CleanItem]) -> (BannerKind, String)? {
+        switch c {
+        case .simulators:
+            return (.warning, L("Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices are always kept."))
+        case .worktrees:
+            if !items.contains(where: \.isSelectable) {
+                return (.info, L("No worktree needs cleaning."))
+            }
+            return (.warning, L("Removing a worktree keeps its branch but deletes git-ignored files such as .env and node_modules. Worktrees with changes are always kept."))
+        case .sessions:
+            return (.info, L("Transcripts of deleted worktrees go to the Trash, so you can restore them."))
+        case .caches:
+            return nil
+        case .build:
+            let days = AppSettings().staleDays
+            return (.info, L("DerivedData of deleted projects, or not built for \(days) days, is safe. Recently built projects are kept."))
+        case .agentData:
+            return (.warning, L("Agent folders can hold settings, models and sign-ins. Everything here needs your review and only goes to the Trash."))
+        case .installers:
+            return (.info, L("Installers only go to the Trash, so you can restore them. Mounted disk images, files downloaded in the last 24 hours and every .pkg always wait for your review. Never cleaned automatically."))
+        case .screenshots:
+            if UserFileCopy.cloudSynced(items) > 0 {
+                return (.warning, L("Your Desktop is synced by iCloud (Desktop & Documents). Moving a screenshot to the Trash removes it on every device with the same Apple ID, so screenshots there need your review."))
+            }
+            let days = AppSettings().screenshotsMinAgeDays
+            return (.info, L("Screenshots and recordings only go to the Trash, so you can restore them. Those newer than \(days) days are not shown; tagged or renamed ones are always kept."))
+        }
+    }
+
+    /// Simulators running with no tool holding them (shown under the main banner).
+    static func runningBanner(_ c: Category, items: [CleanItem]) -> String? {
+        guard c == .simulators else { return nil }
+        let n = items.filter { $0.simulator?.isUnheld == true }.count
+        guard n > 0 else { return nil }
+        return n == 1 ? L("1 simulator is running with no tool holding it. Shutting it down frees memory and deletes nothing.")
+                      : L("\(n) simulators are running with no tool holding them. Shutting them down frees memory and deletes nothing.")
+    }
+
+    enum Column: Equatable { case name, reason, size, lastUsed, idle, safety }
+
+    /// Table columns and their relative widths (from the markup's `<th>` percentages).
+    static func columns(_ c: Category) -> [(Column, CGFloat)] {
+        switch c {
+        case .worktrees: return [(.name, 0.40), (.reason, 0.18), (.size, 0.10), (.idle, 0.10), (.safety, 0.17)]
+        case .sessions: return [(.name, 0.65), (.size, 0.12), (.safety, 0.18)]
+        default: return [(.name, 0.50), (.size, 0.12), (.lastUsed, 0.15), (.safety, 0.18)]
+        }
+    }
+
+    static func columnTitle(_ col: Column, _ c: Category) -> String {
+        switch col {
+        case .name:
+            switch c {
+            case .simulators: return "Simulator"
+            case .worktrees: return "Worktree"
+            case .sessions: return L("Working folder")
+            case .caches: return L("Item")
+            case .build: return "DerivedData"
+            case .agentData: return L("Folder")
+            case .installers, .screenshots: return L("File")
+            }
+        case .reason: return L("Status")
+        case .size: return L("Size")
+        case .lastUsed: return c == .build ? L("Last build") : (c.isUserFiles ? L("Last opened") : L("Last used"))
+        case .idle: return "Idle"
+        case .safety: return L("Safety")
+        }
+    }
+
+    /// Right side of a group header: count + total size for simulators and worktrees
+    /// ("45 worktrees · 52 GB", the size once it is measured), a size otherwise.
+    static func groupAmount(_ c: Category, _ g: DisplayGroup) -> String {
+        switch c {
+        case .simulators, .worktrees:
+            let count = "\(g.allItems.count) \(unit(c, g.allItems.count))"
+            return g.allItems.contains { $0.bytes != nil } ? count + " · " + Fmt.groupBytes(g.totalBytes) : count
+        default: return Fmt.groupBytes(g.totalBytes)
+        }
+    }
+
+    /// "+16 more simulators"
+    static func moreRows(_ c: Category, hidden: Int, group: DisplayGroup) -> String {
+        let what: String
+        switch c {
+        case .simulators: what = "simulator"
+        case .worktrees: what = "worktree"
+        case .sessions: what = "transcript"
+        default: what = hidden == 1 ? L("item") : L("items")
+        }
+        if group.kind == .repo {
+            return L("+\(hidden) more \(what) in \(group.title)")
+        }
+        return L("+\(hidden) more \(what)")
+    }
+}

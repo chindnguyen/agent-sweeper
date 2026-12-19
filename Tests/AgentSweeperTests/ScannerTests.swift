@@ -1,0 +1,766 @@
+import XCTest
+
+/// Scanner tests: every fixture lives in a TestEnv (fake HOME under the temp folder). `simctl` is
+/// always faked, running apps are faked, and the Executor only ever gets `RecordingFileOps`.
+class ScannerTestCase: XCTestCase {
+    var env: TestEnv!
+
+    override func setUpWithError() throws { env = try TestEnv() }
+    override func tearDown() { env.cleanup() }
+
+    func ctx(folders: [String] = [], idleDays: Int = 7, staleDays: Int = 30, running: Set<String> = [],
+             runner: CommandRunning = ProcessRunner()) -> ScanContext {
+        ScanContext(home: env.home, projectFolders: folders, idleDays: idleDays, staleDays: staleDays,
+                    runner: runner, runningApps: FakeRunningApps(running: running))
+    }
+
+    /// Sets the mtime of `path` and everything below it to `days` ago.
+    func age(_ path: String, days: Double) throws {
+        let date = Date().addingTimeInterval(-days * 86400)
+        let fm = FileManager.default
+        var all = [path]
+        if let e = fm.enumerator(atPath: path) { for case let p as String in e { all.append(path + "/" + p) } }
+        for p in all.reversed() where !FS.isSymlink(p) { try fm.setAttributes([.modificationDate: date], ofItemAtPath: p) }
+    }
+
+    func scan(_ s: Scanner, _ c: ScanContext) async -> [CleanItem] { await s.scan(c) }
+
+    func item(_ items: [CleanItem], _ suffix: String, file: StaticString = #file, line: UInt = #line) throws -> CleanItem {
+        try XCTUnwrap(items.first { $0.path.hasSuffix(suffix) || $0.title == suffix }, "no item \(suffix)", file: file, line: line)
+    }
+}
+
+// MARK: - Worktrees
+
+final class WorktreeScannerTests: ScannerTestCase {
+    func testWrapsTheOneZeroClassification() async throws {
+        let git = GitFixture(env: env)
+        let (repo, wt) = try git.repoWithWorktree()
+        let dirty = env.home + "/worktrees/dirty"
+        try git.git(repo, "worktree", "add", "-q", "-b", "dirty", dirty)
+        try env.write(dirty + "/new.txt")
+        let gone = env.home + "/worktrees/gone"
+        try git.git(repo, "worktree", "add", "-q", "-b", "gone", gone)
+        try FileManager.default.removeItem(atPath: gone)   // test-made folder in the temp sandbox
+
+        // idle 7 days: everything was just touched → in use (kept, no action)
+        var items = await scan(WorktreeScanner(), ctx(folders: [env.home + "/projects"]))
+        XCTAssertEqual(items.count, 3)
+        XCTAssertEqual(try item(items, "/feature").safety, .keep)
+        XCTAssertEqual(try item(items, "/feature").reason, L("Used today; kept for 7 days after last use"))
+
+        // idle 0 days: clean+merged → safe remove; untracked → keep; missing → safe prune
+        items = await scan(WorktreeScanner(), ctx(folders: [env.home + "/projects"], idleDays: 0))
+        let clean = try item(items, "/feature")
+        XCTAssertEqual(clean.safety, .safe)
+        XCTAssertEqual(clean.repoPath, repo)
+        XCTAssertEqual(clean.action, .gitWorktreeRemove(repo: repo, path: FS.resolvedOrSelf(wt), branch: "feature"))
+        let d = try item(items, "/dirty")
+        XCTAssertEqual(d.safety, .keep)
+        XCTAssertTrue(d.reason.contains("untracked"))
+        XCTAssertNil(d.action)
+        let g = try item(items, "/gone")
+        XCTAssertEqual(g.safety, .safe)
+        XCTAssertEqual(g.action?.kind, .gitWorktreePrune)
+        XCTAssertEqual(g.bytes, 0)
+
+        // re-check sees the new untracked file
+        try env.write(wt + "/later.txt")
+        guard case .current(let cur) = WorktreeScanner().recheck(clean, ctx(folders: [env.home + "/projects"], idleDays: 0)) else {
+            return XCTFail("expected current")
+        }
+        XCTAssertEqual(cur.safety, .keep)
+    }
+}
+
+// MARK: - Simulators
+
+final class SimulatorScannerTests: ScannerTestCase {
+    let booted = "11111111-1111-1111-1111-111111111111"
+    let gone = "22222222-2222-2222-2222-222222222222"
+    let plain = "33333333-3333-3333-3333-333333333333"
+    let task = "44444444-4444-4444-4444-444444444444"
+
+    func devicesJSON(_ udids: [String]) -> String {
+        let all: [String: [String: Any]] = [
+            booted: ["udid": booted, "name": "iPhone 17", "state": "Booted", "isAvailable": true,
+                     "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"],
+            gone: ["udid": gone, "name": "iPhone 15", "state": "Shutdown", "isAvailable": false,
+                   "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-15"],
+            plain: ["udid": plain, "name": "iPad Pro 13-inch (M5)", "state": "Shutdown", "isAvailable": true,
+                    "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5"],
+            task: ["udid": task, "name": "iPhone 17 DemoStore", "state": "Shutdown", "isAvailable": true,
+                   "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"],
+        ]
+        let list = udids.compactMap { all[$0] }
+        let obj: [String: Any] = ["devices": ["com.apple.CoreSimulator.SimRuntime.iOS-27-0": list]]
+        return String(decoding: try! JSONSerialization.data(withJSONObject: obj), as: UTF8.self)
+    }
+
+    /// Runtimes simctl still knows. Empty: the devices' iOS 27 runtime was removed.
+    var runtimesJSON = #"{"runtimes":[]}"#
+
+    let typesJSON = #"{"devicetypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17","name":"iPhone 17"},{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5","name":"iPad Pro 13-inch (M5)"}]}"#
+
+    /// Answers every simctl call; nothing real ever runs.
+    func fakeSimctl(devices: @escaping () -> [String]) -> RecordingRunner {
+        let r = RecordingRunner()
+        r.fake = { [unowned self] args in
+            guard args.first == "simctl" else { return nil }
+            if args == ["simctl", "list", "devices", "-j"] { return ShellResult(out: self.devicesJSON(devices()), err: "", code: 0) }
+            if args == ["simctl", "list", "devicetypes", "-j"] { return ShellResult(out: self.typesJSON, err: "", code: 0) }
+            if args == ["simctl", "list", "runtimes", "-j"] { return ShellResult(out: self.runtimesJSON, err: "", code: 0) }
+            return ShellResult(out: "", err: "", code: 0)
+        }
+        return r
+    }
+
+    func installApp(_ udid: String, id: String, name: String) throws {
+        let app = env.home + "/Library/Developer/CoreSimulator/Devices/\(udid)/data/Containers/Bundle/Application/C1/\(name).app"
+        try env.mkdir(app)
+        let plist: [String: Any] = ["CFBundleIdentifier": id, "CFBundleDisplayName": name]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: URL(fileURLWithPath: app + "/Info.plist"))
+    }
+
+    func testClassifiesAndTiesToRepo() async throws {
+        let repo = try env.mkdir(env.home + "/projects/demo-app")
+        try env.mkdir(repo + "/.git")
+        try env.write(repo + "/Config/Base.xcconfig", "DEMO_BUNDLE_ID = com.example.demo\nAPP_BUNDLE_ID = $(DEMO_BUNDLE_ID)\n")
+        try installApp(task, id: "com.example.demo.uitests.xctrunner", name: "DemoUITests-Runner")
+        try installApp(task, id: "com.example.demo", name: "Demo")
+        try installApp(plain, id: "com.apple.Preferences", name: "Settings")
+        for u in [booted, gone] { try env.mkdir(env.home + "/Library/Developer/CoreSimulator/Devices/\(u)/data") }
+
+        let all = [booted, gone, plain, task]
+        let runner = fakeSimctl { all }
+        let c = ctx(folders: [env.home + "/projects"], runner: runner)
+        let items = await scan(SimulatorScanner(), c)
+        XCTAssertEqual(items.count, 4)
+        let byID = Dictionary(uniqueKeysWithValues: items.map { ($0.id, $0) })
+        XCTAssertEqual(byID[booted]?.safety, .keep)
+        XCTAssertNil(byID[booted]?.action)
+        XCTAssertEqual(byID[gone]?.safety, .safe)
+        XCTAssertEqual(byID[plain]?.safety, .keep, "Xcode default name")
+        XCTAssertNil(byID[plain]?.repoPath, "com.apple.* apps are ignored")
+        let t = try XCTUnwrap(byID[task])
+        XCTAssertEqual(t.safety, .review)
+        XCTAssertEqual(t.repoPath, FS.resolvedOrSelf(repo))
+        XCTAssertTrue(t.reason.contains("Demo"))
+        XCTAssertEqual(t.action, .simctlDelete(udid: task))
+        XCTAssertEqual(t.path, env.home + "/Library/Developer/CoreSimulator/Devices/" + task)
+        XCTAssertFalse(runner.calls.contains { $0.args.contains("delete") }, "scanning never deletes")
+    }
+
+    /// An Xcode default device unused past "Treat as old when unused for" (staleDays) can be chosen by
+    /// hand (review), never automatically; within the threshold it stays kept.
+    func testStaleDefaultDeviceFollowsTheOldSetting() async throws {
+        try env.mkdir(env.home + "/Library/Developer/CoreSimulator/Devices/\(plain)/data")
+        let runner = fakeSimctl { [self.plain] }
+        let fresh = await scan(SimulatorScanner(), ctx(staleDays: 15, runner: runner))
+        XCTAssertEqual(fresh.first?.safety, .keep)
+
+        try age(env.home + "/Library/Developer/CoreSimulator/Devices/\(plain)", days: 20)
+        let oldScan = await scan(SimulatorScanner(), ctx(staleDays: 15, runner: runner))
+        let old = try XCTUnwrap(oldScan.first)
+        XCTAssertEqual(old.safety, .review)
+        XCTAssertEqual(old.action, .simctlDelete(udid: plain))
+        XCTAssertTrue(old.reason.hasPrefix(L("Xcode default device, not used for \(15)+ days")))
+        let longer = await scan(SimulatorScanner(), ctx(staleDays: 30, runner: runner))
+        XCTAssertEqual(longer.first?.safety, .keep, "the threshold is the setting's")
+        XCTAssertTrue(AutoCleanSelector.select([old], categories: [.simulators]).isEmpty, "never cleaned automatically")
+    }
+
+    /// Apps of two repos on one device: it belongs to the repo whose app was installed last.
+    func testDeviceGoesToTheRepoOfItsLatestApp() throws {
+        let old = SimulatorScanner.InstalledApp(bundleID: "com.example.fitness", name: "Fitness",
+                                                installedAt: Date(timeIntervalSince1970: 1_000))
+        let recent = SimulatorScanner.InstalledApp(bundleID: "com.example.demo", name: "Demo",
+                                                   installedAt: Date(timeIntervalSince1970: 2_000))
+        let a = RepoInfo(path: "/p/fitness-app", remote: nil, branch: nil, bundleIDs: ["com.example.fitness"])
+        let b = RepoInfo(path: "/p/demo", remote: nil, branch: nil, bundleIDs: ["com.example.demo"])
+        let index = RepoIndex(repos: [a, b])
+        XCTAssertEqual(SimulatorScanner.repo(for: [old, recent], index: index)?.path, "/p/demo")
+        XCTAssertEqual(SimulatorScanner.repo(for: [old], index: index)?.path, "/p/fitness-app")
+    }
+
+    /// A runtime that is still installed but unavailable right now (disk image not mounted) must not
+    /// make its simulators safe to delete; unknown (simctl failed) neither.
+    func testUnavailableButInstalledRuntimeIsReview() async throws {
+        runtimesJSON = #"{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","isAvailable":false}]}"#
+        let c = ctx(runner: fakeSimctl { [self.gone] })
+        let items = await scan(SimulatorScanner(), c)
+        XCTAssertEqual(items.first?.safety, .review)
+        let d = SimulatorScanner.Device(udid: gone, name: "iPhone 15", deviceType: "", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
+                                        state: "Shutdown", isAvailable: false, dataPath: nil)
+        XCTAssertEqual(SimulatorScanner.item(d, typeNames: [:], c, runtimes: nil).safety, .review, "unknown runtimes → review")
+        XCTAssertEqual(SimulatorScanner.item(d, typeNames: [:], c, runtimes: []).safety, .safe, "runtime removed → safe")
+    }
+
+    func testPresence() throws {
+        XCTAssertEqual(FS.presence(env.home), .present)
+        XCTAssertEqual(FS.presence(env.home + "/nope"), .gone)
+        XCTAssertEqual(FS.presence("/Volumes/AgentSweeperNoSuchDrive-\(UUID().uuidString)/wt"), .unknown,
+                       "a drive that is not mounted is not proof the folder is gone")
+    }
+
+    func testDefaultNameFallback() {
+        XCTAssertEqual(SimulatorScanner.defaultName(for: "com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro", typeNames: [:]), "iPhone 17 Pro")
+    }
+
+    /// Without a re-check every simctlDelete is refused. With the scanner's re-check installed it goes through.
+    func testExecutorUsesSimulatorRecheck() async throws {
+        var present = [gone, task]
+        let runner = fakeSimctl { present }
+        let c = ctx(runner: runner)
+        let items = await scan(SimulatorScanner(), c)
+        let target = try XCTUnwrap(items.first { $0.id == gone })
+
+        let rechecker = DefaultRechecker(idleDays: 7, runner: runner)
+        XCTAssertEqual(env.executor(rechecker: rechecker, runner: runner).execute([target], trigger: .manual).first?.result, .skipped,
+                       "without the scanner's re-check, simulators stay unverifiable")
+        ScanEngine(categories: [.simulators]).installRechecks(on: rechecker) { c }
+        let out = env.executor(rechecker: rechecker, runner: runner, fileOps: RecordingFileOps()).execute([target], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertTrue(runner.calls.contains { $0.args == ["simctl", "delete", gone] })
+
+        // Gone from simctl → skipped, no delete issued.
+        present = [task]
+        let before = runner.calls.filter { $0.args.contains("delete") }.count
+        let out2 = env.executor(rechecker: rechecker, runner: runner).execute([target], trigger: .manual)
+        XCTAssertEqual(out2.first?.result, .skipped)
+        XCTAssertEqual(runner.calls.filter { $0.args.contains("delete") }.count, before)
+
+        // Became booted → kept → skipped.
+        XCTAssertEqual(SimulatorScanner.item(.init(udid: task, name: "x", deviceType: "", runtime: "", state: "Booted",
+                                                   isAvailable: true, dataPath: nil), typeNames: [:], c).safety, .keep)
+    }
+}
+
+// MARK: - Caches
+
+final class CacheScannerTests: ScannerTestCase {
+    func testRulesAndOwners() async throws {
+        let h = env.home
+        try env.write(h + "/.npm/_cacache/index-v5/a")
+        try env.write(h + "/.npm/_npx/abc123/package.json", #"{"dependencies":{"@playwright/mcp":"1.0.0","zod":"3"}}"#)
+        try env.mkdir(h + "/.npm/_npx/def456")
+        for n in ["chromium-1208", "chromium-1248", "ffmpeg-1011", "ffmpeg-1013", "webkit-2336", ".links", "mystery-1"] {
+            try env.write(h + "/Library/Caches/ms-playwright/\(n)/x")
+        }
+        try env.write(h + "/.cache/uv/x")
+        try env.write(h + "/Library/Application Support/Claude/Cache/x")
+        try env.write(h + "/Library/Application Support/Claude/simulator-builds/x")
+        try env.write(h + "/Library/Application Support/Claude/Local Storage/x")   // not a cache: never listed
+        try env.write(h + "/Library/Application Support/Cursor/CachedData/x")
+        try env.write(h + "/Library/Application Support/Code/logs/x")
+
+        let items = await scan(CacheScanner(), ctx(running: [KnownApp.cursor.bundleID]))
+        XCTAssertEqual(try item(items, "/.npm/_cacache").safety, .safe)
+        XCTAssertNil(items.first { $0.path == h + "/.npm" }, "never ~/.npm itself (protected by the allowlist)")
+        XCTAssertEqual(try item(items, "/_npx/abc123").title, "npx @playwright/mcp, zod")
+        XCTAssertEqual(try item(items, "/_npx/def456").title, "npx def456")
+        XCTAssertEqual(try item(items, "/chromium-1208").safety, .safe)
+        XCTAssertEqual(try item(items, "/chromium-1248").safety, .keep)
+        XCTAssertEqual(try item(items, "/ffmpeg-1011").safety, .safe)
+        XCTAssertEqual(try item(items, "/webkit-2336").safety, .keep)
+        XCTAssertNil(items.first { $0.path.hasSuffix("mystery-1") || $0.path.hasSuffix(".links") })
+        XCTAssertEqual(try item(items, "/.cache/uv").safety, .safe)
+        let claude = try item(items, "/Claude/Cache")
+        XCTAssertEqual(claude.safety, .safe)
+        XCTAssertEqual(claude.ownerBundleIDs, [KnownApp.claude.bundleID])
+        XCTAssertEqual(try item(items, "/simulator-builds").safety, .review)
+        XCTAssertNil(items.first { $0.path.contains("Local Storage") })
+        let cursor = try item(items, "/Cursor/CachedData")
+        XCTAssertEqual(cursor.safety, .keep, "Cursor is running")
+        XCTAssertNil(cursor.action)
+        XCTAssertEqual(try item(items, "/Code/logs").safety, .safe)
+        XCTAssertTrue(items.allSatisfy { $0.action == nil || $0.action?.kind == .delete })
+
+        // Every listed path passes the Executor's allowlist.
+        let allow = PathAllowlist(home: env.home)
+        for i in items where i.action != nil { XCTAssertTrue(allow.check(i.path).isAllowed, i.path) }
+
+        // Re-check: Claude opened since the scan → kept.
+        guard case .current(let cur) = CacheScanner().recheck(claude, ctx(running: [KnownApp.claude.bundleID])) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+        // Re-check: a newer chromium appeared → the newest is no longer the newest, the old one stays safe.
+        try env.write(h + "/Library/Caches/ms-playwright/chromium-1300/x")
+        guard case .current(let pw) = CacheScanner().recheck(try item(items, "/chromium-1248"), ctx()) else { return XCTFail() }
+        XCTAssertEqual(pw.safety, .safe)
+    }
+}
+
+// MARK: - Package-manager caches
+
+final class PackageCacheTests: ScannerTestCase {
+    /// A runner that answers `ps` with `table` and refuses anything else (no real command runs).
+    func psRunner(_ lines: [String]) -> RecordingRunner {
+        let r = RecordingRunner()
+        let out = lines.enumerated().map { "\(100 + $0.offset) 1 \($0.element)" }.joined(separator: "\n")
+        r.fake = { args in args.first == "-axww" ? ShellResult(out: out, err: "", code: 0) : ShellResult(out: "", err: "no", code: 1) }
+        return r
+    }
+
+    func makeCaches() throws {
+        let h = env.home
+        try env.write(h + "/Library/Caches/Yarn/v6/pkg/x")
+        try env.write(h + "/.yarn/berry/cache/lodash.zip")
+        try env.write(h + "/.yarn/berry/index/x")            // not the cache: never listed
+        try env.write(h + "/Library/pnpm/store/v3/files/x")
+        try env.write(h + "/Library/pnpm/pnpm", "#!binary")   // the pnpm binary: never listed
+        try env.write(h + "/Library/Caches/pnpm/metadata/x")
+        try env.write(h + "/Library/Caches/org.swift.swiftpm/repositories/x")
+        try env.write(h + "/Library/org.swift.swiftpm/configuration/x")   // config: never listed
+        try env.write(h + "/.cargo/registry/cache/index/a.crate")
+        try env.write(h + "/.cargo/registry/src/index/a/lib.rs")
+        try env.write(h + "/.cargo/git/db/repo/x")
+        try env.write(h + "/.cargo/bin/cargo", "#!binary")
+        try env.write(h + "/.cargo/config.toml")
+        try env.write(h + "/Library/Caches/Homebrew/downloads/x")
+    }
+
+    func testTiersTitlesAndPaths() async throws {
+        try makeCaches()
+        let h = env.home
+        let items = await scan(CacheScanner(), ctx(runner: psRunner(["/bin/zsh -l", "/usr/bin/git status"])))
+
+        let yarn = try item(items, "Yarn cache")
+        XCTAssertEqual(yarn.path, h + "/Library/Caches/Yarn")
+        XCTAssertEqual(yarn.safety, .safe)
+        XCTAssertEqual(yarn.reason, L("Downloaded again on next install"))
+        XCTAssertEqual(yarn.action, .delete([yarn.path]))
+        XCTAssertNotNil(yarn.lastUsed)
+
+        let berry = try item(items, "Yarn Berry cache")
+        XCTAssertEqual(berry.path, h + "/.yarn/berry/cache")
+        XCTAssertEqual(berry.safety, .review)
+        XCTAssertEqual(berry.reason, L("Yarn PnP projects read from this cache and break until yarn install"))
+
+        let store = try item(items, "pnpm store")
+        XCTAssertEqual(store.path, h + "/Library/pnpm/store")
+        XCTAssertEqual(store.safety, .review)
+        XCTAssertEqual(try item(items, "pnpm cache").safety, .safe)
+        XCTAssertEqual(try item(items, "SwiftPM cache").path, h + "/Library/Caches/org.swift.swiftpm")
+        XCTAssertEqual(try item(items, "Homebrew cache").safety, .safe)
+
+        let cargo = try item(items, "Cargo registry")
+        XCTAssertEqual(cargo.safety, .safe)
+        XCTAssertEqual(cargo.action, .delete([h + "/.cargo/registry/cache", h + "/.cargo/registry/src", h + "/.cargo/git/db"]))
+        XCTAssertEqual(items.filter { $0.title == "Cargo registry" }.count, 1, "one item per package manager")
+
+        // Never binaries, config or the tool's home folders.
+        for i in items {
+            for p in i.action?.paths ?? [i.path] {
+                XCTAssertFalse(p.contains("/.cargo/bin") || p.hasSuffix("config.toml") || p.hasSuffix("/Library/pnpm")
+                               || p.contains("/Library/org.swift.swiftpm") || p.contains("/berry/index"), p)
+            }
+        }
+        // Every listed path passes the Executor's allowlist; the tools' home folders do not.
+        let allow = PathAllowlist(home: env.home)
+        for i in items { for p in i.action?.paths ?? [] { XCTAssertTrue(allow.check(p).isAllowed, p) } }
+        for rel in [".cargo", ".cargo/registry", ".cargo/git", ".cargo/bin", ".cargo/bin/cargo", ".yarn", ".yarn/berry",
+                    "Library/Caches", "Library/pnpm"] {
+            XCTAssertFalse(allow.check(h + "/" + rel).isAllowed, rel)
+        }
+    }
+
+    func testKeptWhileTheToolRuns() async throws {
+        try makeCaches()
+        let ps = psRunner([
+            "/opt/homebrew/bin/node /opt/homebrew/lib/node_modules/corepack/dist/yarn.js install",
+            "/Users/x/Library/pnpm/pnpm install",
+            "/Applications/Xcode.app/Contents/Developer/usr/bin/xcodebuild -resolvePackageDependencies",
+            "/Users/x/.cargo/bin/cargo build",
+            "/bin/bash -p /opt/homebrew/Library/Homebrew/brew.sh upgrade",
+        ])
+        let items = await scan(CacheScanner(), ctx(runner: ps))
+        for (title, tool) in [("Yarn cache", "Yarn"), ("Yarn Berry cache", "Yarn"), ("pnpm store", "pnpm"),
+                              ("pnpm cache", "pnpm"), ("SwiftPM cache", "SwiftPM"), ("Cargo registry", "Cargo"),
+                              ("Homebrew cache", "Homebrew")] {
+            let i = try item(items, title)
+            XCTAssertEqual(i.safety, .keep, title)
+            XCTAssertNil(i.action, title)
+            XCTAssertEqual(i.reason, L("\(tool) is running"), title)
+        }
+        // Re-check reads the process table again: the tool stopped since the scan → selectable again.
+        guard case .current(let cur) = CacheScanner().recheck(try item(items, "Yarn cache"), ctx(runner: psRunner([]))) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .safe)
+        guard case .current(let back) = CacheScanner().recheck(cur, ctx(runner: ps)) else { return XCTFail() }
+        XCTAssertEqual(back.safety, .keep)
+    }
+
+    func testProcessMatching() {
+        let yes: [(PackageTool, String)] = [
+            (.yarn, "/usr/local/bin/yarn add x"), (.yarn, "node /p/.yarn/releases/yarn-4.5.0.cjs install"),
+            (.pnpm, "node /p/pnpm/bin/pnpm.cjs i"), (.pnpm, "/opt/homebrew/bin/pnpx create"),
+            (.swiftpm, "/usr/bin/swift-build -c release"), (.swiftpm, "/usr/bin/swift package resolve"),
+            (.swiftpm, "/usr/bin/xcodebuild test -scheme X"),
+            (.cargo, "/Users/x/.rustup/toolchains/stable/bin/cargo fetch"),
+            (.homebrew, "/opt/homebrew/bin/brew install x"),
+            (.homebrew, "/opt/homebrew/Library/Homebrew/vendor/portable-ruby/current/bin/ruby -W1 -- /opt/homebrew/Library/Homebrew/brew.rb cleanup"),
+        ]
+        for (t, a) in yes { XCTAssertTrue(t.matches(a), "\(t) \(a)") }
+        let no: [(PackageTool, String)] = [
+            (.yarn, "node /p/server.js"), (.yarn, "/usr/bin/vim yarn.lock"),
+            (.pnpm, "/usr/bin/less pnpm-lock.yaml"), (.swiftpm, "/usr/bin/swift-frontend -frontend"),
+            (.swiftpm, "/usr/bin/swift repl"), (.cargo, "/usr/bin/rust-analyzer"), (.homebrew, "/bin/zsh -c ls"),
+        ]
+        for (t, a) in no { XCTAssertFalse(t.matches(a), "\(t) \(a)") }
+    }
+
+    func testEnvironmentPathsStayInsideHome() throws {
+        let h = env.home
+        try env.write(h + "/tools/pnpm/store/v3/x")
+        try env.write(h + "/rust/registry/cache/x")
+        try env.write(h + "/brew-cache/downloads/x")
+        let c = ctx(runner: psRunner([]))
+        var cands = CacheScanner.candidates(c, environment: [
+            "PNPM_HOME": h + "/tools/pnpm/", "CARGO_HOME": h + "/rust", "HOMEBREW_CACHE": h + "/brew-cache"])
+        XCTAssertNotNil(cands.first { $0.path == h + "/tools/pnpm/store" && $0.title == "pnpm store" })
+        XCTAssertEqual(cands.first { $0.title == "Cargo registry" }?.paths, [h + "/rust/registry/cache"])
+        XCTAssertNotNil(cands.first { $0.path == h + "/brew-cache" && $0.title == "Homebrew cache" })
+
+        // Outside the scanned home (or relative / not normalized) → ignored.
+        cands = CacheScanner.candidates(c, environment: [
+            "PNPM_HOME": "/private/tmp", "CARGO_HOME": "rust", "HOMEBREW_CACHE": h + "/../x"])
+        XCTAssertTrue(cands.allSatisfy { !$0.isTool }, cands.map(\.path).description)
+    }
+
+    func testSymlinkedCacheIsNotListed() throws {
+        let h = env.home
+        try env.write(h + "/elsewhere/x")
+        try env.mkdir(h + "/Library/Caches")
+        try FileManager.default.createSymbolicLink(atPath: h + "/Library/Caches/Yarn", withDestinationPath: h + "/elsewhere")
+        XCTAssertNil(CacheScanner.candidates(ctx(runner: psRunner([]))).first { $0.title == "Yarn cache" })
+    }
+
+    func testCargoSizeIsTheSumOfItsFolders() async throws {
+        try makeCaches()
+        let items = await scan(CacheScanner(), ctx(runner: psRunner([])))
+        let cargo = try item(items, "Cargo registry")
+        let sizes = await ScanEngine(scanners: []).measure([cargo])
+        let expected = (cargo.action?.paths ?? []).reduce(Int64(0)) { $0 + FS.allocatedSize($1) }
+        XCTAssertEqual(sizes[cargo.id], expected)
+        XCTAssertGreaterThan(expected, FS.allocatedSize(cargo.path))
+    }
+
+    func testAutoCleanTakesSafeButNeverReview() async throws {
+        try makeCaches()
+        let items = await scan(CacheScanner(), ctx(runner: psRunner([])))
+        let auto = AutoCleanSelector.select(items, categories: [.caches])
+        XCTAssertTrue(auto.contains { $0.title == "Yarn cache" })
+        XCTAssertTrue(auto.contains { $0.title == "Cargo registry" })
+        XCTAssertFalse(auto.contains { $0.title == "pnpm store" || $0.title == "Yarn Berry cache" })
+        XCTAssertTrue(AutoCleanSelector.select(items, categories: []).isEmpty, "caches not enabled → nothing")
+    }
+}
+
+// MARK: - DerivedData
+
+final class DerivedDataScannerTests: ScannerTestCase {
+    func dd(_ name: String, workspace: String?) throws -> String {
+        let p = env.home + "/Library/Developer/Xcode/DerivedData/" + name
+        try env.write(p + "/Build/x")
+        if let workspace {
+            let plist: [String: Any] = ["WorkspacePath": workspace]
+            try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: URL(fileURLWithPath: p + "/info.plist"))
+        }
+        return p
+    }
+
+    func testRules() async throws {
+        let repo = try env.mkdir(env.home + "/projects/app")
+        try env.mkdir(repo + "/.git")
+        try env.mkdir(repo + "/App.xcodeproj")
+        try env.mkdir(repo + "/.claude/worktrees/w1/App.xcodeproj")
+        try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        try dd("App-bbb", workspace: repo + "/App.xcodeproj")
+        let stale = try dd("App-ccc", workspace: repo + "/.claude/worktrees/w1/App.xcodeproj")
+        try age(stale, days: 40)
+        try dd("Mystery-ddd", workspace: nil)
+        try env.write(env.home + "/Library/Developer/Xcode/DerivedData/ModuleCache.noindex/x")
+
+        var items = await scan(DerivedDataScanner(), ctx())
+        XCTAssertEqual(try item(items, "Gone-aaa").safety, .safe)
+        let inUse = try item(items, "App-bbb")
+        XCTAssertEqual(inUse.safety, .keep)
+        XCTAssertEqual(inUse.repoPath, FS.resolvedOrSelf(repo))
+        XCTAssertEqual(inUse.title, "App")
+        let old = try item(items, "App-ccc")
+        XCTAssertEqual(old.safety, .safe)
+        XCTAssertEqual(old.repoPath, FS.resolvedOrSelf(repo), "worktree path → main repo")
+        XCTAssertEqual(try item(items, "Mystery-ddd").safety, .keep)
+        XCTAssertEqual(try item(items, "ModuleCache.noindex").safety, .safe)
+
+        items = await scan(DerivedDataScanner(), ctx(running: [KnownApp.xcode.bundleID]))
+        let shared = try item(items, "ModuleCache.noindex")
+        XCTAssertEqual(shared.safety, .keep)
+        XCTAssertNil(shared.action)
+
+        // Re-check: built again since the scan → in use.
+        try env.write(stale + "/Build/new")
+        guard case .current(let cur) = DerivedDataScanner().recheck(old, ctx()) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+    }
+}
+
+// MARK: - Sessions
+
+final class SessionScannerTests: ScannerTestCase {
+    func transcript(_ encoded: String, cwd: String, name: String = "s1") throws -> String {
+        let dir = env.home + "/.claude/projects/" + encoded
+        let cwdJSON = String(decoding: try JSONSerialization.data(withJSONObject: cwd, options: [.fragmentsAllowed]), as: UTF8.self)
+        try env.write(dir + "/\(name).jsonl",
+                      #"{"type":"summary","note":"no cwd here"}"# + "\n" + #"{"type":"user","cwd":"# + cwdJSON + #","x":1}"# + "\n")
+        return dir
+    }
+
+    func testClaudeCodeSessions() async throws {
+        let repo = try env.mkdir(env.home + "/projects/funnel")
+        try env.mkdir(repo + "/.git")
+        let deletedWT = try transcript("-p-funnel--claude-worktrees-old", cwd: repo + "/.claude/worktrees/old-one")
+        try age(deletedWT, days: 2)   // past the one-hour grace window
+        let deletedDir = try transcript("-gone", cwd: env.home + "/gone/folder")
+        let active = try transcript("-p-funnel", cwd: repo)
+        let stale = try transcript("-p-funnel-stale", cwd: repo, name: "s2")
+        try age(stale, days: 45)
+        try env.mkdir(env.home + "/.claude/projects/-empty")
+
+        let items = await scan(SessionScanner(), ctx())
+        let wt = try XCTUnwrap(items.first { $0.path == deletedWT })
+        XCTAssertEqual(wt.safety, .safe)
+        XCTAssertEqual(wt.repoPath, FS.resolvedOrSelf(repo))
+        XCTAssertTrue(wt.reason.hasPrefix(L("Worktree deleted")))
+        XCTAssertEqual(wt.action, .trash([deletedWT]))
+        XCTAssertEqual(wt.title, "old-one")
+        XCTAssertEqual(items.first { $0.path == deletedDir }?.safety, .safe)
+        XCTAssertNil(items.first { $0.path == active }, "in use → not listed")
+        XCTAssertEqual(items.first { $0.path == stale }?.safety, .review)
+        XCTAssertEqual(items.first { $0.path.hasSuffix("-empty") }?.safety, .keep, "no transcript → keep")
+
+        // Executor (with the scanner's re-check) trashes it; RecordingFileOps never touches disk.
+        let rechecker = DefaultRechecker(idleDays: 7)
+        let c = ctx()
+        ScanEngine(categories: [.sessions]).installRechecks(on: rechecker) { c }
+        let ops = RecordingFileOps()
+        XCTAssertEqual(env.executor(rechecker: rechecker, fileOps: ops).execute([wt], trigger: .manual).first?.result, .done)
+        XCTAssertEqual(ops.trashed, [deletedWT])
+
+        // The worktree folder came back → re-check says it is no longer safe → skipped.
+        try env.mkdir(repo + "/.claude/worktrees/old-one")
+        let ops2 = RecordingFileOps()
+        XCTAssertEqual(env.executor(rechecker: rechecker, fileOps: ops2).execute([wt], trigger: .manual).first?.result, .skipped)
+        XCTAssertTrue(ops2.touched.isEmpty)
+    }
+
+    /// Review fixes: working folder on an unplugged drive → keep; saved memory → review; a folder
+    /// shared by two projects is safe only when every project's folder is gone.
+    func testSessionsOfflineMemoryAndSharedFolders() async throws {
+        let offline = try transcript("-Volumes-NoSuchDrive-x", cwd: "/Volumes/AgentSweeperNoSuchDrive-\(UUID().uuidString)/x")
+        let memory = try transcript("-gone-mem", cwd: env.home + "/gone/mem")
+        try env.write(memory + "/memory/MEMORY.md", "- a fact")
+        let live = try env.mkdir(env.home + "/projects/foo.bar")
+        let shared = try transcript("-p-foo-bar", cwd: live, name: "a")
+        _ = try transcript("-p-foo-bar", cwd: env.home + "/projects/foo-bar", name: "b")
+        try age(shared + "/a.jsonl", days: 2)   // newest transcript points at the deleted project
+
+        let items = await scan(SessionScanner(), ctx())
+        let off = try XCTUnwrap(items.first { $0.path == offline })
+        XCTAssertEqual(off.safety, .keep)
+        XCTAssertNil(off.action)
+        XCTAssertEqual(items.first { $0.path == memory }?.safety, .review, "auto-memory is never safe")
+        XCTAssertNil(items.first { $0.path == shared }, "the other project still exists and is in use")
+    }
+
+    func testCwdParsing() throws {
+        let f = try env.write(env.base + "/t.jsonl", #"{"a":"\"cwd\":\"/fake\""}"# + "\n" + #"{"cwd":"/Users/x/My \"Repo\"/aé"}"#)
+        XCTAssertEqual(SessionScanner.cwd(fromTranscript: f), "/Users/x/My \"Repo\"/aé")
+    }
+
+    func testEditorWorkspaces() async throws {
+        let ws = env.home + "/Library/Application Support/Cursor/User/workspaceStorage"
+        try env.write(ws + "/h1/workspace.json", #"{"folder":"file:///nowhere/My%20App"}"#)
+        try env.write(ws + "/h2/workspace.json", "{\"folder\":\"file://\(env.home)\"}")
+        try env.write(ws + "/h3/workspace.json", #"{"folder":"vscode-remote://ssh-remote+box/home/x"}"#)
+        try env.write(env.home + "/Library/Application Support/Windsurf/User/workspaceStorage/w1/workspace.json",
+                      #"{"folder":"file:///nowhere/other"}"#)
+
+        let items = await scan(SessionScanner(), ctx(running: [KnownApp.cursor.bundleID]))
+        XCTAssertEqual(items.count, 2)
+        let cursor = try item(items, "/h1")
+        XCTAssertEqual(cursor.safety, .keep, "Cursor is running")
+        XCTAssertNil(cursor.action)
+        XCTAssertTrue(cursor.reason.contains("/nowhere/My App"))
+        XCTAssertEqual(try item(items, "/w1").safety, .safe)
+    }
+}
+
+// MARK: - Agent data
+
+final class AgentDataScannerTests: ScannerTestCase {
+    func testRules() async throws {
+        let h = env.home
+        let git = GitFixture(env: env)
+        let repo = try env.mkdir(h + "/projects/cdp")
+        try git.git(repo, "init", "-q", "-b", "main")
+        try git.git(repo, "remote", "add", "origin", "git@github.com:acme/storefront.git")
+
+        try env.write(h + "/.codeium/blob", String(repeating: "x", count: 200_000))
+        try env.write(h + "/.agent-browser-storefront/Default/Cookies", String(repeating: "c", count: 100_000))
+        try env.write(h + "/.kiro/settings.json", "{}")
+        try env.write(h + "/.roo/tiny", "1")
+        try env.write(h + "/.hermes/state", String(repeating: "x", count: 100_000))   // recent
+        try env.write(h + "/.claude/projects/x", String(repeating: "x", count: 100_000))
+        try env.write(h + "/.cursor/x", "x")
+        try env.write(h + "/.not-an-agent/x", "x")
+        for d in [".codeium", ".agent-browser-storefront", ".kiro", ".roo", ".claude", ".cursor"] { try age(h + "/" + d, days: 60) }
+        try env.mkdir(h + "/real-ollama")
+        try FileManager.default.createSymbolicLink(atPath: h + "/.ollama", withDestinationPath: h + "/real-ollama")
+
+        let items = await scan(AgentDataScanner(), ctx(folders: [h + "/projects"]))
+        XCTAssertEqual(Set(items.map(\.title)).count, items.count)
+        let codeium = try item(items, "/.codeium")
+        XCTAssertEqual(codeium.safety, .review)
+        XCTAssertEqual(codeium.action, .trash([h + "/.codeium"]))
+        XCTAssertFalse(codeium.sensitive)
+        let browser = try item(items, "/.agent-browser-storefront")
+        XCTAssertEqual(browser.safety, .review)
+        XCTAssertTrue(browser.sensitive)
+        XCTAssertEqual(browser.repoPath, FS.resolvedOrSelf(repo), "suffix matches the remote repo name")
+        XCTAssertEqual(try item(items, "/.hermes").safety, .keep)
+        let empty = try XCTUnwrap(items.first { $0.id == AgentDataScanner.emptyGroupID })
+        XCTAssertEqual(empty.safety, .review)
+        XCTAssertEqual(empty.action, .trash([h + "/.kiro", h + "/.roo"]))
+        XCTAssertFalse(items.contains { $0.path.hasSuffix("/.claude") || $0.path.hasSuffix("/.cursor") || $0.path.hasSuffix(".not-an-agent") })
+        XCTAssertFalse(items.contains { $0.path.hasSuffix("/.ollama") }, "symlinked folder is left alone")
+        XCTAssertFalse(items.contains { $0.safety == .safe }, "agent data is never safe")
+
+        // Re-check of the empty group: one folder filled up → the group is no longer selectable.
+        try env.write(h + "/.roo/big", String(repeating: "x", count: 100_000))
+        try age(h + "/.roo", days: 60)
+        guard case .current(let cur) = AgentDataScanner().recheck(empty, ctx()) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+
+        // Auto clean never touches agent data.
+        let out = env.executor(fileOps: RecordingFileOps()).execute([codeium], trigger: .auto)
+        XCTAssertEqual(out.first?.result, .skipped)
+    }
+}
+
+// MARK: - Folder suggester
+
+final class FolderSuggesterTests: ScannerTestCase {
+    func testSuggestsParentOfReposFromHistory() throws {
+        let src = env.base + "/data/sources"
+        for r in ["a", "b", "c"] { try env.mkdir(src + "/\(r)/.git") }
+        let other = env.home + "/work"
+        try env.mkdir(other + "/z/.git")
+        func session(_ n: String, _ cwd: String) throws {
+            try env.write(env.home + "/.claude/projects/\(n)/s.jsonl", "{\"cwd\":\"\(cwd)\"}\n")
+        }
+        try session("1", src + "/a")
+        try session("2", src + "/b/.claude/worktrees/gone-1")
+        try session("3", src + "/c/sub")
+        try session("4", other + "/z")
+        try session("5", env.home)                       // $HOME is never suggested
+        try session("6", "/private/tmp/scratch/x")       // temp is never suggested
+        try env.write(env.home + "/Library/Application Support/Cursor/User/workspaceStorage/h/workspace.json",
+                      "{\"folder\":\"file://\(src)/a\"}")
+
+        // The sandbox itself lives under /private/var/folders, which real suggestions skip.
+        let r = FolderSuggester(home: env.home, blockedPrefixes: ["/private/tmp", "/tmp"]).suggest()
+        XCTAssertEqual(r.suggestions.map(\.path), [FS.resolvedOrSelf(src), FS.resolvedOrSelf(other)])
+        let top = try XCTUnwrap(r.suggestions.first)
+        XCTAssertTrue(top.recommended)
+        XCTAssertEqual(top.repoCount, 3)
+        XCTAssertEqual(top.sessions, ["Claude Code": 3, "Cursor": 1])
+        XCTAssertFalse(r.suggestions.last?.recommended ?? true)
+    }
+
+    func testFallbackFolders() throws {
+        try env.mkdir(env.home + "/Developer/app/.git")
+        try env.write(env.home + "/Sites/index.html")
+        let r = FolderSuggester(home: env.home).suggest()
+        XCTAssertEqual(r.suggestions.map(\.path), [env.home + "/Developer"])
+        XCTAssertTrue(r.suggestions.first?.recommended ?? false)
+        XCTAssertNotNil(r.skipped[env.home + "/Sites"])
+    }
+
+    func testNothingFound() {
+        XCTAssertTrue(FolderSuggester(home: env.home).suggest().suggestions.isEmpty)
+    }
+}
+
+// MARK: - Engine & --scan-json
+
+final class ScanEngineTests: ScannerTestCase {
+    func testRunsAllAndFillsSizesLater() async throws {
+        try env.write(env.home + "/.npm/_cacache/blob", String(repeating: "x", count: 50_000))
+        let runner = RecordingRunner()
+        runner.fake = { $0.first == "simctl" ? ShellResult(out: "{}", err: "", code: 0) : nil }
+        let c = ctx(runner: runner)
+        var sawItemsBeforeSizes = false
+        var itemsSeen = Set<Category>()
+        for await e in ScanEngine().events(c) {
+            switch e {
+            case .items(let cat, let items):
+                itemsSeen.insert(cat)
+                if cat == .caches { XCTAssertNil(items.first?.bytes) }
+            case .sizes(let cat, let s):
+                if cat == .caches { sawItemsBeforeSizes = itemsSeen.contains(.caches); XCTAssertGreaterThan(s.values.first ?? 0, 40_000) }
+            case .problem, .finished: break
+            }
+        }
+        XCTAssertEqual(itemsSeen, Set(Category.allCases))
+        XCTAssertTrue(sawItemsBeforeSizes)
+        let all = await ScanEngine().scanAll(c)
+        XCTAssertGreaterThan(all.first { $0.path.hasSuffix("_cacache") }?.bytes ?? 0, 40_000)
+    }
+
+    func testHomeOverride() {
+        XCTAssertEqual(ScanContext.resolveHome(environment: ["AGENT_SWEEPER_HOME": "/tmp/fake"], allowOverride: true), "/tmp/fake")
+        XCTAssertEqual(ScanContext.resolveHome(environment: ["AGENT_SWEEPER_HOME": "/tmp/fake"], allowOverride: false),
+                       NSHomeDirectory(), "the installed app ignores the override")
+        XCTAssertEqual(ScanContext.resolveHome(environment: [:]), NSHomeDirectory())
+    }
+
+    func testScanJSONOptionsAndSettingsAreReadOnly() throws {
+        let o = ScanJSON.parse(["bin", "--scan-json", "--folder", "/a", "--folder", "/b", "--idle-days", "4",
+                                "--categories", "caches,build,nope", "--no-sizes"])
+        XCTAssertEqual(o.folders, ["/a", "/b"])
+        XCTAssertEqual(o.idleDays, 4)
+        XCTAssertEqual(o.categories, [.caches, .build])
+        XCTAssertFalse(o.sizes)
+
+        let suite = "AgentSweeperTests.scanjson." + UUID().uuidString
+        let d = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { d.removePersistentDomain(forName: suite) }
+        var s = ScanJSON.readSettings(d, domain: suite)
+        XCTAssertEqual(s.folders, [])
+        XCTAssertEqual(s.source, "none")
+        XCTAssertEqual(s.idleDays, 7)
+        XCTAssertNil(d.object(forKey: SettingsKey.projectFolders), "reading never writes")
+
+        d.set(try JSONEncoder().encode([ProjectFolder(path: "/new", source: .manual)]), forKey: SettingsKey.projectFolders)
+        d.set(9, forKey: SettingsKey.worktreeIdleDays)
+        s = ScanJSON.readSettings(d, domain: suite)
+        XCTAssertEqual(s.folders, ["/new"])
+        XCTAssertEqual(s.idleDays, 9)
+    }
+
+    func testOutputSummary() throws {
+        let items = [
+            CleanItem(id: "1", category: .caches, title: "a", path: "/x/a", safety: .safe, reason: "r", bytes: 10, lastUsed: nil, action: .delete(["/x/a"])),
+            CleanItem(id: "2", category: .caches, title: "b", path: "/x/b", safety: .keep, reason: "r", bytes: 5, lastUsed: nil, action: nil),
+        ]
+        let out = ScanJSON.output(items, ctx(), foldersSource: "test", suggestions: nil)
+        XCTAssertEqual(out.summary["caches"]?.count, 2)
+        XCTAssertEqual(out.summary["caches"]?.safeBytes, 10)
+        XCTAssertEqual(out.summary["caches"]?.keep, 1)
+        let enc = JSONEncoder(); enc.dateEncodingStrategy = .iso8601
+        let json = try XCTUnwrap(try JSONSerialization.jsonObject(with: enc.encode(out)) as? [String: Any])
+        let first = try XCTUnwrap((json["items"] as? [[String: Any]])?.first)
+        for k in ["category", "path", "safety", "reason", "bytes"] { XCTAssertNotNil(first[k], k) }
+        XCTAssertEqual(first["action"] as? String, "delete")
+    }
+}

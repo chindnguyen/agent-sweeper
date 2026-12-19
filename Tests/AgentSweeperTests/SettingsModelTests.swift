@@ -1,0 +1,286 @@
+import XCTest
+
+/// Settings window and onboarding logic (screens 5, 6, 16) on a throwaway UserDefaults suite.
+@MainActor
+final class SettingsModelTests: XCTestCase {
+    var suite: UserDefaults!
+    var suiteName = ""
+    var env: TestEnv!
+    var loginCalls: [Bool] = []
+
+    override func setUpWithError() throws {
+        suiteName = "AgentSweeperTests.settings." + UUID().uuidString
+        suite = UserDefaults(suiteName: suiteName)
+        env = try TestEnv()
+        loginCalls = []
+    }
+
+    override func tearDown() {
+        suite.removePersistentDomain(forName: suiteName)
+        env.cleanup()
+        L10n.defaults = .standard
+        L10n.override = nil
+    }
+
+    private func model() -> SettingsModel {
+        SettingsModel(settings: AppSettings(defaults: suite), systemLanguage: { .en }, systemIsDark: { true },
+                      applyLaunchAtLogin: { [unowned self] in self.loginCalls.append($0) },
+                      volumeFree: { $0 == "/" ? 20_000_000_000 : 51_000_000_000 },
+                      volumeName: { $0 == "/" ? "Macintosh HD" : ($0 as NSString).lastPathComponent })
+    }
+
+    func testDefaultsMatchSpec() {
+        let m = model()
+        XCTAssertEqual(m.language, .system)
+        XCTAssertEqual(m.appearance, .system)
+        XCTAssertEqual(m.worktreeIdleDays, 7)
+        XCTAssertEqual(m.staleDays, 30)
+        XCTAssertTrue(Category.agentCategories.allSatisfy(m.isEnabled))
+        XCTAssertFalse(Category.fileCategories.contains(where: m.isEnabled))
+        XCTAssertFalse(m.deleteMergedBranches)
+        XCTAssertTrue(m.launchAtLogin)
+        XCTAssertTrue(m.showMenuBarIcon)
+        XCTAssertFalse(m.autoCleanEnabled, "auto clean is off by default")
+        XCTAssertEqual(m.freeBelowGB, 30)
+        XCTAssertEqual(m.reclaimAboveGB, 10)
+        XCTAssertNil(m.schedule)
+        XCTAssertEqual(m.graceSeconds, 60)
+        XCTAssertEqual(SettingsModel.autoCleanChoices.filter(m.isAutoCleaned), [.caches, .build])
+        XCTAssertTrue(m.alertsEnabled)
+        XCTAssertEqual(m.warnBelowGB, 30)
+        XCTAssertEqual(m.criticalBelowGB, 10)
+    }
+
+    func testChangesAreWrittenToUserDefaultsAtOnce() {
+        let m = model()
+        m.language = .vi
+        m.appearance = .light
+        m.worktreeIdleDays = 14
+        m.staleDays = 0
+        m.setEnabled(.simulators, false)
+        XCTAssertEqual(suite.string(forKey: SettingsKey.language), "vi")
+        XCTAssertEqual(suite.string(forKey: SettingsKey.appearance), "light")
+        XCTAssertEqual(suite.integer(forKey: SettingsKey.worktreeIdleDays), 14)
+        XCTAssertEqual(suite.integer(forKey: SettingsKey.staleDays), 1, "clamped to at least 1 day")
+        XCTAssertFalse((suite.stringArray(forKey: SettingsKey.enabledCategories) ?? []).contains("simulators"))
+    }
+
+    func testLanguageChangeSwitchesStringsWithoutRestart() {
+        L10n.defaults = suite
+        let m = model()
+        m.language = .en
+        XCTAssertEqual(SettingsTab.general.title, "General")
+        XCTAssertEqual(m.languageTitle(.system), "Match system (English)")
+        m.language = .vi
+        XCTAssertEqual(SettingsTab.general.title, "Chung")
+        XCTAssertEqual(m.languageTitle(.system), "Theo hệ thống (English)")
+        XCTAssertEqual(m.appearanceTitle(.system), "Theo hệ thống (Tối)")
+        XCTAssertEqual(m.languageTitle(.vi), "Tiếng Việt")
+    }
+
+    func testGatedSettingsNeedConfirmation() {
+        let m = model()
+        m.setDeleteMergedBranches(true)
+        XCTAssertEqual(m.pending, .deleteMergedBranches)
+        XCTAssertFalse(m.deleteMergedBranches, "nothing written before the OK")
+        m.cancelPending()
+        XCTAssertFalse(m.deleteMergedBranches)
+
+        m.setAutoClean(true)
+        XCTAssertFalse(m.autoCleanEnabled)
+        m.acknowledged = true
+        m.confirmPending()
+        XCTAssertTrue(m.autoCleanEnabled)
+        m.setAutoClean(false)
+        XCTAssertNil(m.pending, "turning off never asks")
+        XCTAssertFalse(m.autoCleanEnabled)
+
+        m.setAutoCleaned(.worktrees, true)
+        XCTAssertEqual(m.pending, .autoCleanWorktrees)
+        XCTAssertFalse(m.isAutoCleaned(.worktrees))
+        m.acknowledged = true
+        m.confirmPending()
+        XCTAssertTrue(m.isAutoCleaned(.worktrees))
+        m.setAutoCleaned(.simulators, true)
+        XCTAssertEqual(m.pending, .autoCleanSimulators)
+        m.cancelPending()
+        XCTAssertFalse(m.isAutoCleaned(.simulators))
+        m.setAutoCleaned(.caches, false)
+        XCTAssertNil(m.pending)
+        XCTAssertFalse(m.isAutoCleaned(.caches))
+    }
+
+    func testScreenshotAutoTrashNeedsConfirmationAndHints() {
+        L10n.override = .en
+        let m = model()
+        XCTAssertFalse(m.screenshotsAutoTrash, "off by default")
+        m.setScreenshotsAutoTrash(true)
+        XCTAssertEqual(m.pending, .screenshotsAutoTrash)
+        XCTAssertFalse(m.screenshotsAutoTrash, "nothing written before the OK")
+        XCTAssertFalse(m.canConfirmPending, "locked until the box is ticked")
+        XCTAssertFalse(GatedSetting.screenshotsAutoTrash.isDestructive, "Trash, not delete")
+        XCTAssertTrue(GatedSetting.screenshotsAutoTrash.message.contains("never deleted outright"))
+        m.cancelPending()
+        XCTAssertFalse(m.screenshotsAutoTrash)
+
+        m.setScreenshotsAutoTrash(true)
+        m.acknowledged = true
+        m.confirmPending()
+        XCTAssertTrue(m.screenshotsAutoTrash)
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Has no effect while screenshots are not scanned.")
+        m.setEnabled(.screenshots, true)
+        XCTAssertEqual(m.screenshotsAutoTrashHint,
+                       "Automatic cleaning is off: nothing moves until you turn it on in Settings › Automatic.")
+        m.setAutoClean(true); m.acknowledged = true; m.confirmPending()
+        XCTAssertNil(m.screenshotsAutoTrashHint)
+        XCTAssertTrue(m.settings.effectiveAutoCleanCategories.contains(.screenshots))
+        XCTAssertFalse(m.isAutoCleaned(.screenshots), "not one of the category checkboxes")
+
+        m.setScreenshotsAutoTrash(false)
+        XCTAssertNil(m.pending, "turning off never asks")
+        XCTAssertFalse(m.screenshotsAutoTrash)
+        XCTAssertFalse(m.settings.effectiveAutoCleanCategories.contains(.screenshots))
+
+        // Dev build: shown off and locked, nothing to confirm.
+        let d = model()
+        d.environment = AppEnvironment(bundleID: AppEnvironment.productionBundleID + ".dev", info: [:], environment: [:])
+        d.setScreenshotsAutoTrash(true)
+        XCTAssertNil(d.pending)
+        XCTAssertFalse(d.screenshotsAutoTrash)
+    }
+
+    func testSessionsAndAgentDataAreNeverAutoCleaned() {
+        let m = model()
+        m.setAutoCleaned(.sessions, true)
+        m.setAutoCleaned(.agentData, true)
+        XCTAssertFalse(m.isAutoCleaned(.sessions))
+        XCTAssertFalse(m.isAutoCleaned(.agentData))
+    }
+
+    func testAutoCleanConditionsAndSchedule() {
+        let m = model()
+        m.setFreeBelow(enabled: false)
+        XCTAssertNil(m.freeBelowGB)
+        m.setFreeBelow(enabled: true)
+        XCTAssertEqual(m.freeBelowGB, 30)
+        m.setReclaimAbove(enabled: true, gb: 25)
+        XCTAssertEqual(m.reclaimAboveGB, 25)
+        m.setSchedule(.weeklySunday)
+        XCTAssertEqual(suite.string(forKey: SettingsKey.autoCleanSchedule), "weekly:sun@02:00")
+        m.setSchedule(nil)
+        XCTAssertNil(m.schedule)
+    }
+
+    func testProjectFoldersAddRemoveAndDeduplicate() throws {
+        let m = model()
+        let a = try env.mkdir(env.home + "/src")
+        XCTAssertTrue(m.addFolder(a, source: .manual))
+        XCTAssertFalse(m.addFolder(a + "/", source: .auto), "same folder once")
+        XCTAssertEqual(m.folders.map(\.path), [a])
+        XCTAssertEqual(m.folderRows.first?.accessible, true)
+        m.addFolder("/Volumes/Unplugged-\(UUID().uuidString)", source: .manual)
+        XCTAssertEqual(m.folderRows.last?.accessible, false)
+        XCTAssertEqual(m.folderMeta(m.folderRows.last!), L("not reachable"))
+        m.removeFolder(a)
+        XCTAssertEqual(m.folders.count, 1)
+    }
+
+    func testSuggestionsSkipFoldersAlreadyListed() throws {
+        let m = model()
+        let a = try env.mkdir(env.home + "/src")
+        m.addFolder(a, source: .manual)
+        m.setSuggestions(FolderSuggester.Result(suggestions: [
+            .init(path: a, repoCount: 3, sessions: ["Claude Code": 4], totalSessions: 4, recommended: true, accessible: true),
+            .init(path: env.home + "/other", repoCount: 1, sessions: [:], totalSessions: 0, recommended: false, accessible: true),
+        ], skipped: [:]))
+        XCTAssertEqual(m.suggestions.map(\.path), [env.home + "/other"])
+        m.addFolder(env.home + "/other", source: .auto)
+        XCTAssertTrue(m.suggestions.isEmpty)
+        XCTAssertEqual(m.folders.last?.source, .auto)
+    }
+
+    func testLaunchAtLoginIsApplied() {
+        let m = model()
+        m.setLaunchAtLogin(false)
+        XCTAssertEqual(loginCalls, [false])
+        XCTAssertFalse(m.launchAtLogin)
+    }
+
+    func testWatchedVolumesAndAlertStatus() {
+        let m = model()
+        m.addFolder("/Volumes/TESTDATA-not-mounted/sources", source: .auto)
+        XCTAssertEqual(m.volumeChoices.map(\.name), ["Macintosh HD", "TESTDATA-not-mounted"])
+        XCTAssertTrue(m.volumeChoices.allSatisfy(m.isWatched), "empty setting = every default volume")
+        // 20 GB free on the startup disk: under the 30 GB warning, above the 10 GB critical threshold.
+        let s = try? XCTUnwrap(m.alertStatus)
+        XCTAssertEqual(s?.volume, "Macintosh HD")
+        XCTAssertEqual(s?.critical, false)
+        m.setWatched(m.volumeChoices[0], false)
+        XCTAssertEqual(suite.stringArray(forKey: SettingsKey.alertsVolumes), ["/Volumes/TESTDATA-not-mounted"])
+        XCTAssertNil(m.alertStatus, "the other disk has 51 GB")
+        m.criticalBelowGB = 60
+        m.warnBelowGB = 80
+        XCTAssertEqual(m.alertStatus?.critical, true)
+    }
+
+    // MARK: Onboarding
+
+    func testOnboardingWritesChoicesOnFinish() throws {
+        let sm = model()
+        let o = OnboardingModel(settings: sm)
+        let rec = try env.mkdir(env.home + "/Developer")
+        o.setResult(FolderSuggester.Result(suggestions: [
+            .init(path: rec, repoCount: 45, sessions: ["Claude Code": 321, "Cursor": 57], totalSessions: 378, recommended: true, accessible: true),
+            .init(path: env.home + "/Other", repoCount: 2, sessions: ["Windsurf": 3], totalSessions: 3, recommended: false, accessible: true),
+        ], skipped: [env.home + "/Sites": "no repo"]))
+        XCTAssertEqual(o.selected, [rec], "recommended folder starts ticked")
+        let extra = try env.mkdir(env.home + "/manual")
+        o.addManual(extra)
+        o.toggle(.sessions)
+        o.showMenuBarIcon = false
+        o.launchAtLogin = false
+
+        var finished = false
+        o.step = 3
+        o.next { finished = true }
+        XCTAssertTrue(finished)
+        let s = sm.settings
+        XCTAssertEqual(s.projectFolders.map(\.path), [rec, extra])
+        XCTAssertEqual(s.projectFolders.map(\.source), [.auto, .manual])
+        XCTAssertFalse(s.enabledCategories.contains(.sessions))
+        XCTAssertFalse(s.showMenuBarIcon)
+        XCTAssertFalse(s.launchAtLogin)
+        XCTAssertEqual(loginCalls, [false])
+        XCTAssertTrue(s.onboardingCompleted)
+        XCTAssertFalse(s.autoCleanEnabled, "onboarding never turns on auto clean")
+    }
+
+    func testOnboardingLanguageAndAppearanceApplyImmediately() {
+        L10n.defaults = suite
+        let o = OnboardingModel(settings: model())
+        o.settings.language = .vi
+        XCTAssertEqual(L("Continue"), "Tiếp tục")
+        o.settings.appearance = .light
+        XCTAssertEqual(Theme.palette(for: o.settings.appearance, systemIsDark: true), .light)
+        o.settings.language = .en
+        XCTAssertEqual(L("Continue"), "Continue")
+    }
+
+    func testOnboardingKeepsFoldersFrom1_0AndCopy() throws {
+        let sm = model()
+        let legacy = try env.mkdir(env.home + "/projects")
+        sm.addFolder(legacy, source: .manual)
+        let o = OnboardingModel(settings: sm)
+        XCTAssertEqual(o.manual, [legacy])
+        XCTAssertTrue(o.selected.contains(legacy))
+        L10n.override = .vi
+        let meta = OnboardingCopy.suggestionMeta(.init(path: "/x", repoCount: 45, sessions: ["Claude Code": 321, "Cursor": 57, "Windsurf": 3],
+                                                       totalSessions: 381, recommended: true, accessible: true))
+        XCTAssertEqual(meta, "45 repo · Claude Code 321 · Cursor 57 · Windsurf 3")
+        XCTAssertEqual(OnboardingCopy.skippedNote(env.home + "/Sites", home: env.home),
+                       "~/Sites có trên máy nhưng không chứa repo git nên không được gợi ý.")
+        L10n.override = .en
+        XCTAssertEqual(OnboardingCopy.skippedNote(env.home + "/Sites", home: env.home),
+                       "~/Sites exists but holds no git repos, so it is not suggested.")
+    }
+}

@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Sweeper — iOS Simulators</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+a{color:#F5A524}a:hover{color:#FFC765}
+.si{display:flex;align-items:center;gap:10px;padding:6px 10px;border-radius:3px;font-size:13px;color:#E4E2DA;text-decoration:none}
+.si .n{margin-left:auto;font-size:12px;color:#9A9890;font-variant-numeric:tabular-nums}
+.card{background:#101218;border-radius:4px;box-shadow:0 0 0 1px #1E212B;padding:16px;display:flex;flex-direction:column;gap:10px}
+.b{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:600;padding:2px 8px;border-radius:3px}
+.b.safe{background:#0F1F14;color:#7BD88F}.b.rev{background:#1F1B0C;color:#E6C84F}.b.keep{background:#161922;color:#9A9890}
+.btn{font:inherit;font-size:13px;border:0;border-radius:3px;padding:6px 14px;cursor:pointer}
+.t{width:100%;border-collapse:separate;border-spacing:0;overflow:clip;font-size:13px}
+.t th{font-size:11px;font-weight:600;color:#9A9890;text-align:left;padding:6px 12px;border-bottom:1px solid #1E212B;background:#0E1016}
+.t td{padding:8px 12px;border-bottom:1px solid #161922;vertical-align:middle}
+.t th:first-child,.t td:first-child{width:18px!important;padding-left:51px!important;padding-right:11px!important;text-align:left!important}.t td:nth-child(2),.t th:nth-child(2){padding-left:0!important}
+.t tbody tr:last-child td{border-bottom:0}
+.gh{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1E212B}
+.chip{font-size:11px;padding:1px 7px;border-radius:5px;background:#161922;color:#C9C7BE;font-family:'IBM Plex Mono',monospace}
+.lk{font-size:12px;text-decoration:none;display:inline-flex;align-items:center;gap:3px}
+.lk{color:#C9C7BE!important;gap:4px}.lk:hover{color:#E4E2DA!important}
+.b{font-family:'IBM Plex Mono',monospace!important;text-transform:uppercase;letter-spacing:.05em;border-radius:3px!important;font-size:10.5px!important;font-weight:600!important}
+.t th{font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-weight:500!important;color:#85837B!important}
+input[type=number],select{background:#0E1016!important;color:#E4E2DA!important;border-color:#2A2E3A!important}
+.chip{border-radius:3px!important;color:#C9C7BE!important;background:#161922!important}
+.t th:first-child,.t td:first-child{width:40px;padding-left:0;padding-right:0;text-align:center}
+.t th button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:4px}
+.t th[aria-sort] button{color:#F5A524}
+.t tbody tr{cursor:pointer}
+.t tbody tr:hover td{box-shadow:inset 0 0 0 999px rgba(255,255,255,.04)}
+.gh{padding:10px 10px 10px 0!important;cursor:pointer}
+.gh:hover{background:rgba(255,255,255,.04)}
+.ck{width:40px;flex:none;display:flex;justify-content:center}
+.lastc{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.abar{position:sticky;bottom:0;flex:none;display:flex;align-items:center;gap:12px;padding:10px 16px;background:#101218;border-radius:4px;box-shadow:0 0 0 1px #2A2E3A,0 6px 14px rgba(0,0,0,.5)}
+.abar.inline{box-shadow:0 0 0 1px #1E212B}
+</style>
+</helmet>
+<div style="width:1280px;height:800px;box-sizing:border-box;padding:24px;background:#05060A;display:flex">
+<div style="flex:1;min-height:0;display:flex;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px #2A2E3A,0 20px 50px rgba(0,0,0,.6);background:#101218">
+<aside style="width:240px;flex:none;background:#161922;border-right:1px solid #1E212B;display:flex;flex-direction:column;padding:14px 10px;gap:2px">
+<div style="display:flex;gap:8px;padding:2px 6px 16px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:50%;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:50%;background:#28c840"></span></div>
+<div style="display:flex;align-items:center;gap:8px;font-family:'IBM Plex Mono',monospace;font-size:14px;font-weight:600;color:#E4E2DA;padding:0 6px 14px;letter-spacing:-.01em"><svg width="24" height="24" viewBox="0 0 1024 1024" aria-hidden="true" style="flex:none"><rect x="100" y="100" width="824" height="824" rx="185" fill="#0B0C10" stroke="#2A2E3A" stroke-width="24"/><path d="M286 340 L466 512 L286 684" fill="none" stroke="#F5A524" stroke-width="72" stroke-linecap="round" stroke-linejoin="round"/><rect x="524" y="648" width="236" height="72" rx="14" fill="#F5A524"/><rect x="606" y="520" width="52" height="52" rx="8" fill="#F5A524" opacity=".75"/><rect x="692" y="430" width="40" height="40" rx="7" fill="#F5A524" opacity=".5"/><rect x="756" y="352" width="28" height="28" rx="5" fill="#F5A524" opacity=".28"/></svg><span><span style="color:#F5A524">agent</span><span style="color:#85837B">/</span>sweeper</span></div>
+<a href="Main.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="5" height="5" rx="1"/><rect x="9" y="2" width="5" height="5" rx="1"/><rect x="2" y="9" width="5" height="5" rx="1"/><rect x="9" y="9" width="5" height="5" rx="1"/></svg>Overview<span class="n">30.2 GB</span></a>
+<div style="font-size:10.5px;font-weight:500;color:#85837B;padding:14px 10px 4px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.08em">Categories</div>
+<a href="Category.dc.html" class="si" aria-current="page" style="background:#F5A524;color:#0B0C10"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><rect x="4.5" y="1.5" width="7" height="13" rx="1.5"/><path d="M7 12.5h2"/></svg>iOS Simulators<span class="n" style="color:#0B0C10">140 GB</span></a>
+<a href="Caches.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M3 4.5h10M3 8h10M3 11.5h10"/></svg>Caches &amp; downloads<span class="n">32.2 GB</span></a>
+<a href="Sessions.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5h7l3 3v8H3z"/><path d="M6 8h4M6 10.5h4"/></svg>Session history<span class="n">8.5 GB</span></a>
+<a href="Build.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M2.5 13.5l4-4M9 2.5l4.5 4.5-5 5L4 7.5z"/></svg>Xcode build cache<span class="n">1.9 GB</span></a>
+<a href="Worktrees.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-6 1.5-6 2.8"/></svg>Git worktrees<span class="n">95.2 GB</span></a>
+<a href="AgentData.dc.html" class="si"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M2 4.5h4l1.5 1.5H14v7H2z"/></svg>Unused agent data<span class="n">6.5 GB</span></a>
+<div style="margin-top:auto;padding:12px 10px 4px;display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;justify-content:space-between;font-size:12px"><span style="font-weight:600">Macintosh HD</span><span style="color:#9A9890">20 GB free</span></div>
+<div style="height:6px;border-radius:3px;background:#1E212B;overflow:hidden"><div style="width:98%;height:100%;background:#FF6B6B"></div></div>
+<div style="font-size:11px;color:#9A9890;font-family:'IBM Plex Mono',monospace">975/995 GB · External 51 GB free</div>
+</div>
+</aside>
+
+<main style="flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;background:#0B0C10">
+<header style="height:52px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px;border-bottom:1px solid #1E212B;background:#101218">
+<div style="display:flex;flex-direction:column;min-width:0;flex:1"><span style="font-size:15px;font-weight:600;white-space:nowrap">iOS Simulators</span><span style="font-size:11px;color:#9A9890;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">44 simulators · 140 GB · deleted with xcrun simctl delete</span></div>
+<div role="group" aria-label="Filter" style="flex:none;white-space:nowrap;display:flex;background:#161922;border-radius:3px;padding:2px;font-size:12px"><button class="btn" style="white-space:nowrap;padding:4px 10px;background:transparent">Safe 0</button><button class="btn" style="white-space:nowrap;padding:4px 10px;background:#101218;box-shadow:0 0 0 1px #3A3320;font-weight:600">Review 22</button><button class="btn" style="white-space:nowrap;padding:4px 10px;background:transparent">Keep 22</button><button class="btn" style="white-space:nowrap;padding:4px 10px;background:transparent">All 44</button></div>
+<div role="group" aria-label="Group by" style="flex:none;white-space:nowrap;display:flex;align-items:center;gap:6px;font-size:12px;color:#9A9890">Group by<select aria-label="Group by" style="font:inherit;font-size:12px;padding:3px 6px;border:1px solid #2A2E3A;border-radius:6px;background:#101218"><option selected>Repo</option><option>Folder</option><option>No grouping</option></select></div>
+<button class="btn" style="flex:none;white-space:nowrap;background:#101218;box-shadow:0 0 0 1px #2A2E3A">Rescan</button>
+</header>
+<div style="flex:1;min-height:0;overflow:hidden;padding:24px 24px 16px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 14px;border-radius:10px;background:#17150C;box-shadow:inset 0 0 0 1px #3A3320;font-size:12px;color:#E6C84F"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#E6C84F" stroke-width="1.5" aria-hidden="true" style="flex:none;margin-top:1px"><circle cx="8" cy="8" r="6.5"/><path d="M8 4.5v4M8 11h.01"/></svg><span>Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices are always kept.</span></div>
+<section class="card" style="padding:0;gap:0;overflow:hidden">
+<div class="gh">
+<span class="ck"><input type="checkbox" aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></span><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="1.5" aria-hidden="true"><path d="M3 2.5h8.5v11H4.5A1.5 1.5 0 0 1 3 12z"/><path d="M3 12a1.5 1.5 0 0 1 1.5-1.5h7"/></svg>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
+<div style="display:flex;align-items:center;gap:8px"><a href="#" style="font-size:14px;font-weight:600;color:#E4E2DA;text-decoration:none">demo-app</a><span class="chip">main</span></div>
+<div style="font-size:12px;color:#9A9890;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"><span style="font-family:'IBM Plex Mono',monospace;font-size:11px">~/Developer/demo-app</span> <span style="color:#4A4F5C">·</span> <a class="lk" href="https://github.com/acme/demo-app" title="github.com/demo-app"><svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true" style="flex:none"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>demo-app<svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h7v7M13 3L5 11"/></svg></a> <span style="color:#4A4F5C">·</span> <a class="lk" href="#">Show in Finder</a></div>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex:none"><span style="font-size:12px;color:#9A9890;font-variant-numeric:tabular-nums">22 simulators · 61.3 GB</span><span class="b rev">22 to review</span></div>
+<button aria-label="Collapse" style="border:0;background:transparent;padding:4px 6px;display:flex;cursor:pointer;margin-left:4px"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#9A9890" stroke-width="2" aria-hidden="true"><path d="M4 6l4 4 4-4"/></svg></button>
+</div>
+<table class="t"><thead><tr><th scope="col" style="width:40px"><br></th><th scope="col" style="width:50%"><button>Simulator</button></th><th scope="col" style="width:12%;text-align:right" aria-sort="descending"><button>Size<svg width="9" height="9" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button></th><th scope="col" style="width:15%"><button>Last used</button></th><th scope="col" style="width:18%"><button>Safety</button></th></tr></thead><tbody>
+<tr style="background:#17140C"><td><input type="checkbox" checked aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">iPhone 17 DemoStore</span><span style="font-size:12px;color:#9A9890">iOS 27.0 · installed DemoBudget · task-style name, likely created by an agent</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">11.4 GB</td><td>2 days ago</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+<tr style="background:#17140C"><td><input type="checkbox" checked aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">Hu-parent</span><span style="font-size:12px;color:#9A9890">iOS 27.0 · installed DemoBudget · task-style name, likely created by an agent</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">5.3 GB</td><td>Today</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+<tr style="background:#17140C"><td><input type="checkbox" checked aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">iPhone Duo</span><span style="font-size:12px;color:#9A9890">iOS 27.1 · installed DemoBudget · same name as worktree iphone-duo</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">5.1 GB</td><td>Yesterday</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+<tr style="background:#17140C"><td><input type="checkbox" checked aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">iPhone 17 DemoQuickAdd</span><span style="font-size:12px;color:#9A9890">iOS 27.0 · installed DemoBudget · task-style name, likely created by an agent</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">5.1 GB</td><td>Yesterday</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+<tr><td><input type="checkbox" aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">iPhone 17 DemoReports</span><span style="font-size:12px;color:#9A9890">iOS 27.0 · installed DemoBudget · task-style name, likely created by an agent</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">4.1 GB</td><td>2 days ago</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+<tr><td><input type="checkbox" aria-label="Select" style="width:16px;height:16px;margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="font-weight:400">iPad Pro HuDashboard</span><span style="font-size:12px;color:#9A9890">iPadOS 26.2 · runtime not available right now (not mounted), not treated as removed</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">3.8 GB</td><td>2 days ago</td><td><div class="lastc"><span class="b rev">Review</span><svg width="10" height="10" viewBox="0 0 16 16" fill="none" stroke="#4A4F5C" stroke-width="2" aria-hidden="true" style="flex:none"><path d="M6 4l4 4-4 4"/></svg></div></td></tr>
+</tbody></table>
+<div style="padding:8px 14px 10px 78px;font-size:12px;color:#9A9890;border-top:1px solid #161922">+16 more demo-app simulators · tied to the repo because they have an app with the repo's bundle id</div>
+</section>
+<section class="card" style="padding:0;gap:0;overflow:hidden">
+<div class="gh" style="border-bottom:0">
+<span class="ck"><input type="checkbox" disabled aria-label="Cannot be selected" style="appearance:none;box-sizing:border-box;width:16px;height:16px;margin:0;border-radius:3px;background:transparent;border:1px dashed #4A4F5C;opacity:.7;cursor:not-allowed"></span><svg width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="#9A9890" stroke-width="1.5" aria-hidden="true"><rect x="2" y="2" width="12" height="12" rx="3"/><path d="M5.5 8h5"/></svg>
+<div style="display:flex;flex-direction:column;gap:2px;min-width:0;flex:1">
+<div style="display:flex;align-items:center;gap:8px"><a href="#" style="font-size:14px;font-weight:600;color:#E4E2DA;text-decoration:none">No repo</a></div>
+<div style="font-size:12px;color:#9A9890;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Xcode's default devices, no app from any repo</div>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex:none"><span style="font-size:12px;color:#9A9890;font-variant-numeric:tabular-nums">22 simulators · 78.7 GB</span><span class="b keep">22 kept</span></div>
+<button aria-label="Expand" style="border:0;background:transparent;padding:4px 6px;display:flex;cursor:pointer;margin-left:4px"><svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="#9A9890" stroke-width="2" aria-hidden="true"><path d="M6 4l4 4-4 4"/></svg></button>
+</div>
+</section>
+<div class="abar inline" role="group" aria-label="Actions for selected items">
+<span style="font-size:13px"><b>Selected 4</b> · 26.9 GB</span>
+<button class="btn" style="margin-left:auto;background:#101218;box-shadow:0 0 0 1px #2A2E3A">Show in Finder</button>
+<a href="ConfirmSim.dc.html" class="btn" style="background:#FF6B6B;color:#0B0C10;font-weight:600;padding:8px 16px;text-decoration:none">Delete 4 simulators…</a>
+</div>
+</div>
+</main>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

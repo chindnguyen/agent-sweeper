@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Sweeper — Onboarding</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+a{color:#F5A524}a:hover{color:#FFC765}
+.mono{font-family:'IBM Plex Mono',monospace}
+.opt{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:4px;border:1px solid;cursor:pointer;font:inherit;text-align:left;width:100%;box-sizing:border-box}
+.btn{font:inherit;font-size:13px;border:0;border-radius:3px;padding:8px 16px;cursor:pointer}
+.li{display:flex;gap:10px;font-size:13px;line-height:1.45}
+</style>
+</helmet>
+<div style="width:960px;height:680px;box-sizing:border-box;padding:24px;background:{{p.outer}};display:flex">
+<div style="flex:1;min-height:0;display:flex;flex-direction:column;border-radius:4px;overflow:hidden;box-shadow:0 0 0 1px {{p.ctl}},0 20px 50px rgba(0,0,0,.6);background:{{p.bg}}">
+
+<div style="height:44px;flex:none;display:flex;align-items:center;padding:0 14px;background:{{p.panel}};border-bottom:1px solid {{p.border}};position:relative">
+<div style="display:flex;gap:8px" aria-hidden="true"><span style="width:12px;height:12px;border-radius:50%;background:#ff5f57"></span><span style="width:12px;height:12px;border-radius:50%;background:#febc2e"></span><span style="width:12px;height:12px;border-radius:50%;background:#28c840"></span></div>
+<span class="mono" style="position:absolute;left:0;right:0;text-align:center;font-size:13px;font-weight:600;pointer-events:none"><span style="color:{{p.accent}}">agent</span><span style="color:{{p.muted}}">/</span>sweeper</span>
+</div>
+
+<div style="flex:1;min-height:0;display:flex">
+<aside style="width:220px;flex:none;border-right:1px solid {{p.border}};background:{{p.panel}};padding:28px 20px;display:flex;flex-direction:column;gap:6px">
+<span class="mono" style="font-size:10.5px;color:{{p.muted}};text-transform:uppercase;letter-spacing:.08em;padding-bottom:8px">{{t.setup}}</span>
+<sc-for list="{{steps}}" as="s" hint-placeholder-count="3">
+<div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border-radius:3px;background:{{s.bg}};color:{{s.color}};font-size:13px"><span class="mono" style="width:20px;height:20px;border-radius:3px;display:flex;align-items:center;justify-content:center;font-size:11px;border:1px solid {{s.ring}}">{{s.num}}</span>{{s.label}}</div>
+</sc-for>
+<div style="margin-top:auto;font-size:12px;color:{{p.muted}};line-height:1.5">{{t.sidenote}}</div>
+</aside>
+
+<main style="flex:1;min-width:0;padding:32px 40px;display:flex;flex-direction:column;gap:18px">
+
+<sc-if value="{{isStep1}}" hint-placeholder-val="{{ true }}">
+<div style="display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-direction:column;gap:6px"><h1 style="margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em">{{t.h1}}</h1><span style="font-size:14px;color:{{p.sub}};line-height:1.5">{{t.lead}}</span></div>
+<span class="mono" style="font-size:10.5px;color:{{p.muted}};text-transform:uppercase;letter-spacing:.08em">{{t.langLabel}}</span>
+<div role="radiogroup" aria-label="{{t.langLabel}}" style="display:flex;flex-direction:column;gap:8px">
+<sc-for list="{{langs}}" as="l" hint-placeholder-count="3">
+<button class="opt" role="radio" aria-checked="{{l.on}}" onClick="{{l.pick}}" style="border-color:{{l.border}};background:{{l.bg}};color:{{p.text}}">
+<span style="width:16px;height:16px;border-radius:50%;border:1.5px solid {{l.border}};display:flex;align-items:center;justify-content:center;flex:none"><span style="width:8px;height:8px;border-radius:50%;background:{{l.dot}}"></span></span>
+<span style="flex:1;display:flex;flex-direction:column;gap:2px"><span style="font-size:14px;font-weight:500">{{l.title}}</span><span style="font-size:12px;color:{{p.sub}}">{{l.sub}}</span></span>
+<span class="mono" style="font-size:10.5px;color:{{p.accent}};letter-spacing:.05em">{{l.tag}}</span>
+</button>
+</sc-for>
+</div>
+<span style="font-size:12px;color:{{p.muted}}">{{t.langNote}}</span>
+<span class="mono" style="font-size:10.5px;color:{{p.muted}};text-transform:uppercase;letter-spacing:.08em;margin-top:4px">{{t.themeLabel}}</span>
+<div role="radiogroup" aria-label="{{t.themeLabel}}" style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<sc-for list="{{themes}}" as="m" hint-placeholder-count="3">
+<button role="radio" aria-checked="{{m.on}}" onClick="{{m.pick}}" style="font:inherit;cursor:pointer;display:flex;flex-direction:column;gap:8px;padding:8px;border-radius:4px;background:{{m.cardBg}};border:1px solid {{m.border}};color:{{p.text}};text-align:left">
+<span aria-hidden="true" style="display:flex;height:44px;border-radius:3px;overflow:hidden;border:1px solid {{p.border}}"><span style="width:50%;background:{{m.left}};display:flex;flex-direction:column;gap:4px;padding:6px"><span style="height:4px;width:70%;border-radius:2px;background:{{m.leftLine}}"></span><span style="height:4px;width:45%;border-radius:2px;background:#F5A524"></span></span><span style="width:50%;background:{{m.right}};display:flex;flex-direction:column;gap:4px;padding:6px"><span style="height:4px;width:70%;border-radius:2px;background:{{m.rightLine}}"></span><span style="height:4px;width:45%;border-radius:2px;background:#F5A524"></span></span></span>
+<span style="display:flex;align-items:center;justify-content:space-between;gap:6px"><span style="font-size:13px;font-weight:500">{{m.title}}</span><span class="mono" style="font-size:10px;color:{{p.accent}};letter-spacing:.05em">{{m.tag}}</span></span>
+<span style="font-size:11.5px;color:{{p.sub}};margin-top:-6px">{{m.sub}}</span>
+</button>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isStep2}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:14px">
+<div style="display:flex;flex-direction:column;gap:6px"><h1 style="margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em">{{t.h2}}</h1><span style="font-size:14px;color:{{p.sub}};line-height:1.5">{{t.lead2}}</span></div>
+<span class="mono" style="font-size:10.5px;color:{{p.muted}};text-transform:uppercase;letter-spacing:.08em">{{t.foundLabel}}</span>
+<label style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:4px;background:{{p.accentBg}};border:1px solid {{p.accentBorder}};cursor:pointer">
+<input type="checkbox" checked style="margin:0;accent-color:{{p.accent}}">
+<span style="flex:1;min-width:0;display:flex;flex-direction:column;gap:4px"><span class="mono" style="font-size:13px">~/Developer</span>
+<span style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px"><span class="mono" style="color:{{p.sub}}">{{t.repos}}</span><span style="color:{{p.faint}}">·</span><span class="mono" style="color:{{p.sub}}">Claude Code 321</span><span style="color:{{p.faint}}">·</span><span class="mono" style="color:{{p.sub}}">Cursor 57</span><span style="color:{{p.faint}}">·</span><span class="mono" style="color:{{p.sub}}">Windsurf 3</span></span></span>
+<span class="mono" style="font-size:10.5px;color:{{p.accent}};letter-spacing:.05em">{{t.recommended}}</span>
+</label>
+<span style="font-size:12px;color:{{p.muted}}">{{t.skipped}}</span>
+<button class="btn" style="align-self:flex-start;background:{{p.surface}};color:{{p.text}};box-shadow:0 0 0 1px {{p.ctl}}">+ {{t.addFolder}}</button>
+<div style="display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:4px;background:{{p.panel}};border:1px solid {{p.border}};font-size:12px;color:{{p.sub}};line-height:1.5"><svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="{{p.accent}}" stroke-width="1.5" aria-hidden="true" style="flex:none;margin-top:2px"><circle cx="8" cy="8" r="6.5"/><path d="M8 7v4M8 5h.01"/></svg><span>{{t.privacy}}</span></div>
+<span class="mono" style="font-size:10.5px;color:{{p.muted}};text-transform:uppercase;letter-spacing:.08em">{{t.scanLabel}}</span>
+<div style="display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px">
+<sc-for list="{{cats}}" as="c" hint-placeholder-count="6">
+<label style="display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:3px;background:{{p.surface}};border:1px solid {{p.border}};font-size:12.5px"><input type="checkbox" checked style="margin:0;accent-color:{{p.accent}}">{{c}}</label>
+</sc-for>
+</div>
+</div>
+</sc-if>
+
+<sc-if value="{{isStep3}}" hint-placeholder-val="{{ false }}">
+<div style="display:flex;flex-direction:column;gap:16px">
+<div style="display:flex;flex-direction:column;gap:6px"><h1 style="margin:0;font-size:24px;font-weight:600;letter-spacing:-.01em">{{t.h3}}</h1><span style="font-size:14px;color:{{p.sub}};line-height:1.5">{{t.lead3}}</span></div>
+<div style="display:flex;flex-direction:column;gap:10px;padding:14px 16px;border-radius:4px;background:{{p.surface}};border:1px solid {{p.border}}">
+<sc-for list="{{rules}}" as="r" hint-placeholder-count="4">
+<div class="li" style="color:{{p.body}}"><span class="mono" style="color:{{p.ok}};flex:none">✓</span><span>{{r}}</span></div>
+</sc-for>
+</div>
+<label style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:4px;background:{{p.surface}};border:1px solid {{p.border}};font-size:13px">
+<input type="checkbox" checked style="margin:0;accent-color:{{p.accent}}"><span style="flex:1">{{t.loginOpt}}</span></label>
+<label style="display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:4px;background:{{p.surface}};border:1px solid {{p.border}};font-size:13px">
+<input type="checkbox" checked style="margin:0;accent-color:{{p.accent}}"><span style="flex:1">{{t.menuOpt}}</span></label>
+</div>
+</sc-if>
+
+<div style="margin-top:auto;display:flex;align-items:center;gap:10px">
+<span class="mono" style="font-size:11px;color:{{p.muted}}">{{progress}}</span>
+<sc-if value="{{canBack}}" hint-placeholder-val="{{ false }}"><button class="btn" onClick="{{back}}" style="margin-left:auto;background:{{p.surface}};color:{{p.text}};box-shadow:0 0 0 1px {{p.ctl}}">{{t.back}}</button></sc-if>
+<sc-if value="{{noBack}}" hint-placeholder-val="{{ true }}"><span style="margin-left:auto"></span></sc-if>
+<button class="btn" onClick="{{next}}" style="background:{{p.accent}};color:#0B0C10;font-weight:600">{{nextLabel}}</button>
+</div>
+</main>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"systemLanguage":{"editor":"enum","options":["en","vi"],"default":"en"},"systemAppearance":{"editor":"enum","options":["dark","light"],"default":"dark"},"$preview":{"width":960,"height":680}}'>
+class Component extends DCLogic {
+  constructor(p) { super(p); this.state = { choice: 'system', theme: 'system', step: 1 }; }
+  renderVals() {
+    const sys = this.props.systemLanguage ?? 'en';
+    const sysTheme = this.props.systemAppearance ?? 'dark';
+    const mode = this.state.theme === 'system' ? sysTheme : this.state.theme;
+    const PAL = {
+      dark: { outer:'#05060A', bg:'#0B0C10', panel:'#0E1016', surface:'#101218', border:'#1E212B', ctl:'#2A2E3A', text:'#E4E2DA', sub:'#9A9890', muted:'#85837B', body:'#C9C7BE', faint:'#4A4F5C', accent:'#F5A524', accentBg:'#17140C', accentBorder:'#3A3320', ok:'#7BD88F' },
+      light: { outer:'#E9E6DE', bg:'#F7F6F2', panel:'#F0EEE8', surface:'#FFFFFF', border:'#E2DFD6', ctl:'#D3CFC4', text:'#1C1B18', sub:'#6B6960', muted:'#75736A', body:'#3D3B35', faint:'#B5B1A6', accent:'#A25E00', accentBg:'#FDF1DC', accentBorder:'#EBC98A', ok:'#2E7D46' }
+    };
+    const p = PAL[mode];
+    const lang = this.state.choice === 'system' ? sys : this.state.choice;
+    const T = {
+      vi: {
+        setup: 'Thiết lập', themeLabel: 'Giao diện', thSys: 'Theo hệ thống', thSysSub: 'macOS đang dùng ', thDark: 'Tối', thLight: 'Sáng', dark: 'Tối', light: 'Sáng', thDarkSub: 'Console, nền tối', thLightSub: 'Console, nền sáng', sidenote: 'Đổi lại bất cứ lúc nào trong Cài đặt.',
+        h1: 'Chào mừng đến Agent Sweeper',
+        lead: 'Tìm và dọn những thứ AI coding agent để lại trên máy: worktree, simulator, cache, transcript. Không xoá gì khi chưa có bạn đồng ý.',
+        langLabel: 'Ngôn ngữ giao diện', langNote: 'Ngôn ngữ và giao diện mặc định theo macOS.',
+        h2: 'Chọn thư mục project', lead2: 'Gợi ý dựa trên nơi các coding agent đã làm việc trên máy này. Chọn được nhiều thư mục; app tìm repo trong mỗi thư mục và một cấp bên dưới.', foundLabel: 'Tìm thấy từ lịch sử agent', repos: '45 repo', recommended: 'ĐỀ XUẤT', skipped: '~/Sites có trên máy nhưng không chứa repo git nên không được gợi ý.', privacy: 'Chưa có thư mục nào được mở. Khi bạn bấm Tiếp tục, macOS có thể hỏi quyền truy cập ổ External.',
+        found: '45 repo · tìm thấy tự động', change: 'Đổi…', addFolder: 'Thêm thư mục…', scanLabel: 'Hạng mục cần quét',
+        h3: 'Cam kết an toàn', lead3: 'Agent Sweeper chỉ quét khi bạn mở hoặc theo lịch, và luôn hỏi trước khi xoá.',
+        loginOpt: 'Mở khi đăng nhập', menuOpt: 'Hiện biểu tượng trên menu bar',
+        back: 'Quay lại', next: 'Tiếp tục', start: 'Bắt đầu quét',
+        s1: 'Ngôn ngữ & giao diện', s2: 'Thư mục', s3: 'An toàn',
+        sysTitle: 'Theo hệ thống', sysSub: 'macOS đang dùng ', vi: 'Tiếng Việt', en: 'English',
+        viSub: 'Giao diện tiếng Việt', enSub: 'Giao diện tiếng Anh', def: 'MẶC ĐỊNH',
+        cats: ['Git worktree', 'Simulator iOS', 'Cache & gói tải về', 'Build cache Xcode', 'Lịch sử session', 'Dữ liệu agent không dùng'],
+        rules: ['Không xoá gì khi bạn chưa xác nhận.', 'Dữ liệu của bạn vào Thùng rác, khôi phục được.', 'Chỉ cache tự sinh lại mới bị xoá hẳn.', 'Simulator và mục không khôi phục được cần bạn tick xác nhận riêng.'],
+        step: 'BƯỚC '
+      },
+      en: {
+        setup: 'Setup', themeLabel: 'Appearance', thSys: 'Match system', thSysSub: 'macOS is ', thDark: 'Dark', thLight: 'Light', dark: 'Dark', light: 'Light', thDarkSub: 'Console, dark', thLightSub: 'Console, light', sidenote: 'Change any of this later in Settings.',
+        h1: 'Welcome to Agent Sweeper',
+        lead: 'Find and clean up what AI coding agents leave on your Mac: worktrees, simulators, caches, transcripts. Nothing is deleted without your OK.',
+        langLabel: 'Interface language', langNote: 'Language and appearance follow macOS by default.',
+        h2: 'Choose project folders', lead2: 'Suggested from where coding agents have worked on this Mac. Pick as many as you like; the app looks for repos in each one and one level down.', foundLabel: 'Found from agent history', repos: '45 repos', recommended: 'SUGGESTED', skipped: '~/Sites exists but holds no git repos, so it is not suggested.', privacy: 'No folder has been opened yet. When you press Continue, macOS may ask for access to the External drive.',
+        found: '45 repos · found automatically', change: 'Change…', addFolder: 'Add folder…', scanLabel: 'What to scan',
+        h3: 'Our safety promise', lead3: 'Agent Sweeper only scans when you open it or on schedule, and always asks before deleting.',
+        loginOpt: 'Open at login', menuOpt: 'Show icon in the menu bar',
+        back: 'Back', next: 'Continue', start: 'Start scanning',
+        s1: 'Language & look', s2: 'Folders', s3: 'Safety',
+        sysTitle: 'Match system', sysSub: 'macOS is set to ', vi: 'Tiếng Việt', en: 'English',
+        viSub: 'Vietnamese interface', enSub: 'English interface', def: 'DEFAULT',
+        cats: ['Git worktrees', 'iOS Simulators', 'Caches & downloads', 'Xcode build cache', 'Session history', 'Unused agent data'],
+        rules: ['Nothing is deleted until you confirm.', 'Your data goes to the Trash, so you can restore it.', 'Only caches that rebuild themselves are deleted outright.', 'Simulators and anything you cannot restore need an extra checkbox.'],
+        step: 'STEP '
+      }
+    };
+    const t = T[lang];
+    const pick = (c) => () => this.setState({ choice: c });
+    const opt = (id, title, sub, tag) => {
+      const on = this.state.choice === id;
+      return { on: on, title: title, sub: sub, tag: tag, pick: pick(id),
+        border: on ? p.accent : p.ctl, bg: on ? p.accentBg : p.surface, dot: on ? p.accent : 'transparent' };
+    };
+    const tpick = (c) => () => this.setState({ theme: c });
+    const D = PAL.dark, Lt = PAL.light;
+    const tcard = (id, title, sub, tag, l, r) => {
+      const on = this.state.theme === id;
+      return { on: on, title: title, sub: sub, tag: tag, pick: tpick(id), border: on ? p.accent : p.ctl, cardBg: on ? p.accentBg : p.surface,
+        left: l.bg, leftLine: l.ctl, right: r.bg, rightLine: r.ctl };
+    };
+    const themes = [tcard('system', t.thSys, t.thSysSub + (sysTheme === 'dark' ? t.dark : t.light), t.def, D, Lt), tcard('dark', t.thDark, t.thDarkSub, '', D, D), tcard('light', t.thLight, t.thLightSub, '', Lt, Lt)];
+    const step = this.state.step;
+    const steps = [t.s1, t.s2, t.s3].map((label, i) => {
+      const n = i + 1, cur = n === step, done = n < step;
+      return { num: done ? '✓' : String(n), label: label,
+        bg: cur ? p.accentBg : 'transparent', color: cur ? p.accent : (done ? p.body : p.muted), ring: cur ? p.accent : p.ctl };
+    });
+    return {
+      p: p, themes: themes,
+      t: t, steps: steps, cats: t.cats, rules: t.rules,
+      langs: [opt('system', t.sysTitle, t.sysSub + (sys === 'vi' ? t.vi : t.en), t.def), opt('vi', 'Tiếng Việt', t.viSub, ''), opt('en', 'English', t.enSub, '')],
+      isStep1: step === 1, isStep2: step === 2, isStep3: step === 3,
+      canBack: step > 1, noBack: step === 1,
+      progress: t.step + step + '/3',
+      nextLabel: step === 3 ? t.start : t.next,
+      next: () => this.setState({ step: Math.min(3, step + 1) }),
+      back: () => this.setState({ step: Math.max(1, step - 1) })
+    };
+  }
+}
+</script>
+</body>
+</html>

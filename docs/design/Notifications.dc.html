@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Sweeper — Notifications</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+a{color:#F5A524}a:hover{color:#FFC765}
+.nt{width:356px;background:#101218;border-radius:4px;box-shadow:0 0 0 1px #2A2E3A,0 10px 30px rgba(0,0,0,.5);padding:12px 14px;display:flex;gap:11px;box-sizing:border-box}
+.ic{width:36px;height:36px;flex:none;border-radius:3px;background:#F5A524;display:flex;align-items:center;justify-content:center}
+.act{font:inherit;font-size:12px;font-weight:600;border:0;border-radius:3px;padding:5px 10px;background:#1E212B;color:#E4E2DA;cursor:pointer}
+.b{font-family:'IBM Plex Mono',monospace!important;text-transform:uppercase;letter-spacing:.05em;border-radius:3px!important;font-size:10.5px!important;font-weight:600!important}
+.t th{font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-weight:500!important;color:#85837B!important}
+input[type=number],select{background:#0E1016!important;color:#E4E2DA!important;border-color:#2A2E3A!important}
+.chip{border-radius:3px!important;color:#C9C7BE!important;background:#161922!important}
+</style>
+</helmet>
+<div style="width:400px;height:690px;box-sizing:border-box;background:#05060A;padding:20px 22px;display:flex;flex-direction:column;gap:12px">
+<span style="font-size:12px;font-weight:600;color:#9A9890">Before automatic cleaning</span>
+<div class="nt" role="alert">
+<div class="ic" aria-hidden="true" style="background:#E6C84F"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8l2.2 1.4"/></svg></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
+<span style="font-size:13px;font-weight:600">Cleaning 25.9 GB in 60 seconds</span>
+<span style="font-size:13px;color:#C9C7BE">npm cache, 41 npx packages, old Playwright, Xcode cache. All deleted outright and rebuilt on demand.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><button class="act" style="background:#E4E2DA;color:#0B0C10">Cancel this time</button><a href="Confirm.dc.html" class="act" style="text-decoration:none">Preview</a></div>
+</div>
+</div>
+
+<span style="font-size:12px;font-weight:600;color:#9A9890;margin-top:6px">Disk below the warning threshold</span>
+<div class="nt" role="alert">
+<div class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-6 1.5-6 2.8"/></svg></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
+<span style="font-size:13px;font-weight:600">Macintosh HD has 20 GB left</span>
+<span style="font-size:13px;color:#C9C7BE">Below the 30 GB threshold. 30.2 GB can be cleaned safely right now.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="Confirm.dc.html" class="act" style="background:#F5A524;color:#0B0C10;text-decoration:none">Clean 30.2 GB</a><a href="Main.dc.html" class="act" style="text-decoration:none">View details</a></div>
+</div>
+</div>
+
+<span style="font-size:12px;font-weight:600;color:#9A9890;margin-top:6px">Disk at the critical level</span>
+<div class="nt" role="alert">
+<div class="ic" aria-hidden="true" style="background:#FF6B6B"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><path d="M8 2l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.5h.01"/></svg></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
+<span style="font-size:13px;font-weight:600">Macintosh HD has only [X] GB left</span>
+<span style="font-size:13px;color:#C9C7BE">Below the critical threshold of 10 GB. Builds and simulators may fail.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="Main.dc.html" class="act" style="background:#FF6B6B;color:#0B0C10;text-decoration:none">Open Agent Sweeper</a></div>
+</div>
+</div>
+
+<span style="font-size:12px;font-weight:600;color:#9A9890;margin-top:6px">After automatic cleaning</span>
+<div class="nt" role="status">
+<div class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
+<div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
+<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">2 min ago</span></div>
+<span style="font-size:13px;font-weight:600">Cleaned 25.9 GB automatically</span>
+<span style="font-size:13px;color:#C9C7BE">npm cache, 41 npx packages, old Playwright, Xcode cache. Macintosh HD has 46 GB free.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="Main.dc.html" class="act" style="text-decoration:none">View history</a></div>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":400,"height":690}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

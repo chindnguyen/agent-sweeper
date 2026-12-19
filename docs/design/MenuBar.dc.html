@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Agent Sweeper — Menu bar</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+a{color:#F5A524}a:hover{color:#FFC765}
+.mi{display:flex;align-items:center;gap:10px;padding:5px 10px;border-radius:6px;font-size:13px;color:#E4E2DA;text-decoration:none;background:transparent;border:0;font-family:inherit;width:100%;text-align:left;box-sizing:border-box}
+.mi .r{margin-left:auto;color:#9A9890;font-size:12px;font-variant-numeric:tabular-nums}
+.b{font-family:'IBM Plex Mono',monospace!important;text-transform:uppercase;letter-spacing:.05em;border-radius:3px!important;font-size:10.5px!important;font-weight:600!important}
+.t th{font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-weight:500!important;color:#85837B!important}
+input[type=number],select{background:#0E1016!important;color:#E4E2DA!important;border-color:#2A2E3A!important}
+.chip{border-radius:3px!important;color:#C9C7BE!important;background:#161922!important}
+</style>
+</helmet>
+<div style="width:380px;height:620px;box-sizing:border-box;background:#05060A;display:flex;flex-direction:column;align-items:flex-end">
+<div style="width:100%;height:28px;flex:none;background:#0E1016;display:flex;align-items:center;justify-content:flex-end;gap:14px;padding:0 12px;box-sizing:border-box;font-size:13px">
+<span style="display:flex;align-items:center;gap:5px;padding:2px 7px;border-radius:5px;background:#1E212B;font-weight:600;color:#E6C84F"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="#E6C84F" stroke-width="1.6" aria-hidden="true"><circle cx="5" cy="4" r="1.6"/><circle cx="5" cy="12" r="1.6"/><circle cx="11" cy="6" r="1.6"/><path d="M5 5.6v4.8M11 7.6c0 2-6 1.5-6 2.8"/></svg>30 GB</span>
+<span>Fri Dec 18</span><span>09:48</span>
+</div>
+<div role="menu" aria-label="Agent Sweeper" style="margin:6px 10px 0 0;width:320px;background:#101218;border-radius:3px;box-shadow:0 0 0 1px #2A2E3A,0 14px 40px rgba(0,0,0,.6);padding:6px;display:flex;flex-direction:column;gap:1px">
+<div role="status" style="margin:2px 2px 4px;display:flex;gap:10px;align-items:flex-start;padding:9px 10px;border-radius:3px;background:#1F1B0C;font-size:12px;color:#E6C84F">
+<svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="#E6C84F" stroke-width="1.6" aria-hidden="true" style="flex:none;margin-top:1px"><path d="M8 2l6.5 11.5h-13z"/><path d="M8 6.5v3M8 11.5h.01"/></svg>
+<span><b>Macintosh HD is almost full</b> · 20 GB left, below the 30 GB threshold. Automatic cleanup will run in a few minutes.</span>
+</div>
+<div style="padding:10px 10px 12px;display:flex;flex-direction:column;gap:4px">
+<span style="font-size:12px;color:#9A9890">Safe to clean right now</span>
+<span style="font-size:26px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums">30.2 GB</span>
+<div style="height:6px;border-radius:3px;background:#1E212B;overflow:hidden;display:flex;margin-top:4px"><div style="width:94.9%;background:#4A4F5C"></div><div style="width:3%;background:#7BD88F"></div></div>
+<span style="font-size:11px;color:#9A9890">Macintosh HD 20 GB free · 50 GB after cleaning</span>
+</div>
+<div style="height:1px;background:#1E212B;margin:2px 6px"></div>
+<a href="Category.dc.html" class="mi">iOS Simulators<span class="r">22 to review</span></a>
+<a href="Caches.dc.html" class="mi">Caches &amp; downloads<span class="r">25.3 GB</span></a>
+<a href="Build.dc.html" class="mi">Xcode build cache<span class="r">0.6 GB</span></a>
+<a href="Sessions.dc.html" class="mi">Session history<span class="r">4.3 GB</span></a>
+<a href="AgentData.dc.html" class="mi">Unused agent data<span class="r">7 to review</span></a>
+<div style="height:1px;background:#1E212B;margin:4px 6px"></div>
+<a href="Confirm.dc.html" class="mi" style="font-weight:600;color:#F5A524">Clean 279 safe items…</a>
+<a href="Main.dc.html" class="mi">Open Agent Sweeper<span class="r">⌘O</span></a>
+<button class="mi">Rescan<span class="r">Last 09:48</span></button>
+<div style="height:1px;background:#1E212B;margin:4px 6px"></div>
+<label class="mi" style="cursor:pointer"><input type="checkbox" checked style="margin:0;accent-color:#F5A524">Open at login</label>
+<label class="mi" style="cursor:pointer"><input type="checkbox" checked style="margin:0;accent-color:#F5A524">Clean safe items automatically</label>
+<a href="Settings.dc.html" class="mi">Settings…<span class="r">⌘,</span></a>
+<button class="mi">Quit<span class="r">⌘Q</span></button>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":380,"height":620}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

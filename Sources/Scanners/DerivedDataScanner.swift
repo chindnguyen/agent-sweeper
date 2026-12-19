@@ -1,0 +1,67 @@
+import Foundation
+
+/// SPEC §5.4. `~/Library/Developer/Xcode/DerivedData/*`; every item uses `delete`.
+struct DerivedDataScanner: Scanner {
+    let category = Category.build
+
+    /// Caches shared by every project: safe, but skipped while Xcode runs.
+    static let sharedDirs = ["ModuleCache.noindex", "SDKExplicitPrecompiledModules", "SDKStatCaches.noindex",
+                             "CompilationCache.noindex"]
+
+    static func root(_ ctx: ScanContext) -> String { ctx.path("Library/Developer/Xcode/DerivedData") }
+
+    func scan(_ ctx: ScanContext) async -> [CleanItem] {
+        await offMain {
+            let root = Self.root(ctx)
+            return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) }
+        }
+    }
+
+    func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
+        ScanUtil.recheckPath(item) { Self.item($0, ctx) }
+    }
+
+    static func item(_ path: String, _ ctx: ScanContext) -> CleanItem? {
+        let name = (path as NSString).lastPathComponent
+        guard !name.hasPrefix("."), FS.isDirectory(path) else { return nil }
+        var lastUsed = FS.newestMtime(path, maxDepth: 2)
+
+        if sharedDirs.contains(name) {
+            let xcode = KnownApp.xcode.bundleID
+            let open = ctx.runningOwner([xcode]) != nil
+            let safety: Safety = open ? .keep : .safe
+            return CleanItem(id: path, category: .build, title: name, path: path, repoPath: nil, safety: safety,
+                             reason: open ? L("Xcode is open")
+                                          : L("Shared Xcode cache, rebuilt on next build"),
+                             bytes: nil, lastUsed: lastUsed, action: open ? nil : .delete([path]), ownerBundleIDs: [xcode])
+        }
+
+        let info = ScanUtil.plist(path + "/info.plist")
+        let workspace = info?["WorkspacePath"] as? String
+        if let opened = info?["LastAccessedDate"] as? Date, opened > (lastUsed ?? .distantPast) { lastUsed = opened }
+        let title = workspace.map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+            ?? String(name.split(separator: "-").dropLast().joined(separator: "-")).nonEmpty ?? name
+        var repo: String? = workspace.flatMap(RepoIndex.repoRoot(for:))
+        if repo == nil, let ws = workspace { repo = ctx.repoIndex.repo(for: ws)?.path }
+
+        let safety: Safety
+        let reason: String
+        if let ws = workspace, !FS.exists(ws) {
+            safety = .safe; reason = L("Project no longer exists")
+        } else if workspace == nil {
+            // No info.plist: we cannot tell what it belongs to → keep (SPEC unclear; safer).
+            safety = .keep; reason = L("Unknown build folder")
+        } else if ctx.isStale(lastUsed, days: ctx.staleDays) {
+            safety = .safe; reason = L("Not built for \(ctx.staleDays)+ days")
+        } else {
+            safety = .keep; reason = L("Built in the last \(ctx.staleDays) days")
+        }
+        return CleanItem(id: path, category: .build, title: title, path: path, repoPath: repo, safety: safety,
+                         reason: reason, bytes: nil, lastUsed: lastUsed,
+                         action: safety == .keep ? nil : .delete([path]))
+    }
+}
+
+extension String {
+    var nonEmpty: String? { isEmpty ? nil : self }
+}

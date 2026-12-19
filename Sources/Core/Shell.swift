@@ -1,0 +1,187 @@
+import Foundation
+
+// MARK: - Process running
+
+struct ShellResult: Equatable {
+    var out: String
+    var err: String
+    var code: Int32
+}
+
+/// Runs an executable. Injected everywhere a process is started so tests can record or fake commands.
+protocol CommandRunning {
+    func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult
+}
+
+/// Runs a real process, draining stdout and stderr concurrently so neither pipe can fill up and block.
+struct ProcessRunner: CommandRunning {
+    /// Longest a command may run before it is stopped (it then counts as failed).
+    var timeout: TimeInterval = 120
+
+    /// `AGENT_SWEEPER_TRACE=1` (e.g. with `--scan-json`): every command and how long it took, on stderr.
+    private static let trace = ProcessInfo.processInfo.environment["AGENT_SWEEPER_TRACE"] != nil
+
+    func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
+        guard Self.trace else { return execute(executable, args, environment: environment) }
+        let start = Date()
+        let r = execute(executable, args, environment: environment)
+        let shown = args.filter { !$0.hasPrefix("-c") && !$0.contains("=") }.prefix(6).joined(separator: " ")
+        FileHandle.standardError.write(Data(String(format: "TRACE %.3f %@ %@\n", Date().timeIntervalSince(start),
+                                                    (executable as NSString).lastPathComponent, shown).utf8))
+        return r
+    }
+
+    private func execute(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: executable)
+        p.arguments = args
+        p.environment = environment
+        let out = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardError = err
+        p.standardInput = FileHandle.nullDevice
+        do { try p.run() } catch { return ShellResult(out: "", err: error.localizedDescription, code: -1) }
+        // A hung command (git on a network drive, a stuck lock) must not hang a scan or a clean.
+        // A timer source, not asyncAfter: cancelling it releases its handler at once. An asyncAfter
+        // work item stays queued (holding the process and both pipes) for the whole timeout even
+        // when cancelled, which piled up thousands of open pipes during a scan until spawning a
+        // command failed with "Bad file descriptor". The handler holds the process weakly anyway.
+        let timedOut = Flag()
+        let watchdog = DispatchSource.makeTimerSource(queue: .global())
+        watchdog.setEventHandler { [weak p] in
+            if let p, p.isRunning { timedOut.set(); p.terminate() }
+        }
+        watchdog.schedule(deadline: .now() + timeout)
+        watchdog.resume()
+        defer { watchdog.cancel() }
+        let outHandle = out.fileHandleForReading, errHandle = err.fileHandleForReading
+        defer { try? outHandle.close(); try? errHandle.close() }
+        var errData = Data()
+        let errReader = Thread { errData = errHandle.readDataToEndOfFile() }
+        errReader.start()
+        let outData = outHandle.readDataToEndOfFile()
+        p.waitUntilExit()
+        while !errReader.isFinished { usleep(1000) }
+        if timedOut.value { return ShellResult(out: "", err: "timed out after \(Int(timeout)) s", code: -2) }
+        return ShellResult(out: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
+                           err: String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
+                           code: p.terminationStatus)
+    }
+
+    private final class Flag {
+        private let lock = NSLock()
+        private var v = false
+        func set() { lock.lock(); v = true; lock.unlock() }
+        var value: Bool { lock.lock(); defer { lock.unlock() }; return v }
+    }
+}
+
+// MARK: - Bounded parallelism
+
+enum Parallel {
+    /// How many items run at once. Each worktree / repo spawns several short `git` processes:
+    /// all cores at once made a scan take over the machine (5–6 cores busy, ~1 min of system time).
+    static let width = 4
+
+    /// `transform` over `items`, at most `width` at a time, results in order.
+    static func map<T, R>(_ items: [T], width: Int = Parallel.width, _ transform: (T) -> R) -> [R] {
+        guard items.count > 1 else { return items.map(transform) }
+        var results = [R?](repeating: nil, count: items.count)
+        let lock = NSLock()
+        let lanes = min(width, items.count)
+        var next = 0
+        DispatchQueue.concurrentPerform(iterations: lanes) { _ in
+            while true {
+                lock.lock(); let i = next; next += 1; lock.unlock()
+                guard i < items.count else { return }
+                let r = transform(items[i])
+                lock.lock(); results[i] = r; lock.unlock()
+            }
+        }
+        return results.map { $0! }
+    }
+}
+
+// MARK: - Shell
+
+enum Shell {
+    static let gitPath: String = {
+        for p in ["/opt/homebrew/bin/git", "/usr/local/bin/git", "/usr/bin/git"]
+        where FileManager.default.isExecutableFile(atPath: p) { return p }
+        return "/usr/bin/git"
+    }()
+
+    static let xcrunPath = "/usr/bin/xcrun"
+
+    /// Exit code returned (without running anything) when a forbidden command is requested.
+    static let refusedCode: Int32 = 126
+
+    /// SPEC §4.5: GIT_OPTIONAL_LOCKS=0 keeps `status`/`diff` from rewriting the index, so scanning never
+    /// changes a worktree's "last touched" signals; GIT_TERMINAL_PROMPT=0 makes git fail instead of
+    /// waiting on a credential prompt that nobody can answer. Both are set on every git invocation.
+    static func gitEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+        var env = base
+        env["GIT_OPTIONAL_LOCKS"] = "0"
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        return env
+    }
+
+    /// Defense in depth for SPEC §4: the app never forces a worktree removal and never force-deletes a
+    /// branch, whatever the caller asks for.
+    static func forbiddenGitReason(_ args: [String]) -> String? {
+        guard let sub = args.first else { return nil }
+        let rest = Array(args.dropFirst())
+        switch sub {
+        case "worktree":
+            if rest.first == "remove", rest.contains(where: { $0 == "--force" || $0 == "-f" || $0.hasPrefix("-ff") }) {
+                return "git worktree remove --force is never allowed"
+            }
+        case "branch":
+            if rest.contains(where: { $0 == "-D" || $0 == "--force" || $0 == "-f" || ($0.hasPrefix("-") && !$0.hasPrefix("--") && $0.contains("D")) }) {
+                return "git branch -D / --force is never allowed"
+            }
+        case "clean", "reset", "checkout", "push":
+            return "git \(sub) is never run by Agent Sweeper"
+        default: break
+        }
+        return nil
+    }
+
+    /// Runs `git -C dir args…`.
+    @discardableResult
+    static func git(_ args: [String], in dir: String, runner: CommandRunning = ProcessRunner()) -> ShellResult {
+        if let why = forbiddenGitReason(args) { return ShellResult(out: "", err: why, code: refusedCode) }
+        return runner.run(gitPath, safeGitConfig + ["-C", dir] + args, environment: gitEnvironment())
+    }
+
+    /// A repo's own `.git/config` (which an agent can write) must not make the app run programs:
+    /// no fsmonitor hook, no hooks at all.
+    static let safeGitConfig = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+
+    /// Defense in depth: one simulator at a time, by UDID. `all` / `booted` / `unavailable` targets and
+    /// `erase` are never run, whatever the caller asks for.
+    static func forbiddenSimctlReason(_ args: [String]) -> String? {
+        guard let sub = args.first else { return nil }
+        switch sub {
+        case "shutdown", "delete", "boot":
+            if args.dropFirst().contains(where: { ["all", "booted", "unavailable"].contains($0.lowercased()) }) {
+                return "simctl \(sub) all/booted/unavailable is never allowed"
+            }
+        case "erase":
+            return "simctl erase is never run by Agent Sweeper"
+        default: break
+        }
+        return nil
+    }
+
+    /// Runs `xcrun simctl args…`.
+    @discardableResult
+    static func simctl(_ args: [String], runner: CommandRunning = ProcessRunner()) -> ShellResult {
+        if let why = forbiddenSimctlReason(args) { return ShellResult(out: "", err: why, code: refusedCode) }
+        return runner.run(xcrunPath, ["simctl"] + args, environment: ProcessInfo.processInfo.environment)
+    }
+
+    static func lines(_ s: String) -> [String] {
+        s.split(separator: "\n").map(String.init).filter { !$0.isEmpty }
+    }
+}
