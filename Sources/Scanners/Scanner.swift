@@ -91,15 +91,17 @@ actor SizeGate {
 
     func run<T>(_ work: @escaping () -> T) async -> T {
         if running >= limit { await withCheckedContinuation { waiting.append($0) } } else { running += 1 }
-        let r = await offMain(work)
+        // Background QoS: on Apple Silicon the walks run on the efficiency cores with throttled disk I/O,
+        // so a scan of hundreds of GB does not compete with what the user is doing (slower, never hotter).
+        let r = await offMain(qos: .background, work)
         if waiting.isEmpty { running -= 1 } else { waiting.removeFirst().resume() }
         return r
     }
 }
 
-func offMain<T>(_ work: @escaping () -> T) async -> T {
+func offMain<T>(qos: DispatchQoS.QoSClass = .utility, _ work: @escaping () -> T) async -> T {
     await withCheckedContinuation { cont in
-        DispatchQueue.global(qos: .utility).async { cont.resume(returning: work()) }
+        DispatchQueue.global(qos: qos).async { cont.resume(returning: work()) }
     }
 }
 
@@ -123,6 +125,8 @@ struct ScanEngine: Sendable {
     var sizeConcurrency = 4
     /// Growth watching (SPEC §9.2): where each measured item's big files and largest children go.
     var profiles: ProfileSink? = nil
+    /// Walks kept from earlier scans, reused while FSEvents shows their folders unchanged; nil = always walk.
+    var walks: WalkCache? = nil
 
     static let all: [Scanner] = [WorktreeScanner(), SimulatorScanner(), CacheScanner(), DerivedDataScanner(),
                                  SessionScanner(), AgentDataScanner(), InstallerScanner(), ScreenshotScanner()]
@@ -146,7 +150,7 @@ struct ScanEngine: Sendable {
                             let items = report.items.map { GraceWindow.apply($0, now: ctx.now) }
                             if let p = report.problem { continuation.yield(.problem(s.category, p)) }
                             continuation.yield(.items(s.category, items))
-                            let sizes = await measure(items)
+                            let sizes = await measure(items, category: s.category)
                             if !sizes.isEmpty { continuation.yield(.sizes(s.category, sizes)) }
                             continuation.yield(.finished(s.category))
                         }
@@ -179,27 +183,52 @@ struct ScanEngine: Sendable {
     }
 
     /// `du` of `item.path` (or of every folder a multi-path `delete` removes) for every item without a size, a few at a time.
-    func measure(_ items: [CleanItem]) async -> [String: Int64] {
-        let todo = items.filter { $0.bytes == nil && FS.exists($0.path) }
-        guard !todo.isEmpty else { return [:] }
+    func measure(_ items: [CleanItem], category: Category? = nil) async -> [String: Int64] {
+        var todo = items.filter { $0.bytes == nil && FS.exists($0.path) }
         var out: [String: Int64] = [:]
+        let sink = profiles
+        let walks = walks
+        // Taken before any walk: a change made while walking shows up next time.
+        let mark = walks?.mark() ?? 0
+        defer { if let walks, let category { walks.finish(category, keeping: Set(items.map(\.id))) } }
+        if let walks, !todo.isEmpty {
+            let hits = await offMain {
+                walks.reusable(Dictionary(todo.map { ($0.id, Self.walkPaths($0)) }, uniquingKeysWith: { a, _ in a }),
+                               bigFileMin: sink?.bigFileMin, mark: mark)
+            }
+            for (id, hit) in hits {
+                out[id] = hit.bytes
+                if let sink, let p = hit.profile { sink.put(id, p) }
+            }
+            todo.removeAll { hits[$0.id] != nil }
+        }
+        guard !todo.isEmpty else { return out }
         await withTaskGroup(of: (String, Int64).self) { group in
             var next = 0
             func add() {
                 guard next < todo.count else { return }
                 let item = todo[next]; next += 1
-                // An item that deletes several folders (Cargo) is the sum of them.
-                let paths: [String]
-                if case .delete(let p)? = item.action, p.count > 1 { paths = p } else { paths = [item.path] }
-                let sink = profiles
+                let paths = Self.walkPaths(item)
                 group.addTask {
                     (item.id, await SizeGate.shared.run {
-                        guard let sink else { return paths.reduce(Int64(0)) { $0 + FS.allocatedSize($1) } }
+                        guard let sink else {
+                            let bytes = paths.reduce(Int64(0)) { $0 + FS.allocatedSize($1) }
+                            if let walks, let c = category {
+                                walks.store(item.id, category: c, paths: paths, bytes: bytes, bigFileMin: nil, profile: nil, mark: mark)
+                            }
+                            return bytes
+                        }
                         // One walk gives the size, the big files and the largest children.
                         let m = paths.map { FS.measure($0, bigFileMin: sink.bigFileMin) }
-                        sink.put(item.id, ItemProfile(bigFiles: Array(m.flatMap(\.bigFiles).sorted { $0.bytes > $1.bytes }.prefix(5)),
-                                                      children: paths.count == 1 ? m[0].children : []))
-                        return m.reduce(Int64(0)) { $0 + $1.bytes }
+                        let profile = ItemProfile(bigFiles: Array(m.flatMap(\.bigFiles).sorted { $0.bytes > $1.bytes }.prefix(5)),
+                                                  children: paths.count == 1 ? m[0].children : [])
+                        sink.put(item.id, profile)
+                        let bytes = m.reduce(Int64(0)) { $0 + $1.bytes }
+                        if let walks, let c = category {
+                            walks.store(item.id, category: c, paths: paths, bytes: bytes, bigFileMin: sink.bigFileMin,
+                                        profile: profile, mark: mark)
+                        }
+                        return bytes
                     })
                 }
             }
@@ -210,6 +239,12 @@ struct ScanEngine: Sendable {
             }
         }
         return out
+    }
+
+    /// The folders a size walk covers: an item that deletes several folders (Cargo) is the sum of them.
+    static func walkPaths(_ item: CleanItem) -> [String] {
+        if case .delete(let p)? = item.action, p.count > 1 { return p }
+        return [item.path]
     }
 
     /// Registers each scanner's precise re-check on the Executor's rechecker (replaces the generic one).

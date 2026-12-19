@@ -24,9 +24,12 @@ struct LiveScanEnvironment {
     var sizeCache = SizeCache(directory: nil)
     /// Each item's size after every finished measurement (growth watching, SPEC §9.2); nil = off.
     var ledger: SizeLedger? = nil
+    /// Folder walks kept between scans and reused while FSEvents shows them unchanged; nil = always walk.
+    var walks: WalkCache? = nil
 
     static func standard(settings: AppSettings = AppSettings()) -> LiveScanEnvironment {
-        LiveScanEnvironment(home: ScanContext.resolveHome(), settings: settings, sizeCache: SizeCache(), ledger: SizeLedger())
+        LiveScanEnvironment(home: ScanContext.resolveHome(), settings: settings, sizeCache: SizeCache(), ledger: SizeLedger(),
+                            walks: .standard)
     }
 }
 
@@ -82,6 +85,7 @@ final class LiveScanProvider: ScanProvider {
 
     func engine(for categories: Set<Category>) -> ScanEngine {
         var e = ScanEngine(scanners: env.scanners.filter { categories.contains($0.category) })
+        e.walks = env.walks
         if env.ledger != nil { e.profiles = ProfileSink(bigFileMin: Int64(env.settings.growthBigFileGB) * GrowthDetector.gb) }
         return e
     }
