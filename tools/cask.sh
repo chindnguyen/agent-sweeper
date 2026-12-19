@@ -32,15 +32,15 @@ cask "agent-sweeper" do
   homepage "https://sweeper.chind.app/"
 
   auto_updates true
-  depends_on macos: ">= :ventura"
+  depends_on macos: :ventura
 
   app "Agent Sweeper.app"
 
   zap trash: [
     "~/Library/Application Support/app.chind.AgentSweeper",
-    "~/Library/Preferences/app.chind.AgentSweeper.plist",
     "~/Library/Caches/app.chind.AgentSweeper",
     "~/Library/HTTPStorages/app.chind.AgentSweeper",
+    "~/Library/Preferences/app.chind.AgentSweeper.plist",
   ]
 end
 CASK
