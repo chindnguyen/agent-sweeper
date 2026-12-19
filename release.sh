@@ -87,7 +87,9 @@ if [ "$PUBLISH" = "--publish" ]; then
   TARGET="$(git rev-parse HEAD)"
   NOTES_FILE="docs/release-notes/$VERSION.md"
   if [ -f "$NOTES_FILE" ]; then
-    gh release create "v$VERSION" "$OUT"/* --target "$TARGET" --title "$NAME $VERSION" --notes-file "$NOTES_FILE"
+    # The notes file is English, a "---" line, then Vietnamese (for the site); GitHub gets the English part.
+    awk '/^-{3,}[[:space:]]*$/{exit} {print}' "$NOTES_FILE" > build/release-notes-en.md
+    gh release create "v$VERSION" "$OUT"/* --target "$TARGET" --title "$NAME $VERSION" --notes-file build/release-notes-en.md
   else
     gh release create "v$VERSION" "$OUT"/* --target "$TARGET" --title "$NAME $VERSION" \
       --notes "Signed with Developer ID and notarized by Apple. Download the .dmg, open it and drag $NAME to Applications. Requires macOS 13 or later (Apple Silicon and Intel)."
