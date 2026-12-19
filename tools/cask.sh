@@ -25,8 +25,7 @@ cask "agent-sweeper" do
   version "$VERSION"
   sha256 "$SHA"
 
-  url "$BASE/AgentSweeper-#{version}.dmg",
-      verified: "q5kljwp8sd6p0oml.public.blob.vercel-storage.com/"
+  url "$BASE/AgentSweeper-#{version}.dmg"
   name "Agent Sweeper"
   desc "Finds and safely cleans what AI coding agents leave behind"
   homepage "https://sweeper.chind.app/"
