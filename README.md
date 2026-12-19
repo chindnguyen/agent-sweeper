@@ -93,7 +93,7 @@ All screenshots show placeholder data from `tools/demo-home.sh`.
 
 ## Build from source
 
-Requires macOS 13+, Xcode 15+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
+Requires macOS 13+, Xcode 26+ and [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`).
 
 ```bash
 ./dev.sh [--home <dir>]          # development build "Agent Sweeper Dev", dry run

@@ -12,8 +12,10 @@ enum Typo {
     static func registerBundledFonts(bundle: Bundle = .main) {
         guard !registered else { return }
         registered = true
-        let urls = ["ttf", "otf"].flatMap { bundle.urls(forResourcesWithExtension: $0, subdirectory: "Fonts") ?? [] }
-            + ["ttf", "otf"].flatMap { bundle.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
+        let kinds: [String] = ["ttf", "otf"]
+        let inFonts: [URL] = kinds.flatMap { bundle.urls(forResourcesWithExtension: $0, subdirectory: "Fonts") ?? [] }
+        let atRoot: [URL] = kinds.flatMap { bundle.urls(forResourcesWithExtension: $0, subdirectory: nil) ?? [] }
+        let urls: [URL] = inFonts + atRoot
         for url in urls where url.lastPathComponent.hasPrefix("IBMPlex") {
             CTFontManagerRegisterFontsForURL(url as CFURL, .process, nil)
         }

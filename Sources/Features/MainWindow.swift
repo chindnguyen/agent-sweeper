@@ -271,12 +271,18 @@ enum SidebarWidth {
     /// Wide enough that no sidebar name is cut ("Unused agent data", "Dữ liệu agent không dùng") next
     /// to a wide size ("888.8 GB"), in the current language and font; never below `standard`.
     static let fitting: CGFloat = {
-        let names = [L("Overview"), L("Settings")] + (SweeperStore.agentOrder + Category.fileCategories).map(CategoryCopy.title)
-        let body = Typo.nsSans(13), small = Typo.nsSans(12)
-        let name = names.map { ($0 as NSString).size(withAttributes: [.font: body]).width }.max() ?? 0
-        let value = ("888.8 GB" as NSString).size(withAttributes: [.font: small]).width
+        // Split into typed steps: older Swift compilers (Xcode 16) time out type-checking it as one expression.
+        let categories: [Category] = SweeperStore.agentOrder + Category.fileCategories
+        let titles: [String] = categories.map(CategoryCopy.title)
+        let names: [String] = [L("Overview"), L("Settings")] + titles
+        let body: NSFont = Typo.nsSans(13)
+        let small: NSFont = Typo.nsSans(12)
+        let widths: [CGFloat] = names.map { ($0 as NSString).size(withAttributes: [.font: body]).width }
+        let name: CGFloat = widths.max() ?? 0
+        let value: CGFloat = ("888.8 GB" as NSString).size(withAttributes: [.font: small]).width
         // sidebar padding 10+10, row padding 10+10, icon 16, three 10pt gaps, spacer 4, a little air
-        let need = ceil(20 + 20 + 16 + 30 + 4 + name + value + 6)
+        let chrome: CGFloat = 20 + 20 + 16 + 30 + 4 + 6
+        let need: CGFloat = ceil(chrome + name + value)
         return clamp(max(standard, need))
     }()
 }

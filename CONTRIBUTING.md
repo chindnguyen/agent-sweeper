@@ -4,7 +4,7 @@ Thanks for helping. Agent Sweeper deletes files, so the rules below are strict. 
 
 ## Development setup
 
-Requires macOS 13 or later, Xcode 15 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+Requires macOS 13 or later, Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 
 No Apple developer account is needed: without one, the app is signed to run on your Mac only. To sign with your own team, put `DEVELOPMENT_TEAM = <your team id>` in `Config/Local.xcconfig` (git-ignored).
 
