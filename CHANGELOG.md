@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-20
+
+Full release notes: [docs/release-notes/1.0.1.md](docs/release-notes/1.0.1.md).
+
 ### Changed
 
 - Scans are far lighter on the CPU: folder sizes are reused while the macOS FSEvents log shows a folder unchanged, so a rescan reads only what changed (on a machine with 450 GB of agent data: 9 s instead of 74 s, a tenth of the kernel time). Size walks also run at background priority, on the efficiency cores.
@@ -25,5 +29,6 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/chindnguyen/agent-sweeper/releases/tag/v1.0.0
