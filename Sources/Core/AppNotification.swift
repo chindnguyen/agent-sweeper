@@ -23,6 +23,8 @@ enum NotificationKind: String, CaseIterable {
     case growthFile = "growth.file"
     /// The weekly summary (off by default).
     case growthWeekly = "growth.weekly"
+    /// Battery mode (SPEC §15.5): what agents left running is still going on battery.
+    case batteryRunning = "battery.running"
 }
 
 /// Button identifiers (`UNNotificationAction.identifier`), handled by the AppDelegate.
@@ -47,6 +49,8 @@ enum NotificationActionID: String {
     case growthIgnore = "growth-ignore"
     /// "Show in Finder" (a big file).
     case revealFile = "reveal-file"
+    /// "Review…": the Running page in `info["page"]`, else the category in `info["category"]`, else the Overview.
+    case reviewRunning = "review-running"
 }
 
 struct AppNotification: Equatable {
@@ -221,6 +225,7 @@ struct AppNotification: Equatable {
         case .growthDrop: return [Action(id: .growthView, title: L("View"))]
         case .growthFile: return [Action(id: .revealFile, title: L("Show in Finder")), Action(id: .growthIgnore, title: L("Ignore this item"))]
         case .growthWeekly: return [Action(id: .cleanSafe, title: L("Clean safe items…")), Action(id: .preview, title: L("Preview"))]
+        case .batteryRunning: return [Action(id: .reviewRunning, title: L("Review…"))]
         }
     }
 }

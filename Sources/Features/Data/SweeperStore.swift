@@ -151,6 +151,8 @@ final class SweeperStore: ObservableObject {
     @Published private(set) var pendingScan: Set<Category> = []
     private var scanTotal = 0
     @Published private(set) var lastScan: Date?
+    /// When each category's list was last read: a partial rescan moves `lastScan` without reading them all.
+    private(set) var scannedAt: [Category: Date] = [:]
     @Published private(set) var disk: DiskStatus?
     @Published private(set) var history: [HistoryEntry] = []
     @Published var pages: [Category: PageState] = [:]
@@ -281,6 +283,8 @@ final class SweeperStore: ObservableObject {
     /// Growth watching (SPEC §9.2): a category finished measuring / a scan ended (wired by the app).
     var onCategoryComplete: ((Category) -> Void)?
     var onScanCompleted: (() -> Void)?
+    /// A read of what runs landed (battery mode evaluates it).
+    var onRunningApplied: (() -> Void)?
     /// The row opened from a growth notice or the overview: highlighted for a few seconds.
     @Published var highlighted: String?
     /// What growth watching found (SPEC §9.2), kept current by `GrowthMonitor`.
@@ -423,6 +427,7 @@ final class SweeperStore: ObservableObject {
             pendingScan.remove(scan.category)
             changed[scan.category] = nil
             scans[scan.category] = scan
+            scannedAt[scan.category] = Date()
             if var page = pages[scan.category] {
                 page.selection.prune(to: scan.items)
                 pages[scan.category] = page
@@ -704,7 +709,7 @@ final class SweeperStore: ObservableObject {
             }
         }
         // The group was turned off while this read was in flight.
-        guard runningEnabled, var state else { running = nil; return }
+        guard runningEnabled, var state else { running = nil; onRunningApplied?(); return }
         if readDocker { state.dockerAt = state.docker == nil ? nil : state.at }
         if !readDocker, let old = running {
             // Docker was not asked this time: keep the stacks and the answer of the last time it was.
@@ -721,6 +726,7 @@ final class SweeperStore: ObservableObject {
                 runningPages[page] = s
             }
         }
+        onRunningApplied?()
     }
 
     /// A Running page became visible: read now, then every 10 s while it stays visible.

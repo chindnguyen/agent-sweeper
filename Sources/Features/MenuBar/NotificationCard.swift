@@ -19,6 +19,7 @@ struct NotificationCard: View {
         case .growthDrop: return (p.review, "arrow.down.to.line")
         case .growthFile: return (p.review, "doc")
         case .growthWeekly: return (p.accentFill, "checkmark")
+        case .batteryRunning: return (p.review, "battery.25")
         }
     }
 
