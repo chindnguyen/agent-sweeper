@@ -9,10 +9,12 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - Each category page opens with a three-column summary: the problem, what you get back, and what to do, with a button that selects the safe items (never a kept one) or switches to the items to review.
+- After a manual clean that reclaims 5 GB or more, the Overview shows a "Reclaimed X GB" card with **Copy**, **Save Image…** and **Share…** (the macOS share menu). The image and text hold only the numbers and category names, never paths or names, and nothing is sent unless you click. Turn it off on the card or with "Suggest sharing after a clean" in Settings › General.
 - An appearance switch (follow macOS, light, dark) next to **Settings** at the bottom of the sidebar.
 
 ### Changed
 
+- The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
 - Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.
 
 ### Fixed

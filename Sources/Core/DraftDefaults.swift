@@ -11,7 +11,7 @@ extension SettingsKey {
         alertsEnabled, alertsWarnBelowGB, alertsCriticalBelowGB, alertsVolumes,
         installersStaleDays, installersIncludePkg, screenshotsMinAgeDays, screenshotsIncludeRecordings,
         screenshotsAutoTrash, updatesAutoCheck, updatesAutoInstall,
-        growthEnabled, growthItemGB, growthBigFileGB, growthWeekly, growthMuted,
+        growthEnabled, growthItemGB, growthBigFileGB, growthWeekly, growthMuted, sharePrompt,
     ]
 }
 
