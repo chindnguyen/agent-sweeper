@@ -481,7 +481,7 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested). A pr
 
 ### 15.6 Performance
 
-- Snapshot on each scan, on a power source change, every 10 s only while a Running page is visible, otherwise with the disk check (every 15 minutes, §9). `ps` + `lsof` + `pmset` stay under 300 ms; Docker only when its socket exists. The group must not become a battery drain itself.
+- Snapshot on each scan, on a power source change, every 10 s only while a Running page is visible, otherwise with the disk check (every 15 minutes, §9). `ps` + `lsof` + `pmset` stay under 300 ms; Docker only when its socket exists. Docker is asked only when the user acts: the Docker page opening, its Refresh, and the re-check of a Docker stop. The 10 s timer, scans, power source changes, battery rechecks (§15.5) and the disk check never ask Docker; they keep the last Docker answer. So the app never asks Docker on its own and cannot keep a resting VM awake (see §15.8). The group must not become a battery drain itself.
 
 ### 15.7 Settings
 
@@ -508,5 +508,9 @@ Still open:
 
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
-- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
+- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): to be checked on a Mac. What is known so far (20/12/2026):
+  - Docker's documentation says commands that do not run containers (listing images or volumes) "don't necessarily" make Docker Desktop leave Resource Saver; leaving it takes about 3–10 s. It does not name `docker ps`.
+  - A test on a Mac could not settle it: the runtime never went idle there.
+  - Any client that asks Docker more often than the Resource Saver timeout (default 5 minutes) keeps the VM from sleeping, because every request counts as activity. The app only asks Docker when the user acts (§15.6), so it never holds the VM awake. Whether one of those reads wakes a sleeping VM still depends on this question.
+  - If `docker ps` does wake the VM: opening the Docker page may take a few seconds longer, and a read that times out right after a wake (3–10 s is longer than the 5 s timeout) is tried once more before the page says "Docker did not answer".
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide says so; whether to ask in onboarding instead.
