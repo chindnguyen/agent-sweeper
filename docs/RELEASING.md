@@ -31,7 +31,9 @@ Only the maintainer releases. A release is public the moment it is published: th
    - asks you to type the version, checks the repository and GitHub again (the build takes a while), then creates the release as a **draft** with the DMG, the zip, `SHA256SUMS.txt` and `appcast.xml`, downloads them back and compares them byte for byte, and only then makes it public and latest.
 
    If it stops after creating the draft, the draft stays private. The maintainer inspects it on GitHub, deletes it (`gh release delete vx.y.z`) and runs again; an agent never deletes a draft or a release.
-7. **Check**: `https://sweeper.chind.app` shows x.y.z, `/download` gives the new DMG, and `https://sweeper.chind.app/appcast.xml` offers it. "Check Now" in an installed copy finds it.
+
+   After publishing it starts a production build of the site through the Vercel Deploy Hook in the Keychain (below), so the home page and the user guide follow the new version.
+7. **Check**: `https://sweeper.chind.app` shows x.y.z, `/download` gives the new DMG, `/docs` follows the new version, and `https://sweeper.chind.app/appcast.xml` offers it. "Check Now" in an installed copy finds it.
 8. **Homebrew**: `tools/cask.sh x.y.z > agent-sweeper.rb`, copy it to `Casks/agent-sweeper.rb` in `chindnguyen/homebrew-tap`, run `brew style`, commit and push.
 
 ## Where things live
@@ -42,6 +44,7 @@ Only the maintainer releases. A release is public the moment it is published: th
 | Update feed the app reads | `https://sweeper.chind.app/appcast.xml`, which serves the latest release's `appcast.xml` |
 | Current version on the website | The latest GitHub release, read through the GitHub API |
 | Sparkle private key | The release Mac's login Keychain only. Back it up once with `build/spm/artifacts/*/Sparkle/bin/generate_keys --account agent-sweeper -x <file>` and keep it safe: without it no installed copy accepts a new version |
+| Site Deploy Hook URL | The login Keychain only, item `agent-sweeper-deploy-hook` (account `vercel`). Store it with `security add-generic-password -U -s agent-sweeper-deploy-hook -a vercel -w`, which prompts for the URL. Without it, `release.sh` reminds you to redeploy by hand |
 | Apple team id | `Config/Local.xcconfig` (git-ignored): `DEVELOPMENT_TEAM = <team id>` |
 
 1.0.0 was served from a Vercel Blob store; it stays there for the copies that already point at it.
