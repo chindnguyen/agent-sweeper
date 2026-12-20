@@ -21,7 +21,8 @@ struct RunningPageView: View {
         let groups = store.runningGroups(page)
         let counts = CategoryGrouping.counts(items)
         let selected = store.selectedRunning(page)
-        let loading = store.running == nil
+        // The Docker page waits for its own read: the other pages' reads never ask Docker.
+        let loading = store.running == nil || (page == .docker && store.running?.docker == nil)
 
         VStack(spacing: 0) {
             PageHeader(title: page.title,
@@ -125,13 +126,7 @@ struct RunningGroupSection: View {
     }
 
     /// A session's RSS already holds its children: count each process once.
-    private var groupBytes: Int64 {
-        let ids = Set(group.allItems.compactMap { $0.process?.group == .session ? $0.process?.id : nil })
-        return group.allItems.reduce(Int64(0)) { sum, i in
-            if let s = i.process?.sessionID, ids.contains(s) { return sum }
-            return sum + (i.bytes ?? 0)
-        }
-    }
+    private var groupBytes: Int64 { RunningState.heldBytes(group.allItems) }
 
     private var icon: String {
         if group.id == RunningGrouping.orphanID { return "point.3.connected.trianglepath.dotted" }

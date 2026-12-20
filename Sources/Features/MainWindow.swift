@@ -374,7 +374,8 @@ enum SidebarWidth {
         let need: CGFloat = ceil(chrome + name + value)
         // Group header: "FREE UP DISK" (mono, tracked) next to a wide figure, inside the same padding.
         let mono: NSFont = Typo.nsMono(10.5, .semibold)
-        let group: CGFloat = (L("Free up disk").uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width
+        let headers: [String] = [L("Free up disk"), L("Free up RAM & energy")]
+        let group: CGFloat = headers.map { ($0.uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width }.max() ?? 0
         let groupNeed: CGFloat = ceil(20 + 20 + group + 8 + value + 6)
         return clamp(max(standard, need, groupNeed))
     }()

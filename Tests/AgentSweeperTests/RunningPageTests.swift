@@ -138,6 +138,26 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(model.notAffected, "Files on disk, the agent's transcript, other sessions")
     }
 
+    func testOnlyRowsInTheSessionsProcessGroupStopWithIt() {
+        // SPEC §4 invariant 17: a child that left the session's group does not get the group signal.
+        let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
+        var all = state.items
+        let dev = all.firstIndex { $0.title == "npm run start" }!
+        all[dev].process?.pgid = 4_999_999
+        let model = StopModel(items: [idle])
+        let lines = model.lines(all: all)
+        XCTAssertEqual(lines[1].text, "3 child processes stop with it: docs-mcp, less")
+        XCTAssertTrue(model.ports(all: all).isEmpty, "its port is not freed by the group stop")
+    }
+
+    func testATaskOfASelectedSessionIsNotStoppedTwice() {
+        let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
+        let less = row("less")
+        XCTAssertTrue(less.isSelectable)
+        XCTAssertEqual(StopModel(items: [idle, less]).items.map(\.id), [idle.id])
+        XCTAssertEqual(StopModel(items: [less]).items.map(\.id), [less.id], "alone, the task stops by itself")
+    }
+
     func testForceStopSendsSIGKILLOnlyAfterTheCheckbox() {
         let mcp = row("browser-mcp")
         var model = StopModel(items: [mcp], force: true)
@@ -182,6 +202,19 @@ final class RunningPageTests: XCTestCase {
         XCTAssertTrue(RunningCopy.detail(row("docs-mcp", .safe)).contains("3 copies"))
         XCTAssertEqual(RunningCopy.processes(1), "1 process")
         XCTAssertTrue(RunningCopy.subtitle(.docker, state: state, now: now).contains("1 stack"))
+    }
+
+    func testHeldBytesCountEachProcessOnceWhateverItsSafety() {
+        // Sessions page: 544 + 420 + 380 + 410 (the kept one too); the task sits inside its session.
+        XCTAssertEqual(RunningState.heldBytes(state.items(on: .sessions)), 1_754 * mb)
+        XCTAssertTrue(RunningCopy.subtitle(.sessions, state: state, now: now).contains(Fmt.bytes(1_754 * mb) + " RAM"))
+    }
+
+    func testDockerSummaryTalksAboutStacks() {
+        guard case .ready(let summary) = PageSummaryBuilder.build(category: .processes, items: state.items(on: .docker),
+                                                                  scanning: false, now: now) else { return XCTFail("a summary") }
+        XCTAssertEqual(summary.problem.title, "1 Docker stack left running")
+        XCTAssertEqual(summary.gain?.title, "1 stack to stop")
     }
 
     func testPageSummaryTalksAboutRAM() {

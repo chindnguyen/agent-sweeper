@@ -1,6 +1,83 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 Docker stack left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Docker stack bị bỏ chạy"
+          }
+        }
+      }
+    },
+    "%@ Docker stacks left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Docker stack bị bỏ chạy"
+          }
+        }
+      }
+    },
+    "1 stack to stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 stack cần dừng"
+          }
+        }
+      }
+    },
+    "%@ stacks to stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ stack cần dừng"
+          }
+        }
+      }
+    },
+    "%@ s": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ giây"
+          }
+        }
+      }
+    },
+    "%@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ phút"
+          }
+        }
+      }
+    },
+    "%@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ giờ"
+          }
+        }
+      }
+    },
     "started in a temporary folder": {
       "extractionState": "manual",
       "localizations": {

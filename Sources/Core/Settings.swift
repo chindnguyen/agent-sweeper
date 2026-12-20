@@ -56,6 +56,8 @@ enum SettingsKey {
 /// Running processes & battery (SPEC §15): the sidebar group, its pages and the Settings tab.
 enum RunningProcesses {
     static let isBuilt = true
+    /// Battery mode (SPEC §15.5, T10): its Settings section stays hidden until it is built.
+    static let batteryBuilt = false
 }
 
 enum AppLanguage: String, CaseIterable { case system, en, vi }

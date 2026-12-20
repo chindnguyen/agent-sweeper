@@ -133,7 +133,7 @@ final class SweeperStore: ObservableObject {
         showingSettings = false
         onSettingsClosed?()
         // The Running settings may have changed (on/off, thresholds): read again, or forget.
-        if runningEnabled { refreshRunning(docker: runningTimerPage == .docker) } else {
+        if runningEnabled { refreshRunning() } else {
             running = nil
             if case .running = route { route = .overview }
         }
@@ -441,7 +441,7 @@ final class SweeperStore: ObservableObject {
             scanFinishedForShare()
             if let d = disk { record(TrendSample(date: date, freeBytes: d.freeBytes, categoryValues: categoryValues())) }
             // SPEC §15.6: a snapshot of what runs with each scan (Docker only on its page).
-            if runningEnabled { refreshRunning(docker: runningTimerPage == .docker) } else { running = nil }
+            if runningEnabled { refreshRunning() } else { running = nil }
             onScanCompleted?()
         }
     }
@@ -639,6 +639,8 @@ final class SweeperStore: ObservableObject {
     @Published var runningReport: CleanReport?
     private var runningTimer: Timer?
     private var runningTimerPage: RunningPage?
+    /// A read asked for while another was in flight (true: with Docker); run when that one lands.
+    private var queuedRunningRead: Bool?
 
     /// SPEC §15.6: every 10 s, only while a Running page is visible.
     static let runningInterval: TimeInterval = 10
@@ -667,11 +669,16 @@ final class SweeperStore: ObservableObject {
         runningPage(page).selection.items(in: runningItems(page))
     }
 
-    /// Reads what runs, off the main thread. Docker is read only for the Docker page (or when
-    /// `docker` is passed): the last Docker answer is kept for the other pages.
+    /// Reads what runs, off the main thread. Docker is read only when `docker` is passed (the Docker
+    /// page opening, its Refresh, a Docker stop), never by the 10 s timer or a scan, so the app does
+    /// not keep a resting Docker VM awake (SPEC §15.8): the last Docker answer is kept otherwise.
+    /// A read asked for while one is in flight runs right after it instead of being dropped.
     func refreshRunning(docker: Bool = false) {
-        guard runningEnabled else { running = nil; return }
-        guard !isReadingRunning else { return }
+        guard runningEnabled else { running = nil; queuedRunningRead = nil; return }
+        guard !isReadingRunning else {
+            queuedRunningRead = (queuedRunningRead ?? false) || docker
+            return
+        }
         isReadingRunning = true
         let provider = self.provider
         Task.detached(priority: .utility) { [weak self] in
@@ -683,7 +690,14 @@ final class SweeperStore: ObservableObject {
     /// A read finished (also used by tests and snapshots to load rows synchronously).
     func applyRunning(_ state: RunningState?, readDocker: Bool = true) {
         isReadingRunning = false
-        guard var state else { running = nil; return }
+        defer {
+            if let docker = queuedRunningRead {
+                queuedRunningRead = nil
+                refreshRunning(docker: docker)
+            }
+        }
+        // The group was turned off while this read was in flight.
+        guard runningEnabled, var state else { running = nil; return }
         if !readDocker, let old = running {
             // Docker was not asked this time: keep the stacks and the answer of the last time it was.
             state.items += old.items.filter { $0.docker != nil }
@@ -707,8 +721,8 @@ final class SweeperStore: ObservableObject {
         guard runningTimer == nil else { return }
         let t = Timer(timeInterval: Self.runningInterval, repeats: true) { [weak self] _ in
             Task { @MainActor in
-                guard let self, let page = self.runningTimerPage, !self.isCleaning, self.stop == nil else { return }
-                self.refreshRunning(docker: page == .docker)
+                guard let self, self.runningTimerPage != nil, !self.isCleaning, self.stop == nil else { return }
+                self.refreshRunning()   // processes only: Docker is never polled
             }
         }
         t.tolerance = 2
@@ -777,7 +791,7 @@ final class SweeperStore: ObservableObject {
         }.map(\.item)
         for page in RunningPage.allCases { updateRunning(page) { $0.selection = Selection() } }
         history = provider.recentHistory()
-        refreshRunning(docker: outcomes.contains { $0.item.docker != nil } || runningTimerPage == .docker)
+        refreshRunning(docker: outcomes.contains { $0.item.docker != nil })
     }
 
     // MARK: Finder / browser (read-only)

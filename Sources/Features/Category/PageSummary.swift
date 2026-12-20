@@ -98,7 +98,11 @@ enum PageSummaryBuilder {
         case .screenshots:
             title = n == 1 ? L("1 screenshot or recording takes \(size)") : L("\(n) screenshots and recordings take \(size)")
         case .processes:
-            title = n == 1 ? L("1 process left running") : L("\(n) processes left running")
+            if items.allSatisfy({ $0.docker != nil }) {
+                title = n == 1 ? L("1 Docker stack left running") : L("\(n) Docker stacks left running")
+            } else {
+                title = n == 1 ? L("1 process left running") : L("\(n) processes left running")
+            }
         }
         return .init(title: title, detail: mainReason(items).map { L("Most common: \($0.reason) (\($0.count))") })
     }
@@ -142,7 +146,9 @@ enum PageSummaryBuilder {
             } else if allRAM > 0 {
                 title = L("≈ \(Fmt.bytes(allRAM)) RAM back, a cooler, quieter Mac")
             } else {
-                title = L("\(safe.count + review.count) to stop")
+                let n = safe.count + review.count
+                title = (safe + review).allSatisfy({ $0.docker != nil })
+                    ? (n == 1 ? L("1 stack to stop") : L("\(n) stacks to stop")) : L("\(n) to stop")
             }
             return .init(title: title, detail: consequence(c))
         }

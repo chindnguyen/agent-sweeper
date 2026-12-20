@@ -21,22 +21,22 @@ extension SampleScanProvider {
         func row(_ group: RunningGroup, _ safety: Safety, _ reason: RunningReason, title: String, command: String,
                  cwd: String?, ports: [Int] = [], rss: Int64, cpu: TimeInterval, count: Int = 1, agent: String? = "Claude Code",
                  session: String? = nil, copies: Int = 1, canStop: Bool = true, hint: String? = nil, age: TimeInterval = 20 * h,
-                 groupScope: Bool = false) -> RunningItem {
+                 groupScope: Bool = false, pgid: Int32? = nil) -> RunningItem {
             pid += 7
             let identity = ProcessIdentity(pid: pid, start: now.addingTimeInterval(-age))
             return RunningItem(id: RunningItem.id(identity), group: group, safety: safety, reason: reason, identity: identity,
-                               pgid: pid, title: title, command: command, cwd: cwd, ports: ports, rssBytes: rss, cpuTime: cpu,
+                               pgid: pgid ?? pid, title: title, command: command, cwd: cwd, ports: ports, rssBytes: rss, cpuTime: cpu,
                                processCount: count, agent: agent, heldBy: nil, sessionID: session, groupKey: nil, copies: copies,
                                canStop: canStop, hint: hint, groupScope: groupScope)
         }
         let s1 = row(.session, .review, .noActivity(duration: 18 * h, rssBytes: 544 * mb, children: 3), title: "claude",
                      command: "claude", cwd: worktree, ports: [], rss: 544 * mb, cpu: 41, count: 4, groupScope: true)
         let s1mcp = row(.mcpServer, .review, .followsSession, title: "docs-mcp", command: "npx docs-mcp", cwd: worktree,
-                        rss: 22 * mb, cpu: 0, session: s1.id, canStop: false)
+                        rss: 22 * mb, cpu: 0, session: s1.id, canStop: false, pgid: s1.pgid)
         let s1dev = row(.devServer, .review, .followsSession, title: "npm run start", command: "npm run start", cwd: worktree,
-                        ports: [3001], rss: 180 * mb, cpu: 2, session: s1.id, canStop: false)
+                        ports: [3001], rss: 180 * mb, cpu: 2, session: s1.id, canStop: false, pgid: s1.pgid)
         let s1less = row(.task, .review, .waitingForInput(command: "less"), title: "less", command: "less build.log",
-                         cwd: worktree, rss: 2 * mb, cpu: 0, session: s1.id, age: 17 * h)
+                         cwd: worktree, rss: 2 * mb, cpu: 0, session: s1.id, age: 17 * h, pgid: s1.pgid)
         let s2 = row(.session, .review, .noActivity(duration: 22 * h, rssBytes: 420 * mb, children: 1), title: "claude",
                      command: "claude", cwd: web, rss: 420 * mb, cpu: 18, count: 2, age: 23 * h, groupScope: true)
         let s3 = row(.session, .review, .activityUnknown(age: 13 * h), title: "claude", command: "claude", cwd: web,
@@ -48,7 +48,7 @@ extension SampleScanProvider {
         let orphanMCP2 = row(.mcpServer, .safe, .sessionEnded, title: "browser-mcp", command: "npx browser-mcp", cwd: nil,
                              rss: 60 * mb, cpu: 3, agent: nil)
         let liveMCP = row(.mcpServer, .keep, .usedByLiveSession, title: "docs-mcp", command: "npx docs-mcp", cwd: lab,
-                          rss: 21 * mb, cpu: 0, session: s4.id, canStop: false)
+                          rss: 21 * mb, cpu: 0, session: s4.id, canStop: false, pgid: s4.pgid)
         let goneDev = row(.devServer, .safe, .folderGone(port: 5173), title: "vite", command: "node vite",
                           cwd: demo + "/.claude/worktrees/old-branch", ports: [5173], rss: 150 * mb, cpu: 30, agent: nil, age: 40 * h)
         let leftDev = row(.devServer, .review, .leftRunning(agent: "Claude Code", port: 8000, age: 21 * h), title: "python3 -m http.server",
