@@ -222,6 +222,19 @@ if [ "$PUBLISH" = "--publish" ]; then
     [ "$i" -eq 20 ] && echo "  published, but releases/latest does not serve the new appcast.xml yet: check it" >&2
     sleep 6
   done
+  # The site reads the version and the user guide when it builds: ask Vercel to build it again. The
+  # Deploy Hook URL is a credential, kept only in the login Keychain (docs/RELEASING.md).
+  if HOOK="$(security find-generic-password -s agent-sweeper-deploy-hook -a vercel -w 2>/dev/null)" && [ -n "$HOOK" ]; then
+    case "$HOOK" in
+      https://api.vercel.com/*) curl -fsS -X POST -o /dev/null "$HOOK" \
+                                  && echo "  site redeploy started" \
+                                  || echo "  could not start the site redeploy: redeploy production on Vercel by hand" >&2 ;;
+      *) echo "  the Keychain deploy hook is not a Vercel URL; skipped. Redeploy production on Vercel by hand" >&2 ;;
+    esac
+  else
+    echo "  no deploy hook in the Keychain: redeploy the site's production on Vercel by hand" >&2
+  fi
+  unset HOOK
   echo "  Next: tools/cask.sh $VERSION, then the Homebrew tap (docs/RELEASING.md)."
 fi
 echo "✓ Done"
