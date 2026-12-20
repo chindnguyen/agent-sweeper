@@ -407,7 +407,7 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 
 ### 15.1 Sources (read-only, one snapshot per pass)
 
-- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` (current user's processes only); working directory through `proc_pidinfo(PROC_PIDVNODEPATHINFO)`; CPU time and RSS through `proc_pid_rusage`.
+- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` (current user's processes only); exact start time and working directory through `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`); CPU time and RSS from `ps` (`time`, `rss`).
 - Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
 - Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
 - Docker: only when the Docker socket exists and `docker ps --format json --no-trunc` answers within 5 s; the app **never starts** Docker Desktop or the daemon. Not running → the page shows "Docker is not running" (that is good news, not an error).
