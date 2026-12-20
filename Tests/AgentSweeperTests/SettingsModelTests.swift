@@ -49,6 +49,64 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(m.alertsEnabled)
         XCTAssertEqual(m.warnBelowGB, 30)
         XCTAssertEqual(m.criticalBelowGB, 10)
+        // Running processes & battery (SPEC §15.7)
+        XCTAssertTrue(m.processesEnabled)
+        XCTAssertEqual(m.processesIdleHours, 6)
+        XCTAssertEqual(m.processesStuckMinutes, 30)
+        XCTAssertTrue(m.batteryAlerts)
+        XCTAssertEqual(m.batteryRecheckMinutes, 30)
+        XCTAssertNil(m.batteryAlertsHint)
+    }
+
+    /// SPEC §15.7 ranges: a value outside is clamped when written and when read back.
+    func testRunningProcessNumbersAreClamped() {
+        let m = model()
+        m.processesIdleHours = 0
+        XCTAssertEqual(m.processesIdleHours, 1)
+        m.processesIdleHours = 500
+        XCTAssertEqual(m.processesIdleHours, 72)
+        XCTAssertEqual(suite.integer(forKey: SettingsKey.processesIdleHours), 72, "stored clamped")
+        m.processesStuckMinutes = 1
+        XCTAssertEqual(m.processesStuckMinutes, 5)
+        m.processesStuckMinutes = 241
+        XCTAssertEqual(m.processesStuckMinutes, 240)
+        m.batteryRecheckMinutes = 9
+        XCTAssertEqual(m.batteryRecheckMinutes, 10)
+        m.batteryRecheckMinutes = 121
+        XCTAssertEqual(m.batteryRecheckMinutes, 120)
+        m.batteryRecheckMinutes = 45
+        XCTAssertEqual(suite.integer(forKey: SettingsKey.batteryRecheckMinutes), 45, "in range: kept as typed")
+
+        // A value written outside the app (defaults write) is clamped when read.
+        suite.set(-3, forKey: SettingsKey.processesIdleHours)
+        suite.set(10_000, forKey: SettingsKey.processesStuckMinutes)
+        suite.set("abc", forKey: SettingsKey.batteryRecheckMinutes)
+        XCTAssertEqual(m.processesIdleHours, 1)
+        XCTAssertEqual(m.processesStuckMinutes, 240)
+        XCTAssertEqual(m.batteryRecheckMinutes, 10)
+    }
+
+    func testBatteryAlertsNeedRunningProcesses() {
+        let m = model()
+        var notifications = 0
+        m.onNeedsNotifications = { notifications += 1 }
+        m.processesEnabled = false
+        XCTAssertFalse(m.settings.batteryAlertsActive)
+        XCTAssertNotNil(m.batteryAlertsHint, "the switch says why it does nothing")
+        m.batteryAlerts = false
+        XCTAssertNil(m.batteryAlertsHint)
+        XCTAssertEqual(notifications, 0)
+        m.batteryAlerts = true
+        XCTAssertEqual(notifications, 1, "turning it on asks for notification permission")
+        m.processesEnabled = true
+        XCTAssertTrue(m.settings.batteryAlertsActive)
+        XCTAssertNil(m.batteryAlertsHint)
+    }
+
+    func testRunningTabStaysHiddenUntilTheFeatureShips() {
+        XCTAssertTrue(SettingsTab.allCases.contains(.running))
+        XCTAssertEqual(SettingsTab.shown.contains(.running), RunningProcesses.isBuilt)
+        XCTAssertEqual(SettingsTab.shown.filter { $0 != .running }, [.general, .automatic, .files])
     }
 
     func testChangesAreWrittenToUserDefaultsAtOnce() {

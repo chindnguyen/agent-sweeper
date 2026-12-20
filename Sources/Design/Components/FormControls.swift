@@ -71,8 +71,12 @@ struct NumberBox: View {
                     .onChange(of: focused) { f in if !f { commit() } }
                     .onSubmit(commit)
                     .onChange(of: text) { t in
-                        guard commitsWhileTyping, focused, let v = parsed, v > 0 else { return }
-                        let c = min(max(v, range.lowerBound), range.upperBound)
+                        // Below the lower bound, wait: a first digit ("4" on the way to "45" with
+                        // 10...120) would be raised and rewrite the text; commit() clamps it on Enter
+                        // or leaving the field. Above the upper bound, clamp at once: more digits only
+                        // make it bigger, and the value is saved before the popup closes.
+                        guard commitsWhileTyping, focused, let v = parsed, v >= range.lowerBound else { return }
+                        let c = min(v, range.upperBound)
                         if c != value { onCommit(c) }
                     }
                     // Leaving the page (sidebar, another tab, closing the window) removes the field

@@ -243,6 +243,51 @@ final class SettingsDraftTests: XCTestCase {
         XCTAssertEqual(real.staleDays, 12)
     }
 
+    /// SPEC §15.7: the five keys follow the draft like the rest, clamped, and rescan no disk category.
+    func testRunningProcessSettingsStayInTheDraftUntilSave() {
+        for k in [SettingsKey.processesEnabled, SettingsKey.processesIdleHours, SettingsKey.processesStuckMinutes,
+                  SettingsKey.batteryAlerts, SettingsKey.batteryRecheckMinutes] {
+            XCTAssertTrue(SettingsKey.editable.contains(k), k)
+            XCTAssertTrue(SettingsModel.categoriesAffected(by: k).isEmpty, k)
+        }
+        real.batteryAlerts = false
+        let m = draft()
+        var notifications = 0, full = 0
+        var batches: [[Category]] = []
+        m.onNeedsNotifications = { notifications += 1 }
+        m.onScanSettingsSaved = { full += 1 }
+        m.onRescanCategories = { batches.append($0) }
+
+        m.processesEnabled = false
+        m.processesIdleHours = 100
+        m.processesStuckMinutes = 2
+        m.batteryAlerts = true
+        m.batteryRecheckMinutes = 60
+        XCTAssertEqual(m.processesIdleHours, 72, "the draft clamps too")
+        XCTAssertEqual(m.processesStuckMinutes, 5)
+        XCTAssertEqual(Set(m.changedKeys), [SettingsKey.processesEnabled, SettingsKey.processesIdleHours,
+                                            SettingsKey.processesStuckMinutes, SettingsKey.batteryAlerts,
+                                            SettingsKey.batteryRecheckMinutes])
+        XCTAssertTrue(real.processesEnabled, "nothing written yet")
+        XCTAssertEqual(real.processesIdleHours, 6)
+        XCTAssertEqual(notifications, 0, "no permission prompt before Save")
+
+        m.save()
+        XCTAssertFalse(m.hasChanges)
+        XCTAssertFalse(real.processesEnabled)
+        XCTAssertEqual(real.processesIdleHours, 72)
+        XCTAssertEqual(real.processesStuckMinutes, 5)
+        XCTAssertTrue(real.batteryAlerts)
+        XCTAssertEqual(real.batteryRecheckMinutes, 60)
+        XCTAssertEqual(notifications, 1, "battery alerts turned on: ask for notifications")
+        XCTAssertEqual(full, 0)
+        XCTAssertTrue(batches.isEmpty, "no disk category is rescanned")
+
+        m.processesIdleHours = 12
+        m.discard()
+        XCTAssertEqual(m.processesIdleHours, 72, "Discard restores the saved value")
+    }
+
     func testReloadPicksUpOutsideChangesOnlyWhenClean() {
         let m = draft()
         real.launchAtLogin = false

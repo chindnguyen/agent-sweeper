@@ -483,6 +483,8 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested).
 
 ### 15.7 Settings
 
+In their own Settings tab, **Running** (hidden until the group ships). The numbers are clamped to their range when written and when read; battery alerts do nothing while `processes.enabled` is off (the switch says so). Turning `battery.alerts` on asks macOS for notification permission, like disk alerts.
+
 | Key | Type | Default |
 |---|---|---|
 | `processes.enabled` | Bool | `true` |
@@ -506,4 +508,3 @@ Still open:
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
 - Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
-- Which Settings tab holds the §15.7 keys.

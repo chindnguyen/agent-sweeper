@@ -86,7 +86,13 @@ final class SettingsSnapshotTests: XCTestCase {
                     let view = SettingsContent(model: m, tab: .constant(tab))
                         .frame(width: 640)
                         .fixedSize(horizontal: false, vertical: true)
-                    let name = tab == .general ? "05-settings-general" : tab == .files ? "22-settings-files" : "06-settings-auto"
+                    let name: String
+                    switch tab {
+                    case .general: name = "05-settings-general"
+                    case .automatic: name = "06-settings-auto"
+                    case .files: name = "22-settings-files"
+                    case .running: name = "28-settings-running"
+                    }
                     let size = try render(view, palette: palette, to: outputDir.appendingPathComponent("\(name)-\(suffix).png"))
                     XCTAssertEqual(size.width, 640, accuracy: 1)
                     written.append(outputDir.appendingPathComponent("\(name)-\(suffix).png").path)

@@ -13644,6 +13644,210 @@
           }
         }
       }
+    },
+    "settings tab::Running": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiến trình"
+          }
+        }
+      }
+    },
+    "Running processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiến trình còn chạy"
+          }
+        }
+      }
+    },
+    "Find what agents left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tìm những gì agent bỏ lại vẫn đang chạy"
+          }
+        }
+      }
+    },
+    "Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn, không tự dừng gì"
+          }
+        }
+      }
+    },
+    "Session idle after": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session được coi là không hoạt động sau"
+          }
+        }
+      }
+    },
+    "No activity for longer → to review. Never stopped automatically.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không hoạt động lâu hơn mức này → cần xem. Không bao giờ tự dừng."
+          }
+        }
+      }
+    },
+    "hours": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "giờ"
+          }
+        }
+      }
+    },
+    "min": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "phút"
+          }
+        }
+      }
+    },
+    "Task stuck after no progress for": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tác vụ được coi là bị treo khi không tiến triển trong"
+          }
+        }
+      }
+    },
+    "A command whose CPU time has not moved · watch mode and dev servers excepted": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh có thời gian CPU không đổi · trừ watch mode và dev server"
+          }
+        }
+      }
+    },
+    "Battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pin"
+          }
+        }
+      }
+    },
+    "Tell me what is still running on battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo tôi những gì còn chạy khi dùng pin"
+          }
+        }
+      }
+    },
+    "One notification per unplug, at most every 2 hours · never stops anything": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một thông báo mỗi lần rút sạc, tối đa một lần mỗi 2 giờ · không dừng tiến trình nào"
+          }
+        }
+      }
+    },
+    "Battery alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cảnh báo khi dùng pin"
+          }
+        }
+      }
+    },
+    "Check again while on battery every": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi dùng pin, kiểm tra lại mỗi"
+          }
+        }
+      }
+    },
+    "Processes are ": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tiến trình "
+          }
+        }
+      }
+    },
+    " stopped automatically. Stopping one deletes nothing on disk, and always asks first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": " bị dừng tự động. Dừng một tiến trình không xoá gì trên ổ đĩa, và luôn hỏi trước."
+          }
+        }
+      }
+    },
+    "Has no effect while running processes are not checked.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có tác dụng khi chưa bật kiểm tra tiến trình còn chạy."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

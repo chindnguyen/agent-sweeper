@@ -291,7 +291,8 @@ final class SettingsModel: ObservableObject {
             onAutoCleanChanged()
         }
         if (keys.contains(SettingsKey.autoCleanEnabled) && real.autoCleanEnabled)
-            || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled) {
+            || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled)
+            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts) {
             onNeedsNotifications()
         }
         if keys.contains(SettingsKey.updatesAutoCheck) { updates?.autoCheck = real.updatesAutoCheck }
@@ -679,6 +680,46 @@ final class SettingsModel: ObservableObject {
         }
         changed()
         onSaved()
+    }
+
+    // MARK: Running processes & battery (SPEC §15.7)
+
+    var processesEnabled: Bool {
+        get { settings.processesEnabled }
+        set { settings.processesEnabled = newValue; changed() }
+    }
+
+    /// Clamped to 1–72 (the box shows the clamped number).
+    var processesIdleHours: Int {
+        get { settings.processesIdleHours }
+        set { settings.processesIdleHours = newValue; changed() }
+    }
+
+    /// Clamped to 5–240.
+    var processesStuckMinutes: Int {
+        get { settings.processesStuckMinutes }
+        set { settings.processesStuckMinutes = newValue; changed() }
+    }
+
+    var batteryAlerts: Bool {
+        get { settings.batteryAlerts }
+        set {
+            settings.batteryAlerts = newValue
+            changed()
+            if newValue { effect { onNeedsNotifications() } }
+        }
+    }
+
+    /// Clamped to 10–120.
+    var batteryRecheckMinutes: Int {
+        get { settings.batteryRecheckMinutes }
+        set { settings.batteryRecheckMinutes = newValue; changed() }
+    }
+
+    /// Why the battery switch has no effect right now, or nil when it does.
+    var batteryAlertsHint: String? {
+        guard settings.batteryAlerts, !settings.processesEnabled else { return nil }
+        return L("Has no effect while running processes are not checked.")
     }
 
     // MARK: Disk alerts
