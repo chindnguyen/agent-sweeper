@@ -1,39 +1,6 @@
 import XCTest
 
-final class ReleaseInfoTests: XCTestCase {
-    let o = ReleaseInfo.origin
-    let sha = String(repeating: "a1", count: 32)
-
-    func json(version: String = "1.1.2", url: String? = nil, sha256: String? = nil, sumsURL: String? = nil,
-              size: Int = 3_300_000) -> Data {
-        let obj: [String: Any] = ["version": version, "url": url ?? "\(o)/releases/AgentSweeper-\(version).dmg",
-                                  "sha256": sha256 ?? sha, "sha256Url": sumsURL ?? "\(o)/releases/SHA256SUMS-\(version).txt",
-                                  "size": size]
-        return try! JSONSerialization.data(withJSONObject: obj)
-    }
-
-    func testParsesTheFileReleaseBlobWrites() throws {
-        let r = try XCTUnwrap(ReleaseInfo.parse(json()))
-        XCTAssertEqual(r.version, "1.1.2")
-        XCTAssertEqual(r.url.absoluteString, "\(o)/releases/AgentSweeper-1.1.2.dmg")
-        XCTAssertEqual(r.size, 3_300_000)
-    }
-
-    /// A tampered or broken file can never send the user anywhere but the download store.
-    func testRejectsAnythingOffOriginOrMalformed() {
-        XCTAssertNil(ReleaseInfo.parse(json(url: "https://evil.example/AgentSweeper.dmg")))
-        XCTAssertNil(ReleaseInfo.parse(json(url: "http://q5kljwp8sd6p0oml.public.blob.vercel-storage.com/releases/a.dmg")))
-        XCTAssertNil(ReleaseInfo.parse(json(url: "\(o).evil.example/releases/a.dmg")))
-        XCTAssertNil(ReleaseInfo.parse(json(url: "\(o)/releases/AgentSweeper.pkg")))
-        XCTAssertNil(ReleaseInfo.parse(json(sumsURL: "https://evil.example/sums.txt")))
-        XCTAssertNil(ReleaseInfo.parse(json(version: "1.2")))
-        XCTAssertNil(ReleaseInfo.parse(json(version: "1.2.x")))
-        XCTAssertNil(ReleaseInfo.parse(json(sha256: "abc")))
-        XCTAssertNil(ReleaseInfo.parse(json(sha256: String(repeating: "A1", count: 32))))
-        XCTAssertNil(ReleaseInfo.parse(json(size: 0)))
-        XCTAssertNil(ReleaseInfo.parse(Data("<html>".utf8)))
-    }
-
+final class VersionTests: XCTestCase {
     func testVersionsCompareNumerically() {
         XCTAssertTrue(Version("1.10.0")! > Version("1.9.2")!)
         XCTAssertTrue(Version("2.0.0")! > Version("1.99.99")!)

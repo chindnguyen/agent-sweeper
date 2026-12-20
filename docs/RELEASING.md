@@ -1,0 +1,45 @@
+# Releasing Agent Sweeper
+
+Only the maintainer releases. A release is public the moment it is published: the website's download button, every installed copy (through Sparkle) and Homebrew all follow the latest GitHub release. There is no undo once people have downloaded it, so a release only happens when the maintainer asks for that exact version.
+
+## Rules
+
+- **No release without the maintainer asking for it, in their own words, for that version.** "Fix this bug" or "prepare 1.0.1" is not a request to publish. Agents and scripts never publish on their own initiative, never bump the version, and never create tags.
+- These are releasing, and need that request: `./release.sh <version> --publish`, `gh release create`, `gh release edit` (including marking a release latest or turning a draft public), `gh release upload` or `delete-asset` on a published release, pushing a `v*` tag, and changing `chindnguyen/homebrew-tap`.
+- `./release.sh <version>` without `--publish` only builds and notarizes into `build/release`; nothing leaves the Mac. It is still the maintainer's tool, because it uses their Apple account.
+- `--publish` must be run by the maintainer in their own terminal: it stops unless it is interactive, and asks them to type the version before anything goes public.
+- A version is never published twice and never replaced. If something is wrong after publishing, release the next patch version.
+
+## Checklist
+
+1. **On `main`, everything merged and pushed**, CI green on the commit to release.
+2. **Version**: the next `x.y.z` (patch for fixes, minor for features). The build number is the date and time, set by `release.sh`.
+3. **CHANGELOG.md**: move the `## [Unreleased]` entries under `## [x.y.z] - YYYY-MM-DD` (today's date) and add the link at the bottom.
+4. **Release notes**: `docs/release-notes/x.y.z.md`, English, a line with `---`, then Vietnamese. GitHub and the update window show the English part; the website's changelog shows both.
+5. Commit and push steps 3–4 (they are part of the release commit), wait for CI.
+6. **Build and publish** (the maintainer, in a terminal, at the Mac with the signing keys):
+
+   ```bash
+   ./release.sh x.y.z --publish
+   ```
+
+   Before building, it refuses unless HEAD is `origin/main`, the tree is clean, CI passed on that commit, `vx.y.z` is newer than the latest release and does not exist yet (no tag, release or draft), and steps 3–4 are done. It then archives a universal build, signs it with Developer ID, notarizes and staples it, and checks that the app carries the project's Sparkle public key. With `--publish` it also:
+   - signs the DMG and a new `appcast.xml` with the Sparkle EdDSA key in the login Keychain (account `agent-sweeper`). macOS asks for the Keychain password twice; choose **Allow**, not Always Allow;
+   - checks that the live feed verifies with the same key, so installed copies will accept the new one;
+   - asks you to type the version, then creates the release as a **draft** with the DMG, the zip, `SHA256SUMS.txt` and `appcast.xml`, downloads them back and compares them byte for byte, and only then makes it public and latest.
+
+   If it stops after creating the draft, the draft stays private: inspect it on GitHub, delete it (`gh release delete vx.y.z`) and run again.
+7. **Check**: `https://sweeper.chind.app` shows x.y.z, `/download` gives the new DMG, and `https://sweeper.chind.app/appcast.xml` offers it. "Check Now" in an installed copy finds it.
+8. **Homebrew**: `tools/cask.sh x.y.z > agent-sweeper.rb`, copy it to `Casks/agent-sweeper.rb` in `chindnguyen/homebrew-tap`, run `brew style`, commit and push.
+
+## Where things live
+
+| What | Where |
+|---|---|
+| DMG, zip, `SHA256SUMS.txt`, `appcast.xml` | Assets of the GitHub release `vx.y.z` |
+| Update feed the app reads | `https://sweeper.chind.app/appcast.xml`, which serves the latest release's `appcast.xml` |
+| Current version on the website | The latest GitHub release, read through the GitHub API |
+| Sparkle private key | The release Mac's login Keychain only. Back it up once with `build/spm/artifacts/*/Sparkle/bin/generate_keys --account agent-sweeper -x <file>` and keep it safe: without it no installed copy accepts a new version |
+| Apple team id | `Config/Local.xcconfig` (git-ignored): `DEVELOPMENT_TEAM = <team id>` |
+
+1.0.0 was served from a Vercel Blob store; it stays there for the copies that already point at it.

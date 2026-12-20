@@ -35,4 +35,8 @@ xcodegen generate && xcodebuild test -project AgentSweeper.xcodeproj -scheme Age
 
 ## Releases
 
-Never publish a release or push to the repository without the maintainer's explicit consent.
+Never publish a release or push to the repository without the maintainer's explicit consent. Read `docs/RELEASING.md` before touching anything release related:
+
+- Only the maintainer releases, and only when they ask for that exact version in their own words. Finishing a fix or a feature is never a reason to release; do not bump the version, edit a released CHANGELOG section or create tags on your own.
+- Never run `./release.sh <version> --publish`, `gh release create|edit|upload|delete-asset`, `git push` of a `v*` tag, or change the Homebrew tap unless the maintainer asked for it in this conversation. `--publish` stops unless it runs in the maintainer's own interactive terminal; do not try to get around that.
+- `./build.sh` and `./release.sh` (even without `--publish`) use the maintainer's Apple account: do not run them unless asked.

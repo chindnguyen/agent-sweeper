@@ -3,7 +3,7 @@
 #
 #   tools/cask.sh <version> > build/agent-sweeper.rb
 #
-# Run after ./release-blob.sh <version>. Reads SHA256SUMS.txt from the GitHub release v<version>
+# Run after ./release.sh <version> --publish. Reads SHA256SUMS.txt from the GitHub release v<version>
 # (read-only) and points the cask at that release's AgentSweeper-<version>.dmg.
 # Exits 1 if the checksum line for the dmg is not found.
 set -euo pipefail
