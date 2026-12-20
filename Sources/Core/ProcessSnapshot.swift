@@ -58,7 +58,9 @@ struct SleepAssertion: Equatable, Codable {
     var ownerPID: Int32 { createdFor ?? pid }
 
     /// Types that keep the Mac (not only the display) awake.
-    static let preventsSleep: Set<String> = ["PreventUserIdleSystemSleep", "NoIdleSleepAssertion", "PreventSystemSleep"]
+    /// (`PreventUserIdleSleep` is the older name coreaudiod still uses, for example for a simulator's audio.)
+    static let preventsSleep: Set<String> = ["PreventUserIdleSystemSleep", "PreventUserIdleSleep", "NoIdleSleepAssertion",
+                                             "PreventSystemSleep"]
 }
 
 /// The processes of the current user at one moment, with their listening ports and sleep blockers.
@@ -351,10 +353,11 @@ enum SecretMasker {
     static let placeholder = "***"
 
     private static let flagNames = "password|passwd|pass|token|access-token|auth-token|api-key|apikey|secret|client-secret|key|auth|bearer|credentials?"
-    private static let keyWords = "token|secret|password|passwd|pwd|api[_-]?key|apikey|access[_-]?key|private[_-]?key|client[_-]?secret|auth|credentials?|session[_-]?id|signature|sig"
+    private static let keyWords = "token|secret|password|passwd|pwd|key|apikey|client[_-]?secret|auth|credentials?|session[_-]?id|signature|sig"
 
     private static let headerRule = #"(?i)(?<![\w-])(--header|-H)(=|\s+)(\S+:\s*(?:Bearer|Basic|Token)\s+\S+|\S+:\s+\S+|\S+)"#
-    private static let flagRule = #"(?i)(?<![\w-])(--(?:"# + flagNames + #"))(=|\s+)(\S+)"#
+    // A prefix is allowed: --db-password, --github-token…
+    private static let flagRule = #"(?i)(?<![\w-])(--(?:[\w-]*-)?(?:"# + flagNames + #"))(=|\s+)(\S+)"#
     private static let pairRule = #"(?i)([\w.-]*(?:"# + keyWords + #"))=([^\s&"']+)"#
 
     private static let ruleSources: [(String, String)] = [

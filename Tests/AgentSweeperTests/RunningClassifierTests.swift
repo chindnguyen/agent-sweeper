@@ -11,8 +11,8 @@ private let mb: Int64 = 1024 * 1024
 
 private func proc(_ pid: Int32, _ ppid: Int32, _ args: String, age: TimeInterval = 30 * h, cpu: TimeInterval = 1,
                   rss: Int64 = 10 * mb, cwd: String? = nil, stat: String = "S", uid procUID: UInt32 = uid,
-                  tty: String? = nil) -> RunningProcess {
-    RunningProcess(pid: pid, ppid: ppid, pgid: pid, uid: procUID, start: now.addingTimeInterval(-age), stat: stat,
+                  tty: String? = nil, pgid: Int32? = nil) -> RunningProcess {
+    RunningProcess(pid: pid, ppid: ppid, pgid: pgid ?? pid, uid: procUID, start: now.addingTimeInterval(-age), stat: stat,
                    cpuTime: cpu, rssBytes: rss, args: args, cwd: cwd, tty: tty)
 }
 
@@ -88,7 +88,7 @@ final class RunningClassifierTests: XCTestCase {
     let assertions = [
         SleepAssertion(pid: 500, processName: "Claude", type: "PreventUserIdleSystemSleep", name: "Electron", age: 22 * h, createdFor: nil),
         SleepAssertion(pid: 500, processName: "Claude", type: "PreventUserIdleDisplaySleep", name: "Electron", age: 22 * h, createdFor: nil),
-        SleepAssertion(pid: 90, processName: "coreaudiod", type: "PreventUserIdleSystemSleep", name: "audio", age: 2 * h, createdFor: 7001),
+        SleepAssertion(pid: 90, processName: "coreaudiod", type: "PreventUserIdleSleep", name: "audio", age: 2 * h, createdFor: 7001),
         SleepAssertion(pid: 5100, processName: "Safari", type: "PreventUserIdleSystemSleep", name: "video", age: h, createdFor: nil),
     ]
 
@@ -177,6 +177,8 @@ final class RunningClassifierTests: XCTestCase {
         XCTAssertTrue(terminal.canStop)
         XCTAssertTrue(terminal.isSelectable)
         XCTAssertEqual(terminal.ports, [5173])
+        XCTAssertTrue(terminal.groupScope)
+        XCTAssertTrue(desktop.groupScope)
     }
 
     func testMCPCopiesAreGroupedAndFollowTheirSession() throws {
@@ -290,6 +292,105 @@ final class RunningClassifierTests: XCTestCase {
     }
 }
 
+// MARK: - Ancestry, orphans and process groups (SPEC §15.1, §4 invariant 17)
+
+final class RunningAncestryTests: XCTestCase {
+    let context = RunningContext(selfPID: 99, agentFolders: ["/Users/me/code"], folderExists: { _ in true })
+
+    func classify(_ rows: [RunningProcess], jobs: Set<Int32> = [], ports: [Int32: [Int]] = [:], ledger: ActivityLedger? = nil) -> [RunningItem] {
+        let snap = ProcessSnapshot(takenAt: now, uid: uid, processes: rows, listeningPorts: ports, launchdJobPIDs: jobs)
+        return RunningClassifier.classify(snap, ledger: ledger ?? ActivityLedger().recording(snap), context: context)
+    }
+
+    func testEditorsCountOnlyThroughTheirAgentProcesses() throws {
+        let vscode = "/Applications/Visual Studio Code.app/Contents"
+        let rows = [
+            proc(10, 1, vscode + "/MacOS/Electron"),
+            proc(11, 10, vscode + "/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin) --type=utility"),
+            proc(12, 11, "/bin/zsh -l"),                                                // the built-in terminal
+            proc(13, 12, "npx example-mcp"),                                            // run by the user
+            proc(14, 12, "node server.js", cwd: "/Users/me/code/demo-app"),             // run by the user
+            proc(15, 11, "node /Users/me/.vscode/extensions/example-mcp-ext/server.js"), // an editor helper
+            proc(16, 12, "/Users/me/.local/bin/claude", age: 0.5 * h, cwd: "/Users/me/code/demo-app"),
+            proc(17, 11, "/Users/me/.local/bin/claude", age: 0.5 * h, cwd: "/Users/me/code/demo-app"),
+            proc(18, 17, "npx -y example-mcp"),
+        ]
+        let items = classify(rows, ports: [14: [3000]])
+        XCTAssertEqual(items.map(\.identity.pid).sorted(), [16, 17, 18])
+        let terminal = try XCTUnwrap(items.first { $0.identity.pid == 16 })
+        XCTAssertNil(terminal.heldBy, "started in the editor's terminal")
+        XCTAssertTrue(terminal.canStop)
+        XCTAssertTrue(terminal.groupScope)
+        let extensionSession = try XCTUnwrap(items.first { $0.identity.pid == 17 })
+        XCTAssertEqual(extensionSession.heldBy, "VS Code")
+        XCTAssertFalse(extensionSession.canStop)
+        XCTAssertEqual(items.first { $0.identity.pid == 18 }?.reason, .usedByLiveSession)
+    }
+
+    func testOrphansMustBeLeftoversThemselves() {
+        let rows = [
+            proc(10, 1, "npx -y mcp-proxy --port 9000"),                                    // a launchd job
+            proc(11, 1, "/Applications/Foo-MCP.app/Contents/MacOS/Foo-MCP"),                // an app
+            proc(12, 1, "/usr/libexec/example-mcp-helper"),                                 // a system program
+            proc(13, 1, "node server.js", cwd: "/Users/me/code/demo-app"),                  // a launchd job
+            proc(14, 1, "/Users/me/bin/launcher"),
+            proc(15, 14, "npx -y example-mcp"),                                             // its parent is alive
+            proc(16, 1, "npx -y example-mcp"),                                              // a real orphan
+        ]
+        let items = classify(rows, jobs: [10, 13], ports: [13: [3000]])
+        XCTAssertEqual(items.map(\.identity.pid), [16])
+        XCTAssertEqual(items.first?.safety, .safe)
+    }
+
+    func testListeningChildIsPartOfItsServer() throws {
+        // pids wrapped: the child has the lower pid.
+        let rows = [
+            proc(900, 1, "node /Users/me/code/demo-app/node_modules/.bin/next dev", cwd: "/Users/me/code/demo-app"),
+            proc(50, 900, "node /Users/me/code/demo-app/node_modules/next/dist/server/lib/start-server.js", cwd: "/Users/me/code/demo-app"),
+        ]
+        let items = classify(rows, ports: [900: [3000], 50: [3001]])
+        XCTAssertEqual(items.map(\.identity.pid), [900])
+        XCTAssertEqual(items.first?.ports, [3000, 3001])
+        XCTAssertEqual(items.first?.processCount, 2)
+    }
+
+    func testNpmExecIsNpx() throws {
+        let rows = [
+            proc(10, 1, "/Users/me/.local/bin/claude", age: 0.5 * h),
+            proc(11, 10, "npm exec @scope/notes-server"),
+            proc(12, 11, "sh -c notes-server"),
+            proc(13, 12, "node /Users/me/.npm/_npx/77/node_modules/.bin/notes-server"),
+            proc(20, 10, "/bin/zsh -c npx create-thing"),
+            proc(21, 20, "npm exec create-thing"),
+        ]
+        let before = ProcessSnapshot(takenAt: now.addingTimeInterval(-2400), uid: uid, processes: rows)
+        let ledger = ActivityLedger().recording(before).recording(ProcessSnapshot(takenAt: now, uid: uid, processes: rows))
+        let items = classify(rows, ledger: ledger)
+        XCTAssertEqual(items.first { $0.identity.pid == 11 }?.group, .mcpServer)
+        XCTAssertEqual(items.first { $0.identity.pid == 11 }?.title, "@scope/notes-server")
+        XCTAssertNil(items.first { $0.identity.pid == 13 }, "part of the server, not a stuck task")
+        XCTAssertEqual(items.first { $0.identity.pid == 21 }?.reason, .waitingForInput(command: "npx"))
+    }
+
+    func testProcessGroupScope() throws {
+        let app = "/Applications/Claude.app/Contents"
+        let rows = [
+            proc(1, 0, "/sbin/launchd", uid: 0),
+            proc(10, 1, app + "/MacOS/Claude"),
+            proc(20, 10, app + "/Helpers/disclaimer -- claude"),                         // its own group
+            proc(21, 20, "/Users/me/.local/bin/claude", pgid: 20),
+            proc(30, 10, "/Users/me/.local/bin/claude", pgid: 10),                       // the app's group
+            proc(40, 1, "/System/Applications/Utilities/Terminal.app/Contents/MacOS/Terminal"),
+            proc(41, 40, "-zsh"),
+            proc(42, 41, "/Users/me/.local/bin/claude", pgid: 42),                       // led by itself
+            proc(43, 41, "/Users/me/.local/bin/claude", pgid: 41),                       // the shell's group
+        ]
+        let scope = Dictionary(classify(rows).filter { $0.group == .session }.map { ($0.identity.pid, $0.groupScope) },
+                               uniquingKeysWith: { a, _ in a })
+        XCTAssertEqual(scope, [21: true, 30: false, 42: true, 43: false])
+    }
+}
+
 // MARK: - Spinning orphans (SPEC §15.1)
 
 final class SpinningOrphanTests: XCTestCase {
@@ -303,6 +404,7 @@ final class SpinningOrphanTests: XCTestCase {
         proc(15, 1, "/usr/libexec/exampled /tmp/x"),                                  // a system daemon
         proc(16, 1, "/Users/me/bin/cruncher", cwd: "/Users/me/elsewhere"),            // nowhere agents work
         proc(17, 16, "/Users/me/bin/child /tmp/x"),                                   // its parent is alive
+        proc(18, 1, "/Applications/Some Editor.app/Contents/Frameworks/Some Editor Helper.app/Contents/MacOS/Some Editor Helper --user-data-dir=/private/var/folders/ab/cd12ef/T/x"),
     ]
 
     /// Snapshots every 5 minutes for `minutes`, every process using `share` of a core.
@@ -390,8 +492,11 @@ final class RunningRecognizerTests: XCTestCase {
             "npx @modelcontextprotocol/server-filesystem /tmp",
             "/usr/local/bin/mcp-proxy --port 9000",
             "npx -y example-mcp@1.2.3",
+            "npm exec @playwright/mcp@latest",
+            "node /Users/me/.npm/_npx/12/node_modules/@playwright/mcp/cli.js",
         ]
-        let no = ["node server.js", "python3 -m http.server 8080", "npm run dev", "-zsh", "less README.md", "/usr/bin/mcpx"]
+        let no = ["node server.js", "python3 -m http.server 8080", "npm run dev", "-zsh", "less README.md", "/usr/bin/mcpx",
+                  "npm exec @scope/notes-server"]
         for a in yes { XCTAssertTrue(RunningClassifier.looksLikeMCP(a), a) }
         for a in no { XCTAssertFalse(RunningClassifier.looksLikeMCP(a), a) }
     }
@@ -449,11 +554,20 @@ final class ActivityLedgerTests: XCTestCase {
         XCTAssertNil(l.quietSince(id, now: t0), "seen once: unknown")
         l = l.recording(snap(60, cpu: 10.1))
         XCTAssertEqual(l.quietSince(id, now: t0.addingTimeInterval(60)), t0)
-        l = l.recording(snap(120, cpu: 10.4))
-        XCTAssertNil(l.entry(id)?.lastProgress, "0.4 s over 2 min is under half a percent of a core")
+        l = l.recording(snap(120, cpu: 10.35))
+        XCTAssertNil(l.entry(id)?.lastProgress, "0.25 s in a minute is under half a percent of a core")
         l = l.recording(snap(600, cpu: 14))
         XCTAssertEqual(l.entry(id)?.lastProgress, t0.addingTimeInterval(600))
         XCTAssertEqual(l.quietSince(id, now: t0.addingTimeInterval(600)), t0.addingTimeInterval(600))
+    }
+
+    func testWorkAfterALongIdleTimeIsProgress() {
+        let id = ProcessIdentity(pid: 42, start: t0.addingTimeInterval(-3600))
+        var l = ActivityLedger().recording(snap(0, cpu: 10))
+        l = l.recording(snap(36_000, cpu: 10.5))          // 10 h of idle timers
+        XCTAssertNil(l.entry(id)?.lastProgress)
+        l = l.recording(snap(37_200, cpu: 70.5))          // then 60 s of work in 20 min
+        XCTAssertEqual(l.entry(id)?.lastProgress, t0.addingTimeInterval(37_200))
     }
 
     func testAReusedPidIsANewProcess() {

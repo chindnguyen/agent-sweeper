@@ -102,6 +102,9 @@ struct RunningItem: Equatable, Codable, Identifiable {
     /// Whether a stop can be offered for this row on its own.
     var canStop: Bool
     var hint: String?
+    /// Sessions: stopping may signal the whole process group, which belongs to this session only
+    /// (SPEC §4 invariant 17). Otherwise only the process itself.
+    var groupScope: Bool = false
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -133,15 +136,16 @@ struct RunningContext {
 // MARK: - CPU progress between snapshots
 
 /// CPU time of each process across snapshots, kept in memory only (SPEC §15.1). Progress means at
-/// least half a percent of one core on average (and 0.2 s) since the last progress, so the timers of
-/// an idle process do not count as activity.
+/// least half a percent of one core on average (and 0.2 s) since the previous snapshot, so the timers
+/// of an idle process do not count as activity.
 struct ActivityLedger: Equatable {
     struct Sample: Equatable { var at: Date; var cpu: TimeInterval }
     struct Entry: Equatable {
         var firstSeen: Date
         /// When CPU time last grew enough to count as progress (nil: not since first seen).
         var lastProgress: Date?
-        var baseline: Sample
+        /// The previous recording (every snapshot, not thinned).
+        var previous: Sample
         /// Recent samples, at least a minute apart: the newest one older than the longest window, and
         /// everything after it.
         var samples: [Sample]
@@ -166,15 +170,14 @@ struct ActivityLedger: Equatable {
         for p in snapshot.processes.values {
             let sample = Sample(at: t, cpu: p.cpuTime)
             guard var e = entries[p.identity] else {
-                next.entries[p.identity] = Entry(firstSeen: t, lastProgress: nil, baseline: sample, samples: [sample])
+                next.entries[p.identity] = Entry(firstSeen: t, lastProgress: nil, previous: sample, samples: [sample])
                 continue
             }
-            let grown = p.cpuTime - e.baseline.cpu
-            let span = t.timeIntervalSince(e.baseline.at)
-            if grown >= max(Self.minProgressCPU, span * Self.minProgressShare) {
-                e.lastProgress = t
-                e.baseline = sample
-            }
+            // Compared with the previous snapshot only, so a long idle time never raises the bar.
+            let grown = p.cpuTime - e.previous.cpu
+            let span = t.timeIntervalSince(e.previous.at)
+            if grown >= max(Self.minProgressCPU, span * Self.minProgressShare) { e.lastProgress = t }
+            e.previous = sample
             if let last = e.samples.last, t.timeIntervalSince(last.at) < Self.sampleSpacing {
                 // Too close to the previous sample: not kept.
             } else {
@@ -327,13 +330,31 @@ enum RunningClassifier {
     /// What an agent starts a stdio MCP server with.
     static let stdioRunners: Set<String> = ["node", "npx", "uvx", "uv", "python", "python3", "bun", "bunx", "deno", "docker", "pnpm"]
 
+    /// `npx` itself, or `npm exec`, which is how npm 7+ shows an `npx` run in `ps`.
+    static func isNpx(_ args: String) -> Bool {
+        let words = commandWords(args)
+        guard let first = words.first else { return false }
+        let exe = (first as NSString).lastPathComponent
+        return exe == "npx" || (exe == "npm" && words.count > 1 && words[1] == "exec")
+    }
+
+    /// Editors count as agents only through their agent processes (SPEC §15.1): what runs below their
+    /// terminal, and their own helpers, has no agent ancestry.
+    static let editors: Set<String> = ["Cursor", "VS Code", "Windsurf"]
+
+    static let shells: Set<String> = ["sh", "zsh", "bash", "fish", "dash", "tcsh", "csh", "ksh", "nu", "-sh", "-zsh", "-bash", "-fish"]
+
+    /// Executables of an orphan's first word that are inside a bundle: everything before the first
+    /// option, so a path with spaces (`/Applications/Some Editor.app/…/Some Editor Helper --type=x`)
+    /// is still seen whole. An argument that is a bundle path also counts (conservative).
+    static func isBundledCommand(_ args: String) -> Bool {
+        guard args.hasPrefix("/") else { return false }
+        let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
+        return isBundled(head)
+    }
+
     static let launchers: Set<String> = ["node", "npx", "npm", "exec", "uvx", "uv", "run", "tool", "python", "python3",
                                          "bun", "bunx", "deno", "pnpm", "dlx", "yarn", "pipx", "env"]
-
-    /// Processes that only start or wait for another one: an orphan reached through them is still an orphan.
-    static let wrappers: Set<String> = ["sh", "zsh", "bash", "fish", "dash", "env", "nohup", "timeout", "caffeinate",
-                                        "node", "npx", "npm", "pnpm", "yarn", "uv", "uvx", "python", "python3", "bun", "bunx",
-                                        "deno", "disclaimer"]
 
     /// Shown name of a command word: the package for `…/node_modules/<pkg>/…`, else the basename,
     /// without an npm version (`example-mcp@1.2.3` → `example-mcp`).
@@ -361,7 +382,7 @@ enum RunningClassifier {
         let exe = words.first.map { ($0 as NSString).lastPathComponent } ?? ""
         for word in words where !word.hasPrefix("-") {
             let w = displayName(word).lowercased()
-            if w.hasPrefix("@modelcontextprotocol/") || w == "mcp" || w.hasPrefix("mcp-") || w.hasSuffix("-mcp")
+            if w.hasPrefix("@modelcontextprotocol/") || w == "mcp" || w.hasSuffix("/mcp") || w.hasPrefix("mcp-") || w.hasSuffix("-mcp")
                 || w.hasSuffix("_mcp") || w.contains("-mcp-") || w.contains("mcp-server") || w.contains("mcp-proxy") {
                 return true
             }
@@ -404,7 +425,9 @@ enum RunningClassifier {
             let procs = snap.processes.filter { $0.value.uid == snap.uid && $0.key > 1 }
             var excluded: Set<Int32> = [1, context.selfPID]
             for p in snap.chain(from: context.selfPID) { excluded.insert(p.pid) }
+            // Every process of an agent app or editor (never listed), and those that count as agents.
             let apps = procs.compactMapValues { RunningClassifier.agentApp($0.args) }
+            let agentApps = apps.filter { !RunningClassifier.editors.contains($0.value) }
 
             // a) Sessions: agent CLI processes with no agent CLI above them.
             var sessionAgent: [Int32: String] = [:]
@@ -419,19 +442,20 @@ enum RunningClassifier {
                 let chain = snap.chain(from: pid)
                 for up in chain.dropFirst() {
                     if sessions.contains(up.pid) { return .session(up.pid) }
-                    if let app = apps[up.pid] { return .app(app) }
+                    if let app = agentApps[up.pid] { return .app(app) }
+                    if apps[up.pid] != nil { return .unrelated }   // an editor's terminal or helper
                 }
-                // Orphan: only wrappers between the process and launchd.
-                guard let top = chain.last, top.ppid == 1 else { return .unrelated }
-                let between = chain.dropFirst()
-                return between.allSatisfy { RunningClassifier.wrappers.contains($0.executableName) } ? .orphan : .unrelated
+                guard let p = procs[pid], isOrphan(p) else { return .unrelated }
+                return .orphan
             }
 
             var items: [RunningItem] = []
             var sessionItems: [Int32: RunningItem] = [:]
             for pid in sessions.sorted() {
                 guard let p = procs[pid] else { continue }
-                let item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: heldBy(pid, apps: apps))
+                let holder = heldBy(pid, apps: apps)
+                var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder)
+                item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
                 sessionItems[pid] = item
                 items.append(item)
             }
@@ -441,7 +465,8 @@ enum RunningClassifier {
             var mcpTrees = Set<Int32>()
             for (pid, p) in procs where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil {
                 let parentIsSession = sessions.contains(p.ppid)
-                let stdioChild = parentIsSession && RunningClassifier.stdioRunners.contains(p.executableName) && snap.ports(of: pid).isEmpty
+                let runner = RunningClassifier.stdioRunners.contains(p.executableName) || RunningClassifier.isNpx(p.args)
+                let stdioChild = parentIsSession && runner && snap.ports(of: pid).isEmpty
                 guard RunningClassifier.looksLikeMCP(p.args) || stdioChild else { continue }
                 let aboveIsMCP = snap.chain(from: pid).dropFirst().contains {
                     sessionAgent[$0.pid] == nil && apps[$0.pid] == nil && RunningClassifier.looksLikeMCP($0.args)
@@ -497,12 +522,15 @@ enum RunningClassifier {
                 items.append(item)
             }
 
-            // d) Dev servers: listening processes outside MCP trees.
+            // d) Dev servers: the topmost listening process of each chain, outside MCP trees.
+            let listening = Set(procs.keys.filter { pid in
+                !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil && !mcpTrees.contains(pid)
+                    && !snap.ports(of: pid).isEmpty
+            })
             var devTrees = Set<Int32>()
-            for (pid, p) in procs.sorted(by: { $0.key < $1.key })
-            where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil && !mcpTrees.contains(pid) {
-                let ports = snap.ports(of: pid)
-                guard let port = ports.first, !devTrees.contains(pid) else { continue }
+            for (pid, p) in procs.sorted(by: { $0.key < $1.key }) where listening.contains(pid) {
+                guard let port = snap.ports(of: pid).first,
+                      !snap.chain(from: pid).dropFirst().contains(where: { listening.contains($0.pid) }) else { continue }
                 let o = owner(of: pid)
                 var item = baseItem(p, group: .devServer, title: devTitle(p))
                 let gone = p.cwd.map { !context.folderExists($0) } ?? false
@@ -568,7 +596,7 @@ enum RunningClassifier {
                     ownerName = "Simulator"
                 } else if let s = chain.first(where: { sessions.contains($0.pid) }) {
                     ownerName = sessionAgent[s.pid]
-                } else if let app = chain.lazy.compactMap({ apps[$0.pid] }).first {
+                } else if let app = chain.lazy.compactMap({ agentApps[$0.pid] }).first {
                     ownerName = app
                 }
                 guard let name = ownerName, seenBlockers.insert("\(p.pid) \(a.type)").inserted else { continue }
@@ -595,8 +623,24 @@ enum RunningClassifier {
                                copies: 1, canStop: true, hint: nil)
         }
 
+        /// The app or editor that started the session itself; nil when a shell (a terminal, an editor's
+        /// built-in terminal) is in between, or when there is no app.
         func heldBy(_ pid: Int32, apps: [Int32: String]) -> String? {
-            snap.chain(from: pid).dropFirst().lazy.compactMap { apps[$0.pid] }.first
+            for up in snap.chain(from: pid).dropFirst() {
+                if let app = apps[up.pid] { return app }
+                if RunningClassifier.shells.contains(up.executableName) { return nil }
+            }
+            return nil
+        }
+
+        /// SPEC §4 invariant 17: the session has its own process group, never shared with the app or
+        /// the shell above it. A terminal session's group is led by the agent CLI itself; an app's may be
+        /// led by the helper it starts for that session only (`disclaimer --pgroup`).
+        func ownsGroup(_ p: RunningProcess, heldBy app: String?, apps: [Int32: String]) -> Bool {
+            let sharing = snap.chain(from: p.pid).dropFirst().filter { $0.pgid == p.pgid }
+            if app == nil { return p.pgid == p.pid && sharing.isEmpty }
+            guard sharing.allSatisfy({ apps[$0.pid] != nil && $0.executableName == "disclaimer" }) else { return false }
+            return p.pgid == p.pid || sharing.contains { $0.pid == p.pgid }
         }
 
         func sessionItem(_ p: RunningProcess, agent: String, heldBy app: String?) -> RunningItem {
@@ -641,7 +685,7 @@ enum RunningClassifier {
             }
             guard let quiet = ledger.quietSince(d.identity, now: now) else { return nil }
             let quietFor = now.timeIntervalSince(quiet)
-            if exe == "npx", quietFor >= 60 { return .waitingForInput(command: "npx") }
+            if RunningClassifier.isNpx(d.args), quietFor >= 60 { return .waitingForInput(command: "npx") }
             if quietFor >= TimeInterval(settings.stuckMinutes) * 60, !RunningClassifier.isLongRunner(d.args) {
                 return .noProgress(duration: quietFor)
             }
@@ -650,10 +694,9 @@ enum RunningClassifier {
 
         /// Every condition of SPEC §15.1 "Spinning orphan", or nil.
         func spinningOrphan(_ p: RunningProcess) -> (TimeInterval, OrphanPlace)? {
-            guard p.uid == snap.uid, p.ppid == 1, p.tty == nil, !snap.launchdJobPIDs.contains(p.pid) else { return nil }
+            guard p.uid == snap.uid, p.tty == nil, isOrphan(p) else { return nil }
             let words = RunningClassifier.commandWords(p.args)
             let exe = words.first ?? ""
-            if RunningClassifier.isBundled(exe) || RunningClassifier.systemPrefixes.contains(where: { exe.hasPrefix($0) }) { return nil }
             let paths = [p.cwd ?? "", exe] + words.dropFirst().map { word -> String in
                 // --flag=/path → /path
                 if word.hasPrefix("-"), let eq = word.firstIndex(of: "=") { return String(word[word.index(after: eq)...]) }
@@ -666,6 +709,13 @@ enum RunningClassifier {
             guard let spin = ledger.cpuShare(p, now: now, window: ActivityLedger.orphanSpinWindow, lifetime: false),
                   spin.share >= ActivityLedger.spinShare else { return nil }
             return (spin.over, place)
+        }
+
+        /// SPEC §15.1 "Orphan": its own parent is launchd, and it is not a launchd job, an app or
+        /// bundle helper, or a system program (all of which have ppid 1 too).
+        func isOrphan(_ p: RunningProcess) -> Bool {
+            guard p.ppid == 1, !snap.launchdJobPIDs.contains(p.pid), !RunningClassifier.isBundledCommand(p.args) else { return false }
+            return !RunningClassifier.systemPrefixes.contains { p.args.hasPrefix($0) }
         }
 
         func isTemporary(_ path: String) -> Bool {
