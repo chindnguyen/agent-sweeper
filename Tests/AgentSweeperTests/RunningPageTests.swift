@@ -267,7 +267,7 @@ final class RunningPageTests: XCTestCase {
     // MARK: Running now (Overview card, menu bar)
 
     func testRunningNowSummarizesWhatCanBeStopped() {
-        let o = RunningOverview.make(state, bootedSimulators: 2)
+        let o = RunningOverview.make(state, bootedSimulators: 2, now: now)
         XCTAssertEqual(o.ramBytes, 1_592 * mb)
         XCTAssertEqual(o.processes, 11)
         XCTAssertEqual(o.stacks, 1)
@@ -295,6 +295,13 @@ final class RunningPageTests: XCTestCase {
         XCTAssertNil(rows.last?.cpu)
     }
 
+    func testDockerReadMoreThanAnHourAgoIsLeftOut() {
+        let o = RunningOverview.make(state, now: now.addingTimeInterval(2 * 3600))
+        XCTAssertEqual(o.stacks, 0)
+        XCTAssertFalse(o.rows.contains { $0.page == .docker })
+        XCTAssertEqual(o.menuLine, "Left running · \(Fmt.bytes(1_592 * mb)) RAM · 11 processes")
+    }
+
     func testNothingToStopHasNoMenuLine() {
         var kept = state
         kept.items.removeAll { $0.safety != .keep }
@@ -315,6 +322,7 @@ final class RunningPageTests: XCTestCase {
         processesOnly.docker = nil
         store.applyRunning(processesOnly, readDocker: false)
         XCTAssertNotNil(store.runningOverview?.menuLine)
+        XCTAssertEqual(store.running?.dockerAt, now, "the last Docker read's time is carried over")
         XCTAssertEqual(store.runningItems(.docker).count, 1)
         XCTAssertNotNil(store.running?.docker)
         XCTAssertFalse(store.isReadingRunning)
