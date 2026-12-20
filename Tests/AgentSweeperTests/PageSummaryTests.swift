@@ -179,19 +179,15 @@ final class PageSummaryTests: XCTestCase {
     /// "Select N safe" replaces the selection: a to-review item picked before is dropped, so the
     /// footer never acts on something the Safe filter hides.
     func testSelectSafeReplacesAnEarlierSelection() {
-        let provider = SampleScanProvider(stepDelay: 0)
-        let store = SweeperStore(provider: provider)
-        store.load(provider.allScans(), at: now)
-        guard let c = Category.agentCategories.first(where: { c in
-            let items = store.scan(c).items
-            return items.contains { $0.safety == .review && $0.isSelectable } && items.contains { $0.safety == .safe && $0.isSelectable }
-        }) else { return XCTFail("sample data has a page with safe and to-review items") }
-        let review = store.scan(c).items.first { $0.safety == .review && $0.isSelectable }!
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let c = Category.caches
+        let safe = item("s", .safe, c), review = item("r", .review, c)
+        store.load([CategoryScan(category: c, items: [safe, review])], at: now)
         store.update(c) { $0.selection.toggle(review) }
-        XCTAssertTrue(store.selectedItems(c).contains { $0.id == review.id })
+        XCTAssertEqual(store.selectedItems(c).map(\.id), ["r"])
         store.applySummaryAction(.selectSafe(1), in: c)
-        XCTAssertFalse(store.selectedItems(c).contains { $0.id == review.id })
-        XCTAssertTrue(store.selectedItems(c).allSatisfy { $0.safety == .safe })
+        XCTAssertEqual(store.selectedItems(c).map(\.id), ["s"])
+        XCTAssertEqual(store.page(c).filter, .safe)
     }
 
     func testReviewAndShowKeptOnlyChangeTheFilter() {
