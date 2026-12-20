@@ -742,6 +742,13 @@ final class SettingsModel: ObservableObject {
         get { settings.growthWeekly }
         set { settings.growthWeekly = newValue; changed() }
     }
+
+    // MARK: Sharing after a cleanup (SPEC §9.3)
+
+    var sharePrompt: Bool {
+        get { settings.sharePrompt }
+        set { settings.sharePrompt = newValue; changed() }
+    }
     /// Items muted with "Ignore this item" that are still muted.
     var growthMutedCount: Int { settings.growthMuted.values.filter { $0 > Date() }.count }
     func clearGrowthMuted() { settings.growthMuted = [:]; changed() }

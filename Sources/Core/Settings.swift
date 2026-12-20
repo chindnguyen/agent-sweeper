@@ -35,6 +35,8 @@ enum SettingsKey {
     static let growthItemGB = "growth.itemGB"
     static let growthBigFileGB = "growth.bigFileGB"
     static let growthWeekly = "growth.weekly"
+    /// Share card after a manual clean of 5 GB or more (SPEC §9.3).
+    static let sharePrompt = "share.prompt"
     /// Not on the Settings draft: written at once from a notification or the list (item key → until).
     static let growthMuted = "growth.muted"
     // Running processes & battery (SPEC §15.7)
@@ -110,6 +112,7 @@ final class AppSettings {
         SettingsKey.growthItemGB: 5,
         SettingsKey.growthBigFileGB: 2,
         SettingsKey.growthWeekly: false,
+        SettingsKey.sharePrompt: true,
         SettingsKey.updatesAutoCheck: true,
         SettingsKey.updatesAutoInstall: true,
         SettingsKey.processesEnabled: true,
@@ -307,6 +310,11 @@ final class AppSettings {
     var growthWeekly: Bool {
         get { defaults.bool(forKey: SettingsKey.growthWeekly) }
         set { defaults.set(newValue, forKey: SettingsKey.growthWeekly) }
+    }
+    /// Suggest sharing after a manual clean of 5 GB or more (SPEC §9.3). Nothing is ever sent on its own.
+    var sharePrompt: Bool {
+        get { defaults.bool(forKey: SettingsKey.sharePrompt) }
+        set { defaults.set(newValue, forKey: SettingsKey.sharePrompt) }
     }
     /// Muted findings: key → muted until (30 days from "Ignore this item").
     var growthMuted: [String: Date] {

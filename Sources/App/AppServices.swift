@@ -114,6 +114,14 @@ final class AppServices: ObservableObject {
             autoClean.evaluate(freeBytes: readings.map(\.freeBytes).min(), reclaimableBytes: measuring ? nil : reclaimableBytes)
         }
         autoClean.onFinished = { [weak self] _ in self?.store.rescan() }
+        // Sharing after a cleanup (SPEC §9.3): only the store's manual cleans ask; automatic runs never do.
+        store.sharePromptEnabled = { [weak self] in self?.settings.sharePrompt ?? false }
+        store.onDisableSharePrompt = { [weak self] in
+            guard let self else { return }
+            settings.sharePrompt = false
+            settingsDraft.adoptSaved([SettingsKey.sharePrompt])
+            settingsModel.objectWillChange.send()
+        }
     }
 
     /// Size an automatic run would clean according to the last scan (nil before the first scan).
@@ -289,7 +297,8 @@ final class AppServices: ObservableObject {
             launchAtLogin: settingsModel.launchAtLogin, loginItemLocked: !environment.loginItemAllowed,
             isDev: environment.isDev,
             updateVersion: updates.available, updateReady: updates.ready != nil,
-            growthLine: settings.growthEnabled ? GrowthCopy.menuLine(store.growth.unseen) : nil)
+            growthLine: settings.growthEnabled ? GrowthCopy.menuLine(store.growth.unseen) : nil,
+            shareBytes: store.share?.bytes)
     }
 
     /// The menu bar growth line: the window at the largest unseen finding (all unseen are marked seen).
@@ -300,6 +309,12 @@ final class AppServices: ObservableObject {
         showMainWindow()
         growth.markSeen(unseen.map(\.key))
         growth.open(itemID: top.itemID, category: top.category)
+    }
+
+    /// The menu's "Reclaimed X GB · share" row: the window at the Overview, where the card is.
+    func openShareCard() {
+        store.route = .overview
+        showMainWindow()
     }
 
     func menuActions() -> MenuBarActions {
@@ -314,6 +329,7 @@ final class AppServices: ObservableObject {
             openSettings: { [weak self] in self?.showSettings() },
             openUpdate: { [weak self] in self?.updates.menuRowAction() },
             openGrowth: { [weak self] in self?.openTopGrowth() },
+            openShare: { [weak self] in self?.openShareCard() },
             quit: { NSApp.terminate(nil) })
     }
 }

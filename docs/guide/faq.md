@@ -15,7 +15,7 @@ Session history, agent folders, installers and screenshots go to the Trash: rest
 
 ## The disk space did not come back after cleaning.
 
-Items moved to the Trash still take space until you empty the Trash. The confirmation sheet shows how much goes to the Trash.
+Items moved to the Trash still take space until you empty the Trash. The confirmation sheet shows how much you get back right away and how much more once you empty the Trash.
 
 ## Why does scanning use CPU?
 

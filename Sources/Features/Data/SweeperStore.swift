@@ -33,6 +33,46 @@ struct PageState: Equatable {
     func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
 }
 
+/// A manual clean while it runs (SPEC §9.3): the progress card at the top of the page, which turns
+/// into the result banner or the "Reclaimed" card when the Executor returns.
+struct CleanProgress: Equatable {
+    var total: Int
+    /// Size of everything that was confirmed (the bar's end).
+    var totalBytes: Int64
+    /// Items the Executor has finished (done, skipped or failed).
+    var finished = 0
+    var done = 0
+    var skipped = 0
+    var failed = 0
+    /// Bytes of the `done` items so far.
+    var bytes: Int64 = 0
+    /// The item being checked again and cleaned right now.
+    var currentCategory: Category?
+    var currentTitle: String?
+    var dryRun = false
+
+    init(items: [CleanItem]) {
+        total = items.count
+        totalBytes = items.reduce(Int64(0)) { $0 + max(0, $1.bytes ?? 0) }
+    }
+
+    /// The Executor is about to run `item` (`outcome` nil) or finished it.
+    mutating func note(_ index: Int, _ item: CleanItem, _ outcome: ExecutionOutcome?) {
+        currentCategory = item.category
+        currentTitle = item.title
+        guard let outcome else { return }
+        finished = index + 1
+        dryRun = dryRun || outcome.dryRun
+        switch outcome.result {
+        case .done: done += 1; bytes += max(0, item.bytes ?? 0)
+        case .skipped: skipped += 1
+        case .failed: failed += 1
+        }
+    }
+
+    var fraction: Double { total == 0 ? 1 : Double(finished) / Double(total) }
+}
+
 /// Outcome of one clean, shown as a banner after the Executor returns.
 struct CleanReport: Equatable {
     var done: Int
@@ -107,7 +147,19 @@ final class SweeperStore: ObservableObject {
     /// The "Shut down simulator?" sheet, if shown. Separate from `confirm`: a shutdown is not a clean.
     @Published var shutdown: ShutdownModel?
     @Published private(set) var isCleaning = false
+    /// The manual clean running now, item by item (nil when none runs).
+    @Published private(set) var cleanProgress: CleanProgress?
     @Published var report: CleanReport?
+    /// The "Reclaimed X GB" card (SPEC §9.3) after a manual clean of 5 GB or more; it stands in for
+    /// the result banner on the Overview until closed, the next scan finishes or the app quits.
+    @Published private(set) var share: ShareSummary?
+    /// Whether to offer the card at all (`share.prompt`, wired by the app).
+    var sharePromptEnabled: () -> Bool = { true }
+    /// "Don't suggest sharing again" on the card: turns `share.prompt` off (wired by the app).
+    var onDisableSharePrompt: (() -> Void)?
+    /// Counts scans, so the card outlives the rescan its own clean starts but not the next one.
+    private var scanGeneration = 0
+    private var shareGeneration = 0
     /// Free space when the last scan finished, for "−1.2 GB since 09:48".
     @Published private(set) var diskAtScan: DiskStatus?
     /// Categories whose folders changed after their last scan, with when that was first noticed.
@@ -321,6 +373,7 @@ final class SweeperStore: ObservableObject {
     }
 
     private func finishPartialScan() {
+        scanFinishedForShare()
         scanning.removeAll()
         pendingScan.removeAll()
         isScanning = false
@@ -329,6 +382,7 @@ final class SweeperStore: ObservableObject {
 
     /// Marks a scan of `cats` as running (called by `rescan`; tests and snapshots call it directly).
     func beginScan(_ cats: [Category]) {
+        scanGeneration += 1
         isScanning = true
         pendingScan = Set(cats)
         scanTotal = cats.count
@@ -372,6 +426,7 @@ final class SweeperStore: ObservableObject {
             lastScan = date
             disk = provider.diskStatus()
             diskAtScan = disk
+            scanFinishedForShare()
             if let d = disk { record(TrendSample(date: date, freeBytes: d.freeBytes, categoryValues: categoryValues())) }
             onScanCompleted?()
         }
@@ -438,17 +493,68 @@ final class SweeperStore: ObservableObject {
         confirm = nil
         guard !items.isEmpty else { return }
         isCleaning = true
+        // The previous result makes way for the progress card.
+        report = nil
+        share = nil
+        cleanProgress = CleanProgress(items: items)
+        let before = provider.diskStatus()
         let executor = provider.makeExecutor()
+        let start = CleanProgress(items: items)
+        let startedAt = Date()
+        let minimum = Self.minimumProgressTime
         Task.detached(priority: .userInitiated) { [weak self] in
-            let outcomes = executor.execute(items, trigger: .manual)
-            await self?.finishClean(outcomes)
+            // The Executor runs items one by one on this thread; each step sends a copy of the
+            // running totals to the main actor, which keeps only the newest one.
+            var running = start
+            let outcomes = executor.execute(items, trigger: .manual) { index, item, outcome in
+                running.note(index, item, outcome)
+                let snapshot = running
+                Task { @MainActor in self?.showProgress(snapshot) }
+            }
+            // The progress card stays at least this long, so a quick clean (or a dry run) does not
+            // just flash it.
+            let left = minimum - Date().timeIntervalSince(startedAt)
+            if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
+            await self?.finishClean(outcomes, freeBefore: before)
         }
     }
 
-    private func finishClean(_ outcomes: [ExecutionOutcome]) {
+    static let minimumProgressTime: TimeInterval = 1.2
+
+    private func showProgress(_ p: CleanProgress) {
+        guard isCleaning, let current = cleanProgress else { return }
+        if p.finished > current.finished || (p.finished == current.finished && p.currentTitle != current.currentTitle) {
+            cleanProgress = p
+        }
+    }
+
+    /// `freeBefore`: free space read right before the Executor ran (for the share card).
+    func finishClean(_ outcomes: [ExecutionOutcome], freeBefore: DiskStatus?) {
         isCleaning = false
+        cleanProgress = nil
         report = CleanReport(outcomes: outcomes)
+        share = sharePromptEnabled()
+            ? ShareSummary.make(outcomes: outcomes, trigger: .manual, before: freeBefore,
+                                after: provider.diskStatus(), history: provider.allHistory())
+            : nil
         rescan()
+        // The rescan this clean starts keeps the card; the one after it removes it.
+        shareGeneration = scanGeneration
+    }
+
+    // MARK: Sharing after a cleanup (SPEC §9.3)
+
+    func dismissShare() { share = nil }
+
+    /// "Don't suggest sharing again": the card goes away and `share.prompt` turns off.
+    func disableSharePrompt() {
+        share = nil
+        onDisableSharePrompt?()
+    }
+
+    private func scanFinishedForShare() {
+        // The banner it stood in for goes with it.
+        if share != nil, scanGeneration != shareGeneration { share = nil; report = nil }
     }
 
     // MARK: Shutting simulators down (manual only, through the Executor)
@@ -476,8 +582,11 @@ final class SweeperStore: ObservableObject {
         }
     }
 
-    private func finishShutdown(_ outcomes: [ExecutionOutcome]) {
+    func finishShutdown(_ outcomes: [ExecutionOutcome]) {
         isCleaning = false
+        // A newer result: the share card of an earlier clean makes way for the shutdown banner, and
+        // must not take that banner with it when the scan after it finishes.
+        share = nil
         report = CleanReport(outcomes: outcomes, shutdown: true)
         rescan(only: [.simulators])
     }
