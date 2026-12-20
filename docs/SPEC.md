@@ -502,5 +502,6 @@ Still open:
 
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
+- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
 - Which Settings tab holds the §15.7 keys.

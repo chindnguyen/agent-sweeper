@@ -32,7 +32,10 @@ struct DockerLocator {
          home + "/.orbstack/bin/docker"]
     }
 
-    var socket: String? { socketCandidates.first(where: isSocket) }
+    /// Every candidate that is a socket, in order. A runtime that crashed can leave its socket file
+    /// behind, so the source tries the next one when a socket refuses the connection.
+    var sockets: [String] { socketCandidates.filter(isSocket) }
+    var socket: String? { sockets.first }
     var binary: String? { binaryCandidates.first(where: isExecutable) }
 
     static func systemIsSocket(_ path: String) -> Bool {
@@ -79,18 +82,19 @@ extension Shell {
         s.count == 64 && s.allSatisfy { ("0"..."9").contains($0) || ("a"..."f").contains($0) }
     }
 
-    /// Runs `docker args…` against `socket` (through `DOCKER_HOST`, so no context can point the CLI
-    /// at something that would start a VM). The runner should have the 5-second timeout.
+    /// Runs `docker -H unix://<socket> args…`: the socket found is always named, so a remote
+    /// `DOCKER_HOST` or context is never used (both are removed from the environment too). The runner
+    /// should have the 5-second timeout.
     @discardableResult
     static func docker(_ args: [String], binary: String, socket: String,
                        runner: CommandRunning = ProcessRunner(timeout: dockerTimeout)) -> ShellResult {
         if let why = forbiddenDockerReason(args) { return ShellResult(out: "", err: why, code: refusedCode) }
-        return runner.run(binary, args, environment: dockerEnvironment(socket: socket))
+        return runner.run(binary, ["-H", "unix://" + socket] + args, environment: dockerEnvironment())
     }
 
-    static func dockerEnvironment(socket: String, base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+    static func dockerEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = base
-        env["DOCKER_HOST"] = "unix://" + socket
+        env.removeValue(forKey: "DOCKER_HOST")
         env.removeValue(forKey: "DOCKER_CONTEXT")
         env["DOCKER_CLI_HINTS"] = "false"
         return env
@@ -163,6 +167,8 @@ struct DockerStack: Equatable {
     var startedAt: Date?
     var safety: Safety
     var reason: Reason
+    /// The socket that listed the stack; the re-check before a stop asks the same one.
+    var socket: String?
 
     var containerIDs: [String] { containers.map(\.id) }
 
@@ -269,11 +275,15 @@ enum DockerStacks {
         return nil
     }
 
-    /// Running containers that belong to a recognizable project, one stack per project. Containers
-    /// of no project, and stopped ones, are not listed (§15.2 e).
+    /// Running containers that belong to a recognizable project tied to the user's projects, one
+    /// stack per project (§15.2 e). `projectRoots` are the project folders (§7) and worktree paths: a
+    /// compose stack is listed only when a working dir is inside one (present or gone), a Supabase
+    /// stack only when its `project_id` is in a repo's `supabase/config.toml`. Containers of no
+    /// project, stacks run from anywhere else, and stopped containers are not listed.
     static func group(_ containers: [DockerContainer],
                       supabaseProjects: [String: [String]] = [:],
                       now: Date = Date(),
+                      projectRoots: [String],
                       presence: (String) -> FS.Presence = FS.presence,
                       repoRoot: (String) -> String? = RepoIndex.repoRoot) -> [DockerStack] {
         let ids = Set(supabaseProjects.keys)
@@ -284,35 +294,59 @@ enum DockerStacks {
             if byProject[p] == nil { order.append(p) }
             byProject[p, default: []].append(c)
         }
-        let stacks = order.map { p -> DockerStack in
+        let stacks = order.compactMap { p -> DockerStack? in
             let members = byProject[p]!.sorted { $0.name < $1.name }
             let started = members.compactMap(\.startedAt).min()
-            let workingDir = members.lazy.compactMap { $0.labels[composeWorkingDirLabel] }.first { !$0.isEmpty }
-            var stack = DockerStack(project: p, containers: members, workingDir: workingDir, repoPath: nil,
+            var stack = DockerStack(project: p, containers: members, workingDir: nil, repoPath: nil,
                                     startedAt: started, safety: .review,
                                     reason: .running(since: started, tiedTo: p.name, now: now))
-            if let dir = workingDir {
-                stack.repoPath = repoRoot(dir)
-                switch presence(dir) {
-                case .gone:
+            // Containers of one project can come from several folders (two worktrees with the same
+            // compose project name): only folders inside the user's projects count, and the stack is
+            // gone only when every one of them is gone.
+            var dirs: [String] = []
+            for c in members {
+                if let d = c.labels[composeWorkingDirLabel], isInside(d, projectRoots), !dirs.contains(d) { dirs.append(d) }
+            }
+            if !dirs.isEmpty {
+                let states = dirs.map(presence)
+                if let i = states.firstIndex(of: .present) {
+                    stack.workingDir = dirs[i]
+                    stack.repoPath = repoRoot(dirs[i])
+                    let name = ((stack.repoPath ?? dirs[i]) as NSString).lastPathComponent
+                    stack.reason = .running(since: started, tiedTo: name, now: now)
+                } else if states.allSatisfy({ $0 == .gone }) {
+                    stack.workingDir = dirs[0]
+                    stack.repoPath = repoRoot(dirs[0])
                     stack.safety = .safe
                     stack.reason = .folderGone(containers: members.count)
-                case .unknown:
+                } else {
+                    stack.workingDir = dirs[states.firstIndex(of: .unknown) ?? 0]
                     stack.reason = .folderUnknown(containers: members.count)
-                case .present:
-                    let name = ((stack.repoPath ?? dir) as NSString).lastPathComponent
-                    stack.reason = .running(since: started, tiedTo: name, now: now)
                 }
-            } else if case .supabase(let id) = p, let repos = supabaseProjects[id], repos.count == 1 {
-                stack.repoPath = repos[0]
-                stack.reason = .running(since: started, tiedTo: (repos[0] as NSString).lastPathComponent, now: now)
+                return stack
             }
-            return stack
+            if case .supabase(let id) = p, let repos = supabaseProjects[id], !repos.isEmpty {
+                if repos.count == 1 {   // two repos with the same project_id: listed, tied to neither
+                    stack.repoPath = repos[0]
+                    stack.reason = .running(since: started, tiedTo: (repos[0] as NSString).lastPathComponent, now: now)
+                }
+                return stack
+            }
+            return nil
         }
         // Safe first, then the longest running.
         return stacks.sorted {
             if ($0.safety == .safe) != ($1.safety == .safe) { return $0.safety == .safe }
             return ($0.startedAt ?? .distantFuture, $0.project.id) < ($1.startedAt ?? .distantFuture, $1.project.id)
+        }
+    }
+
+    /// `path` is `root` or below it, for one of `roots` (by path, so it works for a folder that is gone).
+    static func isInside(_ path: String, _ roots: [String]) -> Bool {
+        let p = (path as NSString).standardizingPath
+        return roots.contains { r in
+            let root = (r as NSString).standardizingPath
+            return !root.isEmpty && root != "/" && (p == root || p.hasPrefix(root + "/"))
         }
     }
 }
@@ -325,43 +359,62 @@ struct DockerSource {
     var runner: CommandRunning = ProcessRunner(timeout: Shell.dockerTimeout)
 
     func snapshot(repos: [String] = [], now: Date = Date(),
+                  projectRoots: [String] = [],
                   presence: (String) -> FS.Presence = FS.presence,
                   repoRoot: (String) -> String? = RepoIndex.repoRoot,
                   readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> DockerState {
         switch runningContainers() {
         case .failure(let f): return f.state
-        case .success(let containers):
+        case .success(let (socket, containers)):
             let projects = DockerStacks.supabaseProjects(repos: repos, read: readFile)
-            return .running(DockerStacks.group(containers, supabaseProjects: projects, now: now,
-                                               presence: presence, repoRoot: repoRoot))
+            var stacks = DockerStacks.group(containers, supabaseProjects: projects, now: now, projectRoots: projectRoots,
+                                            presence: presence, repoRoot: repoRoot)
+            for i in stacks.indices { stacks[i].socket = socket }
+            return .running(stacks)
         }
     }
 
     /// For the re-check before `dockerStop` (§4 invariant 14): the containers among `ids` that still
-    /// run. nil when Docker cannot be asked.
-    func stillRunning(_ ids: [String]) -> Set<String>? {
-        guard let socket = locator.socket, let binary = locator.binary else { return nil }
+    /// run, asked through the socket that listed them. nil when Docker cannot be asked or its answer
+    /// cannot be trusted (an id that is gone is fine; a daemon that went away is not).
+    func stillRunning(_ ids: [String], socket: String) -> Set<String>? {
+        guard locator.isSocket(socket), let binary = locator.binary else { return nil }
         let valid = ids.filter(Shell.isContainerID)
         guard !valid.isEmpty else { return [] }
         let r = Shell.docker(["inspect", "--type", "container", "--format", DockerParse.inspectFormat] + valid,
                              binary: binary, socket: socket, runner: runner)
-        // inspect exits 1 when one of the ids no longer exists, but still prints the others.
-        guard r.code == 0 || r.code == 1 else { return nil }
+        guard Self.usable(r) else { return nil }
         return Set(DockerParse.inspect(r.out).filter(\.running).map(\.id))
     }
 
-    private func runningContainers() -> Result<[DockerContainer], DockerFailure> {
+    /// `inspect` exits 1 when one of the ids no longer exists but still prints the others; that is the
+    /// only failure whose output is used.
+    static func usable(_ r: ShellResult) -> Bool {
+        if r.code == 0 { return true }
+        guard r.code == 1 else { return false }
+        let lines = Shell.lines(r.err.lowercased())
+        return !lines.isEmpty && lines.allSatisfy { $0.contains("no such object") || $0.contains("no such container") }
+    }
+
+    private func runningContainers() -> Result<(String, [DockerContainer]), DockerFailure> {
         // Never start anything: no socket (Docker Desktop, OrbStack or Colima not running) → stop here.
-        guard let socket = locator.socket, let binary = locator.binary else { return .failure(.init(.notRunning)) }
-        let ps = Shell.docker(["ps", "--no-trunc", "--format", "{{json .}}"], binary: binary, socket: socket, runner: runner)
-        guard ps.code == 0 else { return .failure(.init(Self.state(for: ps))) }
-        let ids = DockerParse.psIDs(ps.out)
-        guard !ids.isEmpty else { return .success([]) }
-        let inspect = Shell.docker(["inspect", "--type", "container", "--format", DockerParse.inspectFormat] + ids,
-                                   binary: binary, socket: socket, runner: runner)
-        // A container that stopped between the two calls makes inspect exit 1; the rest still count.
-        guard inspect.code == 0 || inspect.code == 1 else { return .failure(.init(Self.state(for: inspect))) }
-        return .success(DockerParse.inspect(inspect.out))
+        guard let binary = locator.binary else { return .failure(.init(.notRunning)) }
+        for socket in locator.sockets {
+            let ps = Shell.docker(["ps", "--no-trunc", "--format", "{{json .}}"], binary: binary, socket: socket, runner: runner)
+            if ps.code != 0 {
+                let state = Self.state(for: ps)
+                if state == .notRunning { continue }   // a stale socket file: try the next runtime
+                return .failure(.init(state))
+            }
+            let ids = DockerParse.psIDs(ps.out)
+            guard !ids.isEmpty else { return .success((socket, [])) }
+            let inspect = Shell.docker(["inspect", "--type", "container", "--format", DockerParse.inspectFormat] + ids,
+                                       binary: binary, socket: socket, runner: runner)
+            // A container that stopped between the two calls is fine; a daemon that went away is not.
+            guard Self.usable(inspect) else { return .failure(.init(Self.state(for: inspect))) }
+            return .success((socket, DockerParse.inspect(inspect.out)))
+        }
+        return .failure(.init(.notRunning))
     }
 
     /// A daemon that refuses the connection (a stale socket file) is "not running"; a timeout or any

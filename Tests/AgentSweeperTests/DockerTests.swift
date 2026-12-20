@@ -21,24 +21,34 @@ final class DockerTests: XCTestCase {
     static let binary = "/usr/local/bin/docker"
     static let now = ISO8601DateFormatter().date(from: "2026-03-10T12:00:00Z")!
 
-    /// Answers `ps` and `inspect` from fixtures, records every call, never runs anything.
+    /// Answers `ps` and `inspect` from fixtures, records every call, never runs anything. Sockets in
+    /// `refused` answer like a stale socket file.
     final class FakeDocker: CommandRunning {
         var ps = ShellResult(out: "", err: "", code: 0)
         var inspect = ShellResult(out: "", err: "", code: 0)
+        var refused: Set<String> = []
         private(set) var calls: [(executable: String, args: [String], env: [String: String])] = []
         func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
             calls.append((executable, args, environment))
-            switch args.first {
+            guard args.count >= 3, args[0] == "-H" else { return ShellResult(out: "", err: "fake: no -H", code: 98) }
+            if refused.contains(String(args[1].dropFirst("unix://".count))) {
+                return ShellResult(out: "", err: "Cannot connect to the Docker daemon at \(args[1]). Is the docker daemon running?", code: 1)
+            }
+            switch args[2] {
             case "ps": return ps
             case "inspect": return inspect
             default: return ShellResult(out: "", err: "fake: unexpected", code: 99)
             }
         }
-        var subcommands: [String] { calls.compactMap { $0.args.first } }
+        /// Subcommands, after the `-H unix://<socket>` every call must start with.
+        var subcommands: [String] { calls.map { $0.args.count > 2 ? $0.args[2] : "?" } }
+        var hosts: [String] { calls.map { $0.args.count > 1 ? $0.args[1] : "?" } }
     }
 
-    static func locator(socket: Bool = true, binary: Bool = true) -> DockerLocator {
-        DockerLocator(home: home, isSocket: { socket && $0 == DockerTests.socket },
+    static let orbSocket = home + "/.orbstack/run/docker.sock"
+
+    static func locator(socket: Bool = true, binary: Bool = true, sockets: Set<String> = [DockerTests.socket]) -> DockerLocator {
+        DockerLocator(home: home, isSocket: { socket && sockets.contains($0) },
                       isExecutable: { binary && $0 == DockerTests.binary })
     }
 
@@ -95,8 +105,12 @@ final class DockerTests: XCTestCase {
         let runner = FakeDocker()
         Shell.docker(["ps"], binary: Self.binary, socket: Self.socket, runner: runner)
         XCTAssertEqual(runner.calls.first?.executable, Self.binary)
-        XCTAssertEqual(runner.calls.first?.env["DOCKER_HOST"], "unix://" + Self.socket)
-        XCTAssertNil(Shell.dockerEnvironment(socket: Self.socket, base: ["DOCKER_CONTEXT": "x"])["DOCKER_CONTEXT"])
+        XCTAssertEqual(runner.calls.first?.args, ["-H", "unix://" + Self.socket, "ps"], "the socket found is always named")
+        XCTAssertNil(runner.calls.first?.env["DOCKER_HOST"])
+        let env = Shell.dockerEnvironment(base: ["DOCKER_HOST": "tcp://remote.example.invalid:2376", "DOCKER_CONTEXT": "remote", "PATH": "/usr/bin"])
+        XCTAssertNil(env["DOCKER_HOST"], "a remote host is never used")
+        XCTAssertNil(env["DOCKER_CONTEXT"])
+        XCTAssertEqual(env["PATH"], "/usr/bin")
     }
 
     func testDefaultRunnerHasTheFiveSecondTimeout() {
@@ -111,7 +125,7 @@ final class DockerTests: XCTestCase {
         let runner = FakeDocker()
         let source = DockerSource(locator: Self.locator(socket: false), runner: runner)
         XCTAssertEqual(source.snapshot(now: Self.now), .notRunning)
-        XCTAssertNil(source.stillRunning([Self.idA]))
+        XCTAssertNil(source.stillRunning([Self.idA], socket: Self.socket))
         XCTAssertTrue(runner.calls.isEmpty, "without a socket the app never runs docker (it could start a VM)")
     }
 
@@ -166,7 +180,7 @@ final class DockerTests: XCTestCase {
             Self.inspectLine(Self.idE, name: "supabase_db_demo-app", started: "2026-03-09T11:30:00Z",
                              labels: ["com.supabase.cli.project": "demo-app"]),
             Self.inspectLine(Self.idF, name: "stray", labels: nil),
-            Self.inspectLine(Self.idG, name: "ext-web-1", labels: Self.compose("ext", dir: "/Volumes/Spare/ext")),
+            Self.inspectLine(Self.idG, name: "ext-web-1", labels: Self.compose("ext", dir: "/Volumes/Spare/code/ext")),
             Self.inspectLine(Self.idH, name: "shop-worker-1", running: false, labels: Self.compose("shop", dir: "/Users/tester/code/shop")),
         ].joined(separator: "\n"), err: "", code: 0)
         return runner
@@ -189,7 +203,7 @@ final class DockerTests: XCTestCase {
     func snapshot(_ runner: FakeDocker) -> [DockerStack] {
         let state = DockerSource(locator: Self.locator(), runner: runner)
             .snapshot(repos: ["/Users/tester/code/shop", "/Users/tester/code/demo-app"], now: Self.now,
-                      presence: presence, repoRoot: repoRoot, readFile: readFile)
+                      projectRoots: ["/Users/tester/code", "/Volumes/Spare/code"], presence: presence, repoRoot: repoRoot, readFile: readFile)
         guard case .running(let stacks) = state else { XCTFail("expected running, got \(state)"); return [] }
         return stacks
     }
@@ -227,6 +241,8 @@ final class DockerTests: XCTestCase {
         XCTAssertFalse(stacks.flatMap(\.containerIDs).contains(Self.idF), "no project label → not listed")
         XCTAssertFalse(stacks.flatMap(\.containerIDs).contains(Self.idH), "stopped → not listed")
         XCTAssertEqual(runner.subcommands, ["ps", "inspect"], "read-only: ps then inspect, nothing else")
+        XCTAssertEqual(Set(runner.hosts), ["unix://" + Self.socket], "inspect goes to the same socket as ps")
+        XCTAssertEqual(Set(stacks.compactMap(\.socket)), [Self.socket])
         let inspectArgs = try XCTUnwrap(runner.calls.last?.args)
         XCTAssertTrue(inspectArgs.contains(DockerParse.inspectFormat), "only labels, name and state are read")
         XCTAssertFalse(DockerParse.inspectFormat.contains(".Env"), "never the containers' environment")
@@ -236,22 +252,82 @@ final class DockerTests: XCTestCase {
         let c = DockerContainer(id: Self.idA, name: "supabase_edge_runtime_demo-app", image: "", running: true,
                                 startedAt: Self.now.addingTimeInterval(-30 * 60), labels: [:])
         let stacks = DockerStacks.group([c], supabaseProjects: ["demo-app": ["/r/one", "/r/two"], "app": ["/r/three"]],
-                                        now: Self.now, presence: { _ in .present }, repoRoot: { _ in nil })
+                                        now: Self.now, projectRoots: [], presence: { _ in .present }, repoRoot: { _ in nil })
         XCTAssertEqual(stacks.map(\.project), [.supabase("demo-app")], "longest matching project id wins")
         XCTAssertNil(stacks[0].repoPath, "two repos share the project id: tied to none")
         XCTAssertEqual(stacks[0].reason.text, "Running 30 min · tied to demo-app")
 
         let unknown = DockerContainer(id: Self.idB, name: "supabase_db_other", image: "", running: true, startedAt: nil, labels: [:])
-        XCTAssertTrue(DockerStacks.group([unknown], supabaseProjects: ["demo-app": ["/r"]], now: Self.now).isEmpty,
+        XCTAssertTrue(DockerStacks.group([unknown], supabaseProjects: ["demo-app": ["/r"]], now: Self.now, projectRoots: []).isEmpty,
                       "a supabase_ name with no known project id is not listed")
     }
 
-    func testComposeWithoutWorkingDirIsReviewTiedToProjectName() {
-        let c = DockerContainer(id: Self.idA, name: "api-1", image: "", running: true,
-                                startedAt: Self.now.addingTimeInterval(-4 * 86_400), labels: ["com.docker.compose.project": "api"])
-        let s = DockerStacks.group([c], now: Self.now, presence: { _ in .gone }, repoRoot: { _ in nil })
-        XCTAssertEqual(s.first?.safety, .review)
-        XCTAssertEqual(s.first?.reason.text, "Running 4 days · tied to api")
+    func container(_ id: String, _ name: String, project: String, dir: String?, hoursAgo: Double = 96) -> DockerContainer {
+        DockerContainer(id: id, name: name, image: "", running: true, startedAt: Self.now.addingTimeInterval(-hoursAgo * 3600),
+                        labels: Self.compose(project, dir: dir))
+    }
+
+    func testOnlyStacksTiedToTheUsersProjectsAreListed() {
+        let roots = ["/Users/tester/code"]
+        let gone: (String) -> FS.Presence = { $0.contains("gone") || $0.hasPrefix("/workspaces") ? .gone : .present }
+        let containers = [
+            container(Self.idA, "api-1", project: "api", dir: nil),                                  // no working dir
+            container(Self.idB, "elsewhere-1", project: "elsewhere", dir: "/Users/tester/other/svc"), // outside the project folders
+            container(Self.idC, "devc-1", project: "devc", dir: "/workspaces/app"),                   // a dev container's path
+            container(Self.idD, "oldgone-1", project: "oldgone", dir: "/Users/tester/other/gone"),     // gone, but never inside one
+            container(Self.idE, "mine-1", project: "mine", dir: "/Users/tester/code/mine"),
+        ]
+        let stacks = DockerStacks.group(containers, now: Self.now, projectRoots: roots, presence: gone, repoRoot: { _ in nil })
+        XCTAssertEqual(stacks.map(\.project), [.compose("mine")])
+        XCTAssertEqual(stacks.first?.reason.text, "Running 4 days · tied to mine")
+        XCTAssertFalse(DockerStacks.isInside("/Users/tester/codex/app", roots), "a sibling with the same prefix is outside")
+        XCTAssertTrue(DockerStacks.isInside("/Users/tester/code/./a/../b", roots))
+        XCTAssertFalse(DockerStacks.isInside("/etc", ["/"]), "the root folder is never a project folder")
+    }
+
+    func testMixedWorkingDirsAreGoneOnlyWhenAllAreGone() {
+        let roots = ["/Users/tester/code"]
+        let presence: (String) -> FS.Presence = { $0.hasSuffix("/wt-a") ? .gone : .present }
+        let mixed = [container(Self.idA, "shop-db-1", project: "shop", dir: "/Users/tester/code/shop/.claude/worktrees/wt-a"),
+                     container(Self.idB, "shop-web-1", project: "shop", dir: "/Users/tester/code/shop/.claude/worktrees/wt-b")]
+        let s = DockerStacks.group(mixed, now: Self.now, projectRoots: roots, presence: presence,
+                                   repoRoot: { _ in "/Users/tester/code/shop" })
+        XCTAssertEqual(s.first?.safety, .review, "one container still comes from a live worktree")
+        XCTAssertEqual(s.first?.workingDir, "/Users/tester/code/shop/.claude/worktrees/wt-b")
+        XCTAssertEqual(s.first?.containerIDs.count, 2)
+
+        let allGone = DockerStacks.group(mixed, now: Self.now, projectRoots: roots, presence: { _ in .gone }, repoRoot: { _ in nil })
+        XCTAssertEqual(allGone.first?.safety, .safe)
+
+        let outsideAndGone = [container(Self.idA, "x-1", project: "x", dir: "/Users/tester/code/x/gone"),
+                              container(Self.idB, "x-2", project: "x", dir: "/workspaces/x")]
+        let s2 = DockerStacks.group(outsideAndGone, now: Self.now, projectRoots: roots,
+                                    presence: { $0.hasPrefix("/workspaces") ? .present : .gone }, repoRoot: { _ in nil })
+        XCTAssertEqual(s2.first?.safety, .safe, "only folders inside the project folders count")
+    }
+
+    func testStaleSocketFallsBackToTheNextRuntime() {
+        let runner = fixture()
+        runner.refused = [Self.socket]
+        let source = DockerSource(locator: Self.locator(sockets: [Self.socket, Self.orbSocket]), runner: runner)
+        guard case .running(let stacks) = source.snapshot(now: Self.now, projectRoots: ["/Users/tester/code"],
+                                                          presence: presence, repoRoot: repoRoot, readFile: readFile) else {
+            return XCTFail("expected the second socket to answer")
+        }
+        XCTAssertFalse(stacks.isEmpty)
+        XCTAssertEqual(Set(stacks.compactMap(\.socket)), [Self.orbSocket])
+        XCTAssertEqual(runner.hosts, ["unix://" + Self.socket, "unix://" + Self.orbSocket, "unix://" + Self.orbSocket])
+
+        runner.refused = [Self.socket, Self.orbSocket]
+        XCTAssertEqual(source.snapshot(now: Self.now), .notRunning, "every socket refusing: not running")
+    }
+
+    func testDaemonGoneBetweenPsAndInspectIsNotAnEmptyList() {
+        let runner = fixture()
+        runner.inspect = ShellResult(out: "", err: "Cannot connect to the Docker daemon at unix:///x. Is the docker daemon running?", code: 1)
+        XCTAssertEqual(DockerSource(locator: Self.locator(), runner: runner).snapshot(now: Self.now), .notRunning)
+        runner.inspect = ShellResult(out: "", err: "timed out after 5 s", code: -2)
+        XCTAssertEqual(DockerSource(locator: Self.locator(), runner: runner).snapshot(now: Self.now), .noAnswer)
     }
 
     func testStillRunningForTheRecheck() {
@@ -260,10 +336,14 @@ final class DockerTests: XCTestCase {
                                            Self.inspectLine(Self.idB, name: "b", running: false, labels: [:])].joined(separator: "\n"),
                                      err: "Error: No such object: \(Self.idC)", code: 1)
         let source = DockerSource(locator: Self.locator(), runner: runner)
-        XCTAssertEqual(source.stillRunning([Self.idA, Self.idB, Self.idC, "not-an-id"]), [Self.idA])
+        XCTAssertEqual(source.stillRunning([Self.idA, Self.idB, Self.idC, "not-an-id"], socket: Self.socket), [Self.idA])
         XCTAssertEqual(runner.calls.first?.args.contains("not-an-id"), false)
+        XCTAssertEqual(runner.hosts, ["unix://" + Self.socket])
         runner.inspect = ShellResult(out: "", err: "timed out after 5 s", code: -2)
-        XCTAssertNil(source.stillRunning([Self.idA]))
+        XCTAssertNil(source.stillRunning([Self.idA], socket: Self.socket))
+        runner.inspect = ShellResult(out: "", err: "Cannot connect to the Docker daemon at unix:///x. Is the docker daemon running?", code: 1)
+        XCTAssertNil(source.stillRunning([Self.idA], socket: Self.socket), "a daemon that went away is not 'all stopped'")
+        XCTAssertNil(source.stillRunning([Self.idA], socket: Self.orbSocket), "a socket that is not there is never asked")
     }
 
     // MARK: Parsing
