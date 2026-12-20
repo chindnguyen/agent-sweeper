@@ -10,6 +10,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - Scans are far lighter on the CPU: folder sizes are reused while the macOS FSEvents log shows a folder unchanged, so a rescan reads only what changed (on a machine with 450 GB of agent data: 9 s instead of 74 s, a tenth of the kernel time). Size walks also run at background priority, on the efficiency cores.
 - Downloads (the website, in-app updates and Homebrew) now come straight from the GitHub release, next to the source of the same version.
+- A user guide, published at https://sweeper.chind.app/docs from `docs/guide/`.
 
 ## [1.0.0] - 2026-12-20
 

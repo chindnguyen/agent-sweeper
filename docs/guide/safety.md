@@ -1,0 +1,47 @@
+---
+title: How safety works
+description: The three safety tiers, how each kind of item is removed, and the checks that run before anything is touched.
+---
+
+# How safety works
+
+## Three tiers
+
+Every item gets exactly one tier and a reason in plain words.
+
+| Tier | Meaning | Can you select it? |
+|---|---|---|
+| **Safe** | Removing it loses nothing you cannot get back: a cache that is rebuilt, or data that goes to the Trash. | Yes, one by one or a whole group |
+| **To review** | Probably unused, but look before you remove it. | Yes, one by one |
+| **Kept** | In use, has unfinished work, or its app is open. | No, never |
+
+A category page opens with nothing selected. Items you used recently are usually only shown in the **All** tab.
+
+**Clean N safe items** on the Overview (and in the menu bar) cleans the safe items of Caches & downloads, Xcode build cache, Git worktrees and Session history in one go, through a confirmation sheet. Simulators, unused agent data and your files are only ever cleaned from their own page.
+
+## How things are removed
+
+| What | How | Can you undo it? |
+|---|---|---|
+| Caches that rebuild themselves (npm, `npx`, old Playwright browsers, DerivedData…) | Deleted | No, but they are downloaded or built again when needed |
+| Your data (transcripts, agent folders, installers, screenshots) | Moved to the Trash | Yes, restore it from the Trash |
+| Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `.env` and `node_modules` are lost |
+| Worktree records whose folder is gone | `git worktree prune` | Nothing to undo |
+| iOS simulators | `xcrun simctl delete` | No |
+
+Space taken by items in the Trash is only freed when you empty the Trash.
+
+## Checks before every action
+
+- **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, the tier changed), the item is skipped.
+- **Only allowed places.** The app acts only on paths inside your home folder, your project folders or `/tmp`, and never on shared configuration folders such as `.ssh`, `.config` or `.gnupg`.
+- **No shortcuts.** It never follows symlinks, never runs as root, never uses `rm -rf`, `git worktree remove --force` or `git branch -D`.
+- **Everything is recorded.** Every action, including skipped and failed ones, is written to the cleaning history.
+
+## Confirmations
+
+Cancel is always the default button, and there is no "Don't ask again". Actions that cannot be undone need an extra checkbox:
+
+- Deleting simulators: "I understand this simulator will be deleted permanently".
+- Browser profiles and other sensitive agent data, which may hold cookies, sign-ins and saved passwords: "I understand the agent will have to sign in again".
+- Turning on automatic cleaning, or adding Git worktrees, simulators or merged-branch deletion to it, each has its own confirmation.
