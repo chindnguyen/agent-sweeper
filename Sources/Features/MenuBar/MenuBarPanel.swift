@@ -42,6 +42,8 @@ struct MenuBarSnapshot {
     /// A manual clean just reclaimed this much (≥ 5 GB, SPEC §9.3): the "Reclaimed X · share" row,
     /// until the next scan.
     var shareBytes: Int64? = nil
+    /// "Left running · 2.1 GB RAM · 23 processes" (SPEC §15.4), when something can be stopped.
+    var runningLine: String? = nil
 
     /// The label next to the icon: safe size in whole GB ("30 GB"), or nothing before the first scan.
     var label: String? {
@@ -81,6 +83,7 @@ struct MenuBarActions {
     var openUpdate: () -> Void = {}
     var openGrowth: () -> Void = {}
     var openShare: () -> Void = {}
+    var openRunning: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -219,6 +222,9 @@ struct MenuBarPanel: View {
             }
             if let bytes = state.shareBytes {
                 ShareMenuLine(bytes: bytes, action: actions.openShare).padding(.top, 6)
+            }
+            if let line = state.runningLine {
+                RunningMenuLine(text: line, action: actions.openRunning).padding(.top, 6)
             }
         }
         .padding(.horizontal, 10)

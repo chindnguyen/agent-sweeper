@@ -64,7 +64,15 @@ extension SampleScanProvider {
                           cwd: demo + "/.claude/worktrees/old-branch", ports: [5173], rss: 150 * mb, cpu: 30, agent: nil, age: 40 * h)
         let leftDev = row(.devServer, .review, .leftRunning(agent: "Claude Code", port: 8000, age: 21 * h), title: "python3 -m http.server",
                           command: "python3 -m http.server 8000", cwd: web, ports: [8000], rss: 14 * mb, cpu: 1, agent: nil, age: 21 * h)
-        let items = [s1, s1mcp, s1dev, s1less, s2, s3, s4, orphanMCP, orphanMCP2, liveMCP, goneDev, leftDev].map {
+        var blocker = row(.sleepBlocker, .keep, .keepsAwake(owner: "Claude", duration: 22 * h), title: "Claude",
+                          command: "Claude", cwd: nil, rss: 0, cpu: 0, agent: "Claude", canStop: false,
+                          hint: L("Quit \("Claude") to release it"), age: 23 * h)
+        blocker.duration = 22 * h
+        // CPU over the last hour, as two reads an hour apart would give; nil: seen only once.
+        var rows = [s1, s1mcp, s1dev, s1less, s2, s3, s4, orphanMCP, orphanMCP2, liveMCP, goneDev, leftDev, blocker]
+        let hour: [TimeInterval?] = [4, 0, 2, 0, 0, nil, 600, 0, 1, 0, 1_500, 0, nil]
+        for (n, cpu) in hour.enumerated() { rows[n].cpuLastHour = cpu }
+        let items = rows.map {
             RunningScanner.item($0, repoRoot: { path in
                 [demo, web, lab].first { path == $0 || path.hasPrefix($0 + "/") }
             })
@@ -78,6 +86,7 @@ extension SampleScanProvider {
                                 workingDir: nil, repoPath: web, startedAt: started, safety: .review,
                                 reason: .running(since: started, tiedTo: "web-app", now: now),
                                 socket: home + "/.docker/run/docker.sock")
-        return RunningState(items: items + [RunningScanner.item(stack)], problem: nil, docker: .running([stack]), at: now)
+        return RunningState(items: items + [RunningScanner.item(stack)], problem: nil, docker: .running([stack]), at: now,
+                            dockerAt: now)
     }
 }

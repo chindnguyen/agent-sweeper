@@ -35,6 +35,10 @@ struct OverviewView: View {
                     FreeSpaceCard(store: store)
                     GrowthCard(store: store)
                 }
+                if let running = store.runningOverview, !running.isEmpty {
+                    RunningOverviewCard(model: running, open: { store.route = .running($0) },
+                                        openSimulators: { store.route = .category(.simulators) })
+                }
                 let agentCards = stats.cards.filter { !$0.category.isUserFiles }
                 let fileCards = stats.cards.filter { $0.category.isUserFiles }
                 VStack(spacing: 16) {

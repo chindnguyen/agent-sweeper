@@ -16,7 +16,15 @@ The sidebar group **Free up RAM & energy** shows the memory held by what agents 
 - **Dev servers**: servers an agent left listening on a port.
 - **Docker**: Compose and Supabase stacks tied to your projects. Docker is asked only when you open this page or click Refresh on it, never in the background, so the app does not keep a resting Docker awake.
 
-Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU column shows the total CPU time a process has used. While a page is open, its processes are read again every 10 seconds.
+Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds.
+
+## Overview and menu bar
+
+When something can be stopped, the Overview shows a **Running now** card: the RAM it holds, the number of processes, the CPU they used over the last hour, how many simulators are booted, and the four that weigh most. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
+
+The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes". Click it to open the pages.
+
+The CPU figure covers the last hour. For a process that started before the app did, it shows "—" for about the first 50 minutes, until the app has watched it long enough. Docker stacks appear on the card only for an hour after the Docker page last read them. What runs is read again with each scan, every 15 minutes with the disk check, and every 10 seconds while a page is open.
 
 ## Stopping
 

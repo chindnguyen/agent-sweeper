@@ -1,0 +1,138 @@
+import Foundation
+
+// MARK: - "Running now" (SPEC §15.4): the Overview card and the menu bar line
+//
+// A summary of the last read of what runs: what can be stopped (safe and to-review rows), the four
+// that weigh most, and the sleep blockers. It only reads; every stop goes through a Running page.
+
+struct RunningOverview: Equatable {
+    struct Row: Identifiable, Equatable {
+        var id: String
+        var title: String
+        var detail: String
+        /// CPU over the last hour; nil when unknown (Docker, or a process seen only once).
+        var cpu: TimeInterval?
+        var bytes: Int64?
+        var safety: Safety
+        var page: RunningPage
+    }
+
+    /// RAM held by `safe` and `review` rows, each process counted once.
+    var ramBytes: Int64
+    /// Processes behind those rows.
+    var processes: Int
+    /// Docker stacks among them.
+    var stacks: Int
+    /// CPU those rows used over the last hour; nil when none of them is known yet.
+    var cpuLastHour: TimeInterval?
+    var bootedSimulators: Int
+    /// At most four, by CPU over the last hour, then RAM.
+    var rows: [Row]
+    /// "Claude has kept the Mac awake for 22 h · Quit Claude to release it".
+    var blockers: [String]
+
+    static let maxRows = 4
+
+    /// Something to show: a row to stop or a sleep blocker.
+    var isEmpty: Bool { rows.isEmpty && blockers.isEmpty }
+
+    /// Docker is read only on its page: stacks older than this are left out of the card and the
+    /// menu line, which show no age (the page does).
+    static let dockerFreshness: TimeInterval = 3600
+
+    static func make(_ state: RunningState, bootedSimulators: Int = 0, now: Date = Date()) -> RunningOverview {
+        let dockerFresh = state.dockerAt.map { now.timeIntervalSince($0) <= dockerFreshness } ?? false
+        let stoppable = state.items.filter {
+            $0.safety != .keep && $0.process?.group != .sleepBlocker && ($0.docker == nil || dockerFresh)
+        }
+        let scoped = RunningState(items: stoppable, problem: nil, docker: nil, at: state.at)
+        // Rows a listed session started are inside it: its RSS and CPU already hold them.
+        let sessions = Set(stoppable.compactMap { $0.process?.group == .session ? $0.process?.id : nil })
+        let top = stoppable.filter { i in
+            guard let s = i.process?.sessionID else { return true }
+            return !sessions.contains(s)
+        }
+        let cpus = top.compactMap { $0.process?.cpuLastHour }
+        var blockers: [String] = []
+        for i in state.items {
+            guard let p = i.process, p.group == .sleepBlocker else { continue }
+            let text = [i.reason, p.hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            if !blockers.contains(text) { blockers.append(text) }   // two helpers of one app: one line
+        }
+        return RunningOverview(ramBytes: scoped.reclaimableBytes, processes: scoped.processCount,
+                               stacks: scoped.dockerStacks,
+                               cpuLastHour: cpus.isEmpty ? nil : cpus.reduce(0, +),
+                               bootedSimulators: bootedSimulators,
+                               rows: Array(rows(top).prefix(maxRows)), blockers: Array(blockers.prefix(2)))
+    }
+
+    /// Docker stacks in one row, an agent's sessions in one row, copies of an MCP server in one row,
+    /// anything else on its own.
+    static func rows(_ items: [CleanItem]) -> [Row] {
+        var order: [String] = []
+        var members: [String: [CleanItem]] = [:]
+        for i in items {
+            let key: String
+            if i.docker != nil {
+                key = "docker"
+            } else if let p = i.process, p.group == .session {
+                key = "sessions:" + (p.agent ?? p.title)
+            } else if let p = i.process, p.group == .mcpServer {
+                key = "mcp:" + (p.groupKey ?? p.title) + "|" + i.safety.rawValue
+            } else {
+                key = i.id
+            }
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(i)
+        }
+        let rows = order.compactMap { key in members[key].flatMap { row(key, $0) } }
+        return rows.sorted { a, b in
+            let ca = a.cpu ?? -1, cb = b.cpu ?? -1
+            if ca != cb { return ca > cb }
+            return (a.bytes ?? 0) > (b.bytes ?? 0)
+        }
+    }
+
+    private static func row(_ key: String, _ items: [CleanItem]) -> Row? {
+        guard let first = items.first else { return nil }
+        let n = items.count
+        let safety: Safety = items.contains { $0.safety == .review } ? .review : .safe
+        let cpus = items.compactMap { $0.process?.cpuLastHour }
+        let cpu: TimeInterval? = cpus.isEmpty ? nil : cpus.reduce(0, +)
+        let bytes = items.contains { $0.process != nil } ? RunningState.heldBytes(items) : nil
+        let repos = Array(Set(items.compactMap { $0.repoPath.map { ($0 as NSString).lastPathComponent } })).sorted()
+        let place = repos.prefix(2).joined(separator: ", ") + (repos.count > 2 ? ", …" : "")
+        if key == "docker" {
+            let containers = items.reduce(0) { $0 + ($1.docker?.containerIDs.count ?? 0) }
+            return Row(id: key, title: "Docker · " + RunningCopy.stacks(n),
+                       detail: [place, containers == 1 ? L("1 container") : L("\(containers) containers")]
+                           .filter { !$0.isEmpty }.joined(separator: " · "),
+                       cpu: nil, bytes: nil, safety: safety, page: .docker)
+        }
+        guard let p = first.process else { return nil }
+        let page: RunningPage = p.group == .mcpServer ? .mcp : (p.group == .devServer ? .dev : .sessions)
+        let title: String
+        if p.group == .session {
+            let agent = p.agent ?? p.title
+            title = n == 1 ? agent : L("\(agent) · \(String(n)) sessions")
+        } else if n > 1 {
+            title = L("\(p.title) · \(String(n)) left running")
+        } else {
+            title = p.title
+        }
+        let reason = first.reason.components(separatedBy: " · ").first ?? first.reason
+        let detail = [place, n == 1 ? reason : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        return Row(id: key, title: title, detail: detail.isEmpty ? reason : detail, cpu: cpu, bytes: bytes,
+                   safety: safety, page: page)
+    }
+
+    /// The menu bar line: "Left running · 2.1 GB RAM · 23 processes"; nil when nothing can be stopped.
+    var menuLine: String? {
+        guard !rows.isEmpty else { return nil }
+        var parts = [L("Left running")]
+        if ramBytes > 0 { parts.append(L("\(Fmt.bytes(ramBytes)) RAM")) }
+        if processes > 0 { parts.append(RunningCopy.processes(processes)) }
+        if stacks > 0 { parts.append(RunningCopy.stacks(stacks)) }
+        return parts.joined(separator: " · ")
+    }
+}
