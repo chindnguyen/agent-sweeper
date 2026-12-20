@@ -167,7 +167,8 @@ struct ProcessSnapshotReader {
     var runner: CommandRunning = ProcessRunner(timeout: 10)
     var details: ProcessDetailsReading = DarwinProcessDetails()
     var uid: UInt32 = getuid()
-    var timeZone: TimeZone = .current
+    /// `ps` runs with `TZ=UTC0` and is read in UTC, so a time zone change never shifts start times.
+    var timeZone: TimeZone = TimeZone(identifier: "UTC")!
     var now: () -> Date = Date.init
 
     static let psPath = "/bin/ps"
@@ -182,6 +183,7 @@ struct ProcessSnapshotReader {
     static func environment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = base
         env["LC_ALL"] = "C"
+        env["TZ"] = "UTC0"
         return env
     }
 
@@ -314,9 +316,10 @@ enum ProcessSnapshotParser {
     static func parseAssertions(_ text: String) -> [SleepAssertion] {
         var out: [SleepAssertion] = []
         var inList = false
+        var lastLineParsed = false
         for raw in text.split(separator: "\n", omittingEmptySubsequences: false) {
             let line = String(raw)
-            if line.hasPrefix("Listed by owning process") { inList = true; continue }
+            if line.hasPrefix("Listed by owning process") { inList = true; lastLineParsed = false; continue }
             guard inList else { continue }
             if !line.isEmpty, !line.hasPrefix(" "), !line.hasPrefix("\t") { inList = false; continue }
             let ns = line as NSString
@@ -334,9 +337,13 @@ enum ProcessSnapshotParser {
                 }
                 out.append(SleepAssertion(pid: pid, processName: group(2) ?? "", type: type, name: group(7) ?? "",
                                           age: age, createdFor: nil))
-            } else if let m = createdForLine.firstMatch(in: line, range: range), !out.isEmpty,
-                      let pid = Int32(ns.substring(with: m.range(at: 1))) {
-                out[out.count - 1].createdFor = pid
+                lastLineParsed = true
+            } else if let m = createdForLine.firstMatch(in: line, range: range) {
+                // Only for the assertion just above; never one further up.
+                if lastLineParsed, let pid = Int32(ns.substring(with: m.range(at: 1))) { out[out.count - 1].createdFor = pid }
+                lastLineParsed = false
+            } else if line.trimmingCharacters(in: .whitespaces).hasPrefix("pid ") {
+                lastLineParsed = false
             }
         }
         return out
@@ -353,16 +360,22 @@ enum SecretMasker {
     static let placeholder = "***"
 
     private static let flagNames = "password|passwd|pass|token|access-token|auth-token|api-key|apikey|secret|client-secret|key|auth|bearer|credentials?"
-    private static let keyWords = "token|secret|password|passwd|pwd|key|apikey|client[_-]?secret|auth|credentials?|session[_-]?id|signature|sig"
+    private static let keyWords = "token|secret|password|passwd|pwd|key|apikey|client[_-]?secret|auth|credentials?|session|cookie|signature|sig"
 
-    private static let headerRule = #"(?i)(?<![\w-])(--header|-H)(=|\s+)(\S+:\s*(?:Bearer|Basic|Token)\s+\S+|\S+:\s+\S+|\S+)"#
-    // A prefix is allowed: --db-password, --github-token…
-    private static let flagRule = #"(?i)(?<![\w-])(--(?:[\w-]*-)?(?:"# + flagNames + #"))(=|\s+)(\S+)"#
+    // The whole header value: every word up to the next option or URL (ps drops the quotes).
+    private static let headerRule = #"(?i)(?<![\w-])(--header|-H)(=|\s+)(\S+(?:\s+(?!-)(?!\S*://)\S+)*)"#
+    // A prefix is allowed: --db-password, --githubToken, --api_key…
+    private static let flagRule = #"(?i)(?<![\w-])(--[\w-]*?(?:"# + flagNames + #"))(=|\s+)(\S+)"#
+    private static let jsonRule = #"(?i)("[\w.-]*(?:"# + keyWords + #")[\w.-]*"\s*:\s*)"[^"]*""#
     private static let pairRule = #"(?i)([\w.-]*(?:"# + keyWords + #"))=([^\s&"']+)"#
 
     private static let ruleSources: [(String, String)] = [
         // https://user:password@host → https://user:***@host
         (#"(?i)([a-z][a-z0-9+.-]*://[^\s/:@]+):[^\s/@]+@"#, "$1:***@"),
+        // https://<token>@host (a long user name is a token)
+        (#"(?i)([a-z][a-z0-9+.-]*://)[^\s/:@]{12,}@"#, "$1***@"),
+        // curl -u user:password
+        (#"(?<![\w-])(-u|--user)(=|\s+)([^\s:]+):\S+"#, "$1$2$3:***"),
         // --header "Name: value" (ps drops the quotes, so the value may be the next word or two)
         (headerRule, "$1$2***"),
         // --token value, --password=value…
@@ -373,6 +386,8 @@ enum SecretMasker {
         (#"(?i)\b(Bearer)\s+[^\s"'&]+"#, "$1 ***"),
         // API_KEY=value, ?access_token=value&…
         (pairRule, "$1=***"),
+        // {"apiKey":"value"}
+        (jsonRule, "$1\"***\""),
         // Token shapes that are secrets on their own
         (#"\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abpr]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})"#, "***"),
     ]
@@ -386,6 +401,12 @@ enum SecretMasker {
         for (re, template) in rules {
             s = re.stringByReplacingMatches(in: s, range: NSRange(location: 0, length: (s as NSString).length),
                                             withTemplate: template)
+        }
+        // mysql -pSECRET (the password glued to -p)
+        if ProcessTable.executableName(s).hasPrefix("mysql") {
+            s = s.split(separator: " ", omittingEmptySubsequences: false).map { word in
+                word.hasPrefix("-p") && word.count > 2 ? "-p" + placeholder : String(word)
+            }.joined(separator: " ")
         }
         return s
     }

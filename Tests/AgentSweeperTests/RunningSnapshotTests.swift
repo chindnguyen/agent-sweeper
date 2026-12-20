@@ -127,6 +127,14 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertNil(a[2].age)
         XCTAssertEqual(a[2].name, "Something (with parens)")
         XCTAssertEqual(ProcessSnapshotParser.parseAssertions("Listed by owning process:\n"), [])
+        // "Created for" after a line that could not be read is not given to the assertion above it.
+        let odd = """
+            Listed by owning process:
+               pid 812(Claude): [0x01] 01:00:00 PreventUserIdleSystemSleep named: "x"
+               pid 813(Other): [0x02] in an unknown format
+            \tCreated for PID: 1100.
+            """
+        XCTAssertNil(ProcessSnapshotParser.parseAssertions(odd).first?.createdFor)
     }
 
     func testReaderUsesExactStartAndCwdAndCLocale() throws {
@@ -162,7 +170,10 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertEqual(runner.calls[1].args, ["-nP", "-a", "-u", "501", "-iTCP", "-sTCP:LISTEN", "-F", "pn"])
         XCTAssertEqual(runner.calls[2].args, ["-g", "assertions"])
         XCTAssertEqual(runner.calls[3].args, ["list"])
-        for call in runner.calls { XCTAssertEqual(call.environment["LC_ALL"], "C") }
+        for call in runner.calls {
+            XCTAssertEqual(call.environment["LC_ALL"], "C")
+            XCTAssertEqual(call.environment["TZ"], "UTC0")
+        }
     }
 
     func testReaderSurvivesFailures() {
@@ -212,6 +223,15 @@ final class SecretMaskerTests: XCTestCase {
             ("node server.js --upstream https://maps.example.com/api/json?key=EXAMPLEKEY",
              "node server.js --upstream https://maps.example.com/api/json?key=***"),
             ("env EXAMPLE_KEY=rk_x node x", "env EXAMPLE_KEY=*** node x"),
+            ("curl -H Cookie: theme=dark; session=eyJhbGci https://api.example.com", "curl -H *** https://api.example.com"),
+            ("npx some-mcp --accessToken abcdef --api_key k2 --client_secret c3",
+             "npx some-mcp --accessToken *** --api_key *** --client_secret ***"),
+            ("curl -u admin:hunter2 https://example.com", "curl -u admin:*** https://example.com"),
+            ("node x --config {\"apiKey\":\"abc\",\"port\":3}", "node x --config {\"apiKey\":\"***\",\"port\":3}"),
+            ("git clone https://glpat-AbCdEf1234567890xyz@gitlab.example.com/team/repo.git",
+             "git clone https://***@gitlab.example.com/team/repo.git"),
+            ("git clone ssh://git@example.com/x", "git clone ssh://git@example.com/x"),
+            ("mysql -uroot -phunter2 db", "mysql -uroot -p*** db"),
             // Nothing secret: unchanged.
             ("ls -la /Users/me/code --author=me --keep-alive --api-key-file /x", "ls -la /Users/me/code --author=me --keep-alive --api-key-file /x"),
             ("node /Users/me/.npm/_npx/0a1b/node_modules/.bin/example-mcp --port 3000",

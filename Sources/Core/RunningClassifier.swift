@@ -105,6 +105,8 @@ struct RunningItem: Equatable, Codable, Identifiable {
     /// Sessions: stopping may signal the whole process group, which belongs to this session only
     /// (SPEC §4 invariant 17). Otherwise only the process itself.
     var groupScope: Bool = false
+    /// Sleep blockers: the longest of the process's assertions.
+    var duration: TimeInterval? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -127,9 +129,14 @@ struct RunningContext {
     var agentFolders: [String] = []
     /// Temporary folders (besides `/tmp`, `/private/tmp` and `/private/var/folders/*/*/T`): `$TMPDIR`.
     var temporaryFolders: [String] = [NSTemporaryDirectory()]
-    var folderExists: (String) -> Bool = { path in
-        var isDir: ObjCBool = false
-        return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+    /// False only when the folder is known to be gone: a folder the app may not read (a protected
+    /// folder, a volume not mounted) counts as present, so it never makes a row `safe`.
+    var folderExists: (String) -> Bool = { path in !RunningContext.isGone(path) }
+
+    static func isGone(_ path: String) -> Bool {
+        var st = stat()
+        if lstat(path, &st) == 0 { return false }
+        return errno == ENOENT || errno == ENOTDIR
     }
 }
 
@@ -215,18 +222,27 @@ struct ActivityLedger: Equatable {
 
 // MARK: - Transcripts
 
-/// Last write to the transcript of an agent session, when the session can be matched to one.
+/// The transcript a session was matched to: which file, its last write, and how long after the
+/// process start it was created.
+struct TranscriptMatch: Equatable {
+    var path: String
+    var modified: Date
+    var delta: TimeInterval
+}
+
+/// The transcript of an agent session, when the session can be matched to one.
 protocol TranscriptActivityReading {
-    func lastActivity(cwd: String, processStart: Date) -> Date?
+    func match(cwd: String, processStart: Date) -> TranscriptMatch?
 }
 
 struct NoTranscriptActivity: TranscriptActivityReading {
-    func lastActivity(cwd: String, processStart: Date) -> Date? { nil }
+    func match(cwd: String, processStart: Date) -> TranscriptMatch? { nil }
 }
 
 /// SPEC §15.8: a Claude Code process is matched to the transcript in `~/.claude/projects/<encoded
 /// cwd>/` that was created closest after the process started, within a few minutes. Two candidates
-/// about as close, or none → no match ("activity unknown").
+/// about as close, or none → no match ("activity unknown"). The classifier also gives a transcript
+/// that several sessions of one folder would match to the closest of them only.
 struct ClaudeTranscriptMatcher: TranscriptActivityReading {
     var projectsDir: String
     /// How long after the start a transcript may begin and still count.
@@ -236,9 +252,9 @@ struct ClaudeTranscriptMatcher: TranscriptActivityReading {
     /// Two candidates closer than this to each other are ambiguous.
     var tie: TimeInterval = 1
 
-    func lastActivity(cwd: String, processStart: Date) -> Date? {
+    func match(cwd: String, processStart: Date) -> TranscriptMatch? {
         let fm = FileManager.default
-        var candidates: [(delta: TimeInterval, modified: Date)] = []
+        var candidates: [TranscriptMatch] = []
         for folder in Self.folderNames(cwd) {
             let dir = projectsDir + "/" + folder
             guard let names = try? fm.contentsOfDirectory(atPath: dir) else { continue }
@@ -247,20 +263,26 @@ struct ClaudeTranscriptMatcher: TranscriptActivityReading {
                       (attrs[.type] as? FileAttributeType) == .typeRegular,
                       let created = attrs[.creationDate] as? Date, let modified = attrs[.modificationDate] as? Date else { continue }
                 let delta = created.timeIntervalSince(processStart)
-                if delta >= -slack, delta <= window { candidates.append((delta, modified)) }
+                if delta >= -slack, delta <= window {
+                    candidates.append(TranscriptMatch(path: dir + "/" + name, modified: modified, delta: delta))
+                }
             }
         }
         let sorted = candidates.sorted { abs($0.delta) < abs($1.delta) }
         guard let best = sorted.first else { return nil }
         if sorted.count > 1, abs(sorted[1].delta) - abs(best.delta) < tie { return nil }
-        return best.modified
+        return best
     }
 
-    /// Claude Code names the folder after the cwd with `/` and `.` (newer versions: every character
-    /// that is not a letter or digit) turned into `-`.
+    /// Claude Code names the folder after the cwd with `/` and `.` (newer versions: every UTF-16 code
+    /// unit that is not an ASCII letter or digit, as JavaScript's `replace(/[^a-zA-Z0-9]/g, "-")`)
+    /// turned into `-`.
     static func folderNames(_ cwd: String) -> [String] {
         let dots = String(cwd.map { $0 == "/" || $0 == "." ? "-" : $0 })
-        let all = String(cwd.map { ($0.isASCII && ($0.isLetter || $0.isNumber)) ? $0 : "-" })
+        let all = String(cwd.utf16.map { u -> Character in
+            let alnum = (u >= 48 && u <= 57) || (u >= 65 && u <= 90) || (u >= 97 && u <= 122)
+            return alnum ? Character(UnicodeScalar(UInt8(u))) : "-"
+        })
         return dots == all ? [dots] : [dots, all]
     }
 }
@@ -324,8 +346,10 @@ enum RunningClassifier {
         executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
     }
 
-    static let waitingCommands: Set<String> = ["less", "more", "most", "man", "vim", "vi", "nvim", "nano", "emacs", "pico",
-                                               "ssh", "sudo", "su", "gpg", "gpg2", "pinentry", "pinentry-mac", "passwd"]
+    /// Pagers and editors: always waiting for someone.
+    static let waitingCommands: Set<String> = ["less", "more", "most", "man", "vim", "vi", "nvim", "nano", "emacs", "pico"]
+    /// Commands that may be waiting for a password, or may just be working.
+    static let promptCommands: Set<String> = ["ssh", "sudo", "su", "gpg", "gpg2", "pinentry", "pinentry-mac", "passwd"]
 
     /// What an agent starts a stdio MCP server with.
     static let stdioRunners: Set<String> = ["node", "npx", "uvx", "uv", "python", "python3", "bun", "bunx", "deno", "docker", "pnpm"]
@@ -377,18 +401,43 @@ enum RunningClassifier {
     }
 
     /// MCP server by command (SPEC §15.2 c).
+    /// Only the executable and the package or script it runs are looked at, never other arguments
+    /// (`uv run pytest tests/test_mcp.py` is not a server).
     static func looksLikeMCP(_ args: String) -> Bool {
-        let words = commandWords(args).prefix(10)
-        let exe = words.first.map { ($0 as NSString).lastPathComponent } ?? ""
-        for word in words where !word.hasPrefix("-") {
-            let w = displayName(word).lowercased()
+        let words = commandWords(args)
+        guard let first = words.first else { return false }
+        let exe = displayName(first).lowercased()
+        var checked = [exe]
+        if let pkg = packageWord(words) { checked.append(displayName(pkg).lowercased()) }
+        for w in checked {
             if w.hasPrefix("@modelcontextprotocol/") || w == "mcp" || w.hasSuffix("/mcp") || w.hasPrefix("mcp-") || w.hasSuffix("-mcp")
                 || w.hasSuffix("_mcp") || w.contains("-mcp-") || w.contains("mcp-server") || w.contains("mcp-proxy") {
                 return true
             }
-            if exe == "uvx" || exe == "uv", w.contains("mcp") { return true }
         }
+        // `uvx <pkg>` / `uv tool run <pkg>`: any package with "mcp" in its name.
+        let isUVTool = exe == "uvx" || (exe == "uv" && words.count > 2 && words[1] == "tool" && words[2] == "run")
+        if isUVTool, let pkg = packageWord(words), displayName(pkg).lowercased().contains("mcp") { return true }
         return false
+    }
+
+    /// Options of launchers that take a value (`uvx --from <spec> <tool>`).
+    static let launcherOptionsWithValue: Set<String> = ["--from", "--with", "--python", "-p", "--package", "--prefix", "-c"]
+
+    /// The first word after the launchers and their options: the package or script that runs.
+    static func packageWord(_ words: [String]) -> String? {
+        var i = 0
+        while i < words.count {
+            let w = words[i]
+            if w.hasPrefix("-") {
+                i += launcherOptionsWithValue.contains(w) ? 2 : 1
+            } else if launchers.contains(displayName(w).lowercased()) {
+                i += 1
+            } else {
+                return i == 0 ? nil : w
+            }
+        }
+        return nil
     }
 
     /// The same server started several times gets the same key: launchers and flags dropped, paths
@@ -449,12 +498,24 @@ enum RunningClassifier {
                 return .orphan
             }
 
+            // A transcript belongs to the closest of the sessions that would match it, never to two.
+            var matches: [Int32: TranscriptMatch] = [:]
+            for pid in sessions where sessionAgent[pid] == "Claude Code" {
+                if let p = procs[pid], let cwd = p.cwd, let m = transcripts.match(cwd: cwd, processStart: p.start) { matches[pid] = m }
+            }
+            var transcriptActivity: [Int32: Date] = [:]
+            for (_, group) in Dictionary(grouping: matches, by: { $0.value.path }) {
+                let sorted = group.sorted { abs($0.value.delta) < abs($1.value.delta) }
+                if sorted.count > 1, abs(sorted[1].value.delta) - abs(sorted[0].value.delta) < 1 { continue }
+                transcriptActivity[sorted[0].key] = sorted[0].value.modified
+            }
+
             var items: [RunningItem] = []
             var sessionItems: [Int32: RunningItem] = [:]
             for pid in sessions.sorted() {
                 guard let p = procs[pid] else { continue }
                 let holder = heldBy(pid, apps: apps)
-                var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder)
+                var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
                 item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
                 sessionItems[pid] = item
                 items.append(item)
@@ -468,14 +529,15 @@ enum RunningClassifier {
                 let runner = RunningClassifier.stdioRunners.contains(p.executableName) || RunningClassifier.isNpx(p.args)
                 let stdioChild = parentIsSession && runner && snap.ports(of: pid).isEmpty
                 guard RunningClassifier.looksLikeMCP(p.args) || stdioChild else { continue }
-                let aboveIsMCP = snap.chain(from: pid).dropFirst().contains {
-                    sessionAgent[$0.pid] == nil && apps[$0.pid] == nil && RunningClassifier.looksLikeMCP($0.args)
+                var aboveIsMCP = false
+                for up in snap.chain(from: pid).dropFirst() {
+                    if sessionAgent[up.pid] != nil || apps[up.pid] != nil { break }
+                    if RunningClassifier.looksLikeMCP(up.args) { aboveIsMCP = true; break }
                 }
                 if !aboveIsMCP { mcpRoots.append(pid) }
             }
             for pid in mcpRoots {
-                mcpTrees.insert(pid)
-                for d in snap.descendants(of: pid) { mcpTrees.insert(d.pid) }
+                for d in subtree(procs[pid]!, stopAt: sessions) { mcpTrees.insert(d.pid) }
             }
             var mcpInfo: [Int32: (key: String, title: String, owner: Owner)] = [:]
             var keyCount: [String: Int] = [:]
@@ -491,7 +553,7 @@ enum RunningClassifier {
             for pid in mcpInfo.keys.sorted() {
                 let info = mcpInfo[pid]!
                 let p = procs[pid]!
-                var item = baseItem(p, group: .mcpServer, title: info.title)
+                var item = baseItem(p, group: .mcpServer, title: info.title, stopAt: sessions)
                 item.groupKey = info.key
                 item.copies = keyCount[info.key] ?? 1
                 switch info.owner {
@@ -528,12 +590,22 @@ enum RunningClassifier {
                     && !snap.ports(of: pid).isEmpty
             })
             var devTrees = Set<Int32>()
-            for (pid, p) in procs.sorted(by: { $0.key < $1.key }) where listening.contains(pid) {
-                guard let port = snap.ports(of: pid).first,
+            for (pid, listener) in procs.sorted(by: { $0.key < $1.key }) where listening.contains(pid) {
+                guard let port = snap.ports(of: pid).first, !devTrees.contains(pid),
                       !snap.chain(from: pid).dropFirst().contains(where: { listening.contains($0.pid) }) else { continue }
-                let o = owner(of: pid)
-                var item = baseItem(p, group: .devServer, title: devTitle(p))
-                let gone = p.cwd.map { !context.folderExists($0) } ?? false
+                var o = owner(of: pid)
+                var p = listener
+                if case .unrelated = o, let top = snap.chain(from: pid).last, top.pid != pid, let topProc = procs[top.pid],
+                   !excluded.contains(top.pid), isOrphan(topProc) {
+                    // `npm run dev` left behind: npm (or its shell) is the orphan, its child listens. The
+                    // row is the orphan, with the listener in its tree.
+                    o = .orphan
+                    p = topProc
+                }
+                if case .orphan = o, devTrees.contains(p.pid) { continue }
+                var item = baseItem(p, group: .devServer, title: devTitle(p), stopAt: sessions)
+                let cwd = listener.cwd ?? p.cwd
+                let gone = cwd.map { !context.folderExists($0) } ?? false
                 switch o {
                 case .session(let s):
                     let session = sessionItems[s]!
@@ -549,14 +621,13 @@ enum RunningClassifier {
                     if gone { item.safety = .safe; item.reason = .folderGone(port: port) }
                     else { item.safety = .keep; item.reason = .heldByApp(app: app) }
                 case .orphan:
-                    guard let cwd = p.cwd, inAgentFolder(cwd) else { continue }
+                    guard let cwd, inAgentFolder(cwd) else { continue }
                     if gone { item.safety = .safe; item.reason = .folderGone(port: port) }
                     else { item.safety = .review; item.reason = .leftRunning(agent: nil, port: port, age: now.timeIntervalSince(p.start)) }
                 case .unrelated:
                     continue
                 }
-                devTrees.insert(pid)
-                for d in snap.descendants(of: pid) { devTrees.insert(d.pid) }
+                for d in subtree(p, stopAt: sessions) { devTrees.insert(d.pid) }
                 items.append(item)
             }
 
@@ -599,12 +670,16 @@ enum RunningClassifier {
                 } else if let app = chain.lazy.compactMap({ agentApps[$0.pid] }).first {
                     ownerName = app
                 }
-                guard let name = ownerName, seenBlockers.insert("\(p.pid) \(a.type)").inserted else { continue }
+                guard let name = ownerName, seenBlockers.insert("\(p.pid)").inserted else { continue }
                 var item = baseItem(p, group: .sleepBlocker, title: name)
+                // The same process may also have a row of its own: the id must differ.
+                item.id = "sleep:" + item.id
+                item.duration = snap.sleepAssertions.filter { $0.ownerPID == p.pid && SleepAssertion.preventsSleep.contains($0.type) }
+                    .compactMap(\.age).max()
                 item.agent = name
                 item.safety = .keep
                 item.canStop = false
-                item.reason = .keepsAwake(owner: name, duration: a.age)
+                item.reason = .keepsAwake(owner: name, duration: item.duration)
                 item.hint = name == "Simulator" ? "Shut down the simulator to release it" : "Quit \(name) to release it"
                 items.append(item)
             }
@@ -613,8 +688,23 @@ enum RunningClassifier {
 
         // MARK: Rows
 
-        func baseItem(_ p: RunningProcess, group: RunningGroup, title: String) -> RunningItem {
-            let tree = [p] + snap.descendants(of: p.pid)
+        /// The process and its descendants, without the subtree of any process in `stopAt` (a session
+        /// started below an MCP server is not part of that server).
+        func subtree(_ p: RunningProcess, stopAt: Set<Int32> = []) -> [RunningProcess] {
+            var out = [p]
+            var queue = snap.children[p.pid] ?? []
+            var seen: Set<Int32> = [p.pid]
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                guard seen.insert(next).inserted, !stopAt.contains(next), let child = snap.processes[next] else { continue }
+                out.append(child)
+                queue.append(contentsOf: snap.children[next] ?? [])
+            }
+            return out
+        }
+
+        func baseItem(_ p: RunningProcess, group: RunningGroup, title: String, stopAt: Set<Int32> = []) -> RunningItem {
+            let tree = subtree(p, stopAt: stopAt)
             return RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
                                identity: p.identity, pgid: p.pgid, title: title, command: p.maskedArgs, cwd: p.cwd,
                                ports: Array(Set(tree.flatMap { snap.ports(of: $0.pid) })).sorted(),
@@ -643,7 +733,7 @@ enum RunningClassifier {
             return p.pgid == p.pid || sharing.contains { $0.pid == p.pgid }
         }
 
-        func sessionItem(_ p: RunningProcess, agent: String, heldBy app: String?) -> RunningItem {
+        func sessionItem(_ p: RunningProcess, agent: String, heldBy app: String?, transcript: Date?) -> RunningItem {
             var item = baseItem(p, group: .session, title: agent)
             item.agent = agent
             item.heldBy = app
@@ -653,9 +743,7 @@ enum RunningClassifier {
             let children = item.processCount - 1
 
             var last = ledger.entry(p.identity)?.lastProgress
-            if agent == "Claude Code", let cwd = p.cwd, let t = transcripts.lastActivity(cwd: cwd, processStart: p.start) {
-                last = max(last ?? t, t)
-            }
+            if let t = transcript { last = max(last ?? t, t) }
             if let last {
                 let ago = max(0, now.timeIntervalSince(last))
                 if ago < idle { item.safety = .keep; item.reason = .activeRecently(ago: ago) }
@@ -676,6 +764,11 @@ enum RunningClassifier {
         func taskReason(_ d: RunningProcess) -> RunningReason? {
             let exe = d.executableName
             if RunningClassifier.waitingCommands.contains(exe) || d.stat.hasPrefix("T") {
+                return .waitingForInput(command: exe)
+            }
+            // ssh, sudo, gpg… also run briefly without asking anything: only after a quiet minute.
+            if RunningClassifier.promptCommands.contains(exe) {
+                guard let quiet = ledger.quietSince(d.identity, now: now), now.timeIntervalSince(quiet) >= 60 else { return nil }
                 return .waitingForInput(command: exe)
             }
             // Only leaves: a shell or npm waiting for its child is not stuck itself.
@@ -731,13 +824,10 @@ enum RunningClassifier {
             }
         }
 
+        /// From the masked command, skipping `VAR=value` words, so a title never shows a secret.
         func devTitle(_ p: RunningProcess) -> String {
-            let words = RunningClassifier.commandWords(p.args)
-            let exe = p.executableName
-            if RunningClassifier.launchers.contains(exe), words.count > 1, !words[1].hasPrefix("-") {
-                return RunningClassifier.displayName(words[1])
-            }
-            return exe
+            let words = RunningClassifier.commandWords(p.maskedArgs).filter { !$0.contains("=") || $0.hasPrefix("/") }
+            return RunningClassifier.packageWord(words).map(RunningClassifier.displayName) ?? p.executableName
         }
 
         func inAgentFolder(_ cwd: String) -> Bool {
