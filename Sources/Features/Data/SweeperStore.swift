@@ -108,6 +108,16 @@ final class SweeperStore: ObservableObject {
     @Published var shutdown: ShutdownModel?
     @Published private(set) var isCleaning = false
     @Published var report: CleanReport?
+    /// The "Reclaimed X GB" card (SPEC §9.3) after a manual clean of 5 GB or more; it stands in for
+    /// the result banner on the Overview until closed, the next scan finishes or the app quits.
+    @Published private(set) var share: ShareSummary?
+    /// Whether to offer the card at all (`share.prompt`, wired by the app).
+    var sharePromptEnabled: () -> Bool = { true }
+    /// "Don't suggest sharing again" on the card: turns `share.prompt` off (wired by the app).
+    var onDisableSharePrompt: (() -> Void)?
+    /// Counts scans, so the card outlives the rescan its own clean starts but not the next one.
+    private var scanGeneration = 0
+    private var shareGeneration = 0
     /// Free space when the last scan finished, for "−1.2 GB since 09:48".
     @Published private(set) var diskAtScan: DiskStatus?
     /// Categories whose folders changed after their last scan, with when that was first noticed.
@@ -321,6 +331,7 @@ final class SweeperStore: ObservableObject {
     }
 
     private func finishPartialScan() {
+        scanFinishedForShare()
         scanning.removeAll()
         pendingScan.removeAll()
         isScanning = false
@@ -329,6 +340,7 @@ final class SweeperStore: ObservableObject {
 
     /// Marks a scan of `cats` as running (called by `rescan`; tests and snapshots call it directly).
     func beginScan(_ cats: [Category]) {
+        scanGeneration += 1
         isScanning = true
         pendingScan = Set(cats)
         scanTotal = cats.count
@@ -372,6 +384,7 @@ final class SweeperStore: ObservableObject {
             lastScan = date
             disk = provider.diskStatus()
             diskAtScan = disk
+            scanFinishedForShare()
             if let d = disk { record(TrendSample(date: date, freeBytes: d.freeBytes, categoryValues: categoryValues())) }
             onScanCompleted?()
         }
@@ -438,17 +451,40 @@ final class SweeperStore: ObservableObject {
         confirm = nil
         guard !items.isEmpty else { return }
         isCleaning = true
+        let before = provider.diskStatus()
         let executor = provider.makeExecutor()
         Task.detached(priority: .userInitiated) { [weak self] in
             let outcomes = executor.execute(items, trigger: .manual)
-            await self?.finishClean(outcomes)
+            await self?.finishClean(outcomes, freeBefore: before)
         }
     }
 
-    private func finishClean(_ outcomes: [ExecutionOutcome]) {
+    /// `freeBefore`: free space read right before the Executor ran (for the share card).
+    func finishClean(_ outcomes: [ExecutionOutcome], freeBefore: DiskStatus?) {
         isCleaning = false
         report = CleanReport(outcomes: outcomes)
+        share = sharePromptEnabled()
+            ? ShareSummary.make(outcomes: outcomes, trigger: .manual, before: freeBefore,
+                                after: provider.diskStatus(), history: provider.allHistory())
+            : nil
         rescan()
+        // The rescan this clean starts keeps the card; the one after it removes it.
+        shareGeneration = scanGeneration
+    }
+
+    // MARK: Sharing after a cleanup (SPEC §9.3)
+
+    func dismissShare() { share = nil }
+
+    /// "Don't suggest sharing again": the card goes away and `share.prompt` turns off.
+    func disableSharePrompt() {
+        share = nil
+        onDisableSharePrompt?()
+    }
+
+    private func scanFinishedForShare() {
+        // The banner it stood in for goes with it.
+        if share != nil, scanGeneration != shareGeneration { share = nil; report = nil }
     }
 
     // MARK: Shutting simulators down (manual only, through the Executor)

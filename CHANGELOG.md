@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- After a manual clean that reclaims 5 GB or more, the Overview shows a "Reclaimed X GB" card with **Copy**, **Save Image…** and **Share…** (the macOS share menu). The image and text hold only the numbers and category names, never paths or names, and nothing is sent unless you click. Turn it off on the card or with "Suggest sharing after a clean" in Settings › General.
+
 ## [1.0.1] - 2026-12-20
 
 Full release notes: [docs/release-notes/1.0.1.md](docs/release-notes/1.0.1.md).

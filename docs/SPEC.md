@@ -299,17 +299,18 @@ Read-only: no new action, no change to an item's `safety`/`action`, nothing extr
 - **In the app**: the "Fast growth" card on the Overview (at most the 4 items that grew the most in 7 days, only items that grew ≥ 1 GB; otherwise "Nothing grew much in the last 7 days."; items with a finding in `review`, a disk-drop line if any); a "+X / 24 h" label on the rows of items with a finding; the detail panel has a 30-day size chart, the largest subfolders, big files (Show in Finder); in the menu bar, one line under the hero when there are unseen findings. Turning `growth.enabled` off stops the notifications and hides the menu bar line; the Overview card, row labels and detail charts always show. Settings › Automatic has an "Ignored items · N items · Clear" row that empties `growth.muted`. A "Most growth (7 days)" sort is **not built yet**. Artboard `Growth.dc.html`.
 - **Performance**: no extra pass over the disk besides the rescan after a disk drop; measuring is at most 5% slower; `ledger.json` < 1 MB.
 
-### 9.3 Sharing after a cleanup (not built yet)
+### 9.3 Sharing after a cleanup
 
 Purpose: turn each big cleanup into a potential post. Nothing is sent unless the user clicks.
 
 - **When**: a **manual** cleanup (window or menu bar) whose `done` total is ≥ **5 GB** and `share.prompt` is on. Automatic cleanups, simulator shutdowns and cleanups under 5 GB → the usual result banner. The dev build still shows it (marked "Dry run") to try the design.
-- **"Reclaimed X GB" card** at the top of the Overview, in place of the result banner: items cleaned / skipped / failed, free space before → after, bar and chips per category (from `done` outcomes), the total since the app was first used (sum of `bytes` of `history.jsonl` entries with result `done`) and the number of cleanups. Closed with ×; gone after the next finished scan or when the app quits. Cleaning from the menu bar: the menu has a "Reclaimed X GB · share" row until the next scan, which opens the window at the card.
+- **"Reclaimed X GB" card** at the top of the Overview, in place of the result banner: items cleaned / skipped / failed, free space before → after, bar and chips per category (from `done` outcomes), the total since the app was first used (sum of `bytes` of `history.jsonl` entries with result `done`) and the number of cleanups. Closed with ×; gone after the next finished scan (the rescan the clean itself starts does not count) or when the app quits. On a category page the usual result banner shows. Free space before is read right before the Executor runs, after right when it returns (startup volume). Cleaning from the menu bar: the menu has a "Reclaimed X GB · share" row until the next scan, which opens the window at the card (the row shows whenever the card is pending, since every manual clean runs through the window's confirmation).
 - **Buttons**: **Share…** opens `NSSharingServicePicker` with the image + text; **Copy** copies the text (with the link); **Save Image…** saves a PNG through NSSavePanel. No button posts on the user's behalf; the app holds no social account.
 - **Image** 1200 × 630 PNG, always dark, drawn with `ImageRenderer`: logo, "I just reclaimed" (or its Vietnamese copy), the GB number, bar + at most the 3 largest categories, `sweeper.chind.app`.
 - **Text** in the app's language: the number, at most the 3 largest categories, the app name, the link `https://sweeper.chind.app/?ref=share`. **No** paths, repo/simulator names, Mac name, account or user id.
-- **Rounding**: ≥ 10 GB rounds to whole GB; under 10 GB one decimal.
-- **Off**: "Don't suggest sharing again" on the card, or the switch "Suggest sharing after a cleanup" (Settings › General, Safety group) → `share.prompt = false`. Neither the key nor the switch exists yet.
+- **Rounding** (image, text, menu row): ≥ 10 GB rounds to whole GB; under 10 GB one decimal, without a trailing ".0" ("6.4 GB", "8 GB"). The card's own number uses the app's usual format.
+- **Counted**: only `done` outcomes; simulator shutdowns never count. The total since the app was first used leaves shutdown lines out; cleanups are counted like the history sheet's runs (one per minute).
+- **Off**: "Don't suggest sharing again" on the card, or the switch "Suggest sharing after a cleanup" (Settings › General, Safety group) → `share.prompt = false`.
 - Artboard `ShareCard.dc.html`.
 
 ## 10. Menu bar
@@ -378,7 +379,7 @@ Settings › General also shows a locked row "Your data goes to the Trash · Alw
 | `growth.bigFileGB` | Int | 2 (≥ 1) |
 | `growth.weekly` | Bool | false |
 | `growth.muted` | [String: Date] | {} (item id → ignored until that date) |
-| `share.prompt` | Bool | **Not built yet** (would be true: sharing card after a manual cleanup ≥ 5 GB, §9.3) |
+| `share.prompt` | Bool | true: sharing card after a manual cleanup ≥ 5 GB (§9.3); "Don't suggest sharing again" on the card turns it off |
 
 Changing `worktreeIdleDays`, `worktreeMergedIdleDays` or `staleDays` in the Settings popup rescans, when the popup closes, exactly the categories that use that threshold (see "Saved as you change them"); no change, no scan.
 

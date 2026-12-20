@@ -7,7 +7,8 @@
     "categories": "What it cleans",
     "safety": "How safety works",
     "automatic-cleaning": "Automatic cleaning",
-    "disk-and-growth": "Disk alerts and growth"
+    "disk-and-growth": "Disk alerts and growth",
+    "sharing": "Sharing a cleanup"
   },
   "Reference": {
     "command-line": "Command line",
