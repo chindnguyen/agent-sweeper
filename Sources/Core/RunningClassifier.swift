@@ -1,0 +1,856 @@
+import Foundation
+
+// MARK: - Running processes: classification (SPEC §15.1, §15.2)
+//
+// A pure function from one snapshot (plus what earlier snapshots showed about CPU progress, and the
+// transcripts' modification times) to the rows of the Running pages: agent sessions, stuck tasks, MCP
+// servers, dev servers and sleep blockers. Docker stacks come from their own source (§15.2 e). Nothing
+// here reads the machine or acts on a process. A process that is neither started by an agent nor an
+// orphan that looks like agent work is not listed at all.
+
+enum RunningGroup: String, Codable, CaseIterable {
+    case session, task, mcpServer, devServer, sleepBlocker
+}
+
+/// Where a spinning orphan was started (its cwd, executable or an argument).
+enum OrphanPlace: String, Codable {
+    case temporaryFolder, projectFolder
+
+    var text: String { self == .temporaryFolder ? "started in a temporary folder" : "started in a project folder" }
+}
+
+/// Why a row is listed, and so its safety. `text` is the English sentence; the UI localizes later.
+enum RunningReason: Equatable, Codable {
+    // Sessions
+    case activeRecently(ago: TimeInterval)
+    case startedRecently(age: TimeInterval)
+    case noActivity(duration: TimeInterval, rssBytes: Int64, children: Int)
+    case activityUnknown(age: TimeInterval)
+    // Tasks
+    case waitingForInput(command: String)
+    case noProgress(duration: TimeInterval)
+    case spinning(duration: TimeInterval)
+    case spinningOrphan(duration: TimeInterval, place: OrphanPlace)
+    // MCP servers
+    case sessionEnded
+    case followsSession
+    case usedByLiveSession
+    case heldByApp(app: String)
+    case extraCopies(app: String, copies: Int)
+    // Dev servers
+    case folderGone(port: Int?)
+    case leftRunning(agent: String?, port: Int, age: TimeInterval)
+    // Sleep blockers
+    case keepsAwake(owner: String, duration: TimeInterval?)
+
+    var text: String {
+        typealias F = RunningFormat
+        switch self {
+        case .activeRecently(let ago): return "Active \(F.duration(ago)) ago"
+        case .startedRecently(let age): return "Started \(F.duration(age)) ago"
+        case .noActivity(let d, let rss, let n):
+            return "No activity for \(F.duration(d)) · \(F.bytes(rss)) · \(n) child \(n == 1 ? "process" : "processes")"
+        case .activityUnknown(let age): return "Activity unknown · started \(F.duration(age)) ago"
+        case .waitingForInput(let cmd): return "Waiting for input · \(cmd)"
+        case .noProgress(let d): return "No progress for \(F.duration(d))"
+        case .spinning(let d): return "Using a full CPU core for \(F.duration(d))"
+        case .spinningOrphan(let d, let place):
+            return "Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)"
+        case .sessionEnded: return "Its agent session has ended"
+        case .followsSession: return "Stops with its session"
+        case .usedByLiveSession: return "Used by a live session"
+        case .heldByApp(let app): return "Started by \(app)"
+        case .extraCopies(let app, let n): return "\(n) copies held by \(app)"
+        case .folderGone(let port): return port.map { "Its folder is gone · port \($0)" } ?? "Its folder is gone"
+        case .leftRunning(let agent, let port, let age):
+            return "Left running by \(agent ?? "an agent") · port \(port) · \(F.duration(age))"
+        case .keepsAwake(let owner, let d):
+            return d.map { "\(owner) has kept the Mac awake for \(F.duration($0))" } ?? "\(owner) is keeping the Mac awake"
+        }
+    }
+}
+
+/// One row of the Running pages.
+struct RunningItem: Equatable, Codable, Identifiable {
+    var id: String
+    var group: RunningGroup
+    var safety: Safety
+    var reason: RunningReason
+    var identity: ProcessIdentity
+    var pgid: Int32
+    /// "Claude Code", "example-mcp", "node", "less"…
+    var title: String
+    /// Masked command line (SecretMasker).
+    var command: String
+    var cwd: String?
+    var ports: [Int]
+    /// RSS and CPU time of the process and everything under it.
+    var rssBytes: Int64
+    var cpuTime: TimeInterval
+    /// The process and its descendants.
+    var processCount: Int
+    /// The agent that started it ("Claude Code", "Claude", "Cursor"…), nil for an orphan.
+    var agent: String?
+    /// Agent app that holds the session (Claude Desktop…): no stop offered, only a hint (SPEC §15.8).
+    var heldBy: String?
+    /// `id` of the session row this row belongs to.
+    var sessionID: String?
+    /// MCP servers: normalized command shared by every copy.
+    var groupKey: String?
+    /// MCP servers: copies with the same `groupKey` in the snapshot.
+    var copies: Int
+    /// Whether a stop can be offered for this row on its own.
+    var canStop: Bool
+    var hint: String?
+    /// Sessions: stopping may signal the whole process group, which belongs to this session only
+    /// (SPEC §4 invariant 17). Otherwise only the process itself.
+    var groupScope: Bool = false
+    /// Sleep blockers: the longest of the process's assertions.
+    var duration: TimeInterval? = nil
+
+    var isSelectable: Bool { safety.isSelectable && canStop }
+
+    static func id(_ identity: ProcessIdentity) -> String {
+        "\(identity.pid)@\(Int64((identity.start.timeIntervalSince1970 * 1000).rounded()))"
+    }
+}
+
+/// The two thresholds of SPEC §15.7 that classification needs.
+struct RunningSettings: Equatable {
+    var idleHours: Int = 6
+    var stuckMinutes: Int = 30
+}
+
+/// What classification needs to know about the Mac besides the snapshot.
+struct RunningContext {
+    /// Agent Sweeper itself: it and its ancestors are never listed.
+    var selfPID: Int32 = getpid()
+    /// Project folders and worktrees: an orphan dev server is listed only when its cwd is under one.
+    var agentFolders: [String] = []
+    /// Temporary folders (besides `/tmp`, `/private/tmp` and `/private/var/folders/*/*/T`): `$TMPDIR`.
+    var temporaryFolders: [String] = [NSTemporaryDirectory()]
+    /// False only when the folder is known to be gone: a folder the app may not read (a protected
+    /// folder, a volume not mounted) counts as present, so it never makes a row `safe`.
+    var folderExists: (String) -> Bool = { path in !RunningContext.isGone(path) }
+
+    static func isGone(_ path: String) -> Bool {
+        var st = stat()
+        if lstat(path, &st) == 0 { return false }
+        return errno == ENOENT || errno == ENOTDIR
+    }
+}
+
+// MARK: - CPU progress between snapshots
+
+/// CPU time of each process across snapshots, kept in memory only (SPEC §15.1). Progress means at
+/// least half a percent of one core on average (and 0.2 s) since the previous snapshot, so the timers
+/// of an idle process do not count as activity.
+struct ActivityLedger: Equatable {
+    struct Sample: Equatable { var at: Date; var cpu: TimeInterval }
+    struct Entry: Equatable {
+        var firstSeen: Date
+        /// When CPU time last grew enough to count as progress (nil: not since first seen).
+        var lastProgress: Date?
+        /// The previous recording (every snapshot, not thinned).
+        var previous: Sample
+        /// Recent samples, at least a minute apart: the newest one older than the longest window, and
+        /// everything after it.
+        var samples: [Sample]
+    }
+
+    static let minProgressCPU: TimeInterval = 0.2
+    static let minProgressShare = 0.005
+    /// SPEC §15.2 b: spinning is ≥ 80 % of one core over ≥ 10 minutes.
+    static let spinWindow: TimeInterval = 600
+    static let spinShare = 0.8
+    /// SPEC §15.1: a spinning orphan needs ≥ 80 % of a core over ≥ 30 minutes, measured across snapshots.
+    static let orphanSpinWindow: TimeInterval = 1800
+    /// Samples closer together than this are not kept (the 10-second refresh would keep hundreds).
+    static let sampleSpacing: TimeInterval = 60
+
+    private(set) var entries: [ProcessIdentity: Entry] = [:]
+
+    /// The ledger after `snapshot`. Processes that are gone are dropped.
+    func recording(_ snapshot: ProcessSnapshot) -> ActivityLedger {
+        var next = ActivityLedger()
+        let t = snapshot.takenAt
+        for p in snapshot.processes.values {
+            let sample = Sample(at: t, cpu: p.cpuTime)
+            guard var e = entries[p.identity] else {
+                next.entries[p.identity] = Entry(firstSeen: t, lastProgress: nil, previous: sample, samples: [sample])
+                continue
+            }
+            // Compared with the previous snapshot only, so a long idle time never raises the bar.
+            let grown = p.cpuTime - e.previous.cpu
+            let span = t.timeIntervalSince(e.previous.at)
+            if grown >= max(Self.minProgressCPU, span * Self.minProgressShare) { e.lastProgress = t }
+            e.previous = sample
+            if let last = e.samples.last, t.timeIntervalSince(last.at) < Self.sampleSpacing {
+                // Too close to the previous sample: not kept.
+            } else {
+                e.samples.append(sample)
+            }
+            let longest = max(Self.spinWindow, Self.orphanSpinWindow)
+            while e.samples.count >= 2, e.samples[1].at <= t.addingTimeInterval(-longest) { e.samples.removeFirst() }
+            next.entries[p.identity] = e
+        }
+        return next
+    }
+
+    func entry(_ id: ProcessIdentity) -> Entry? { entries[id] }
+
+    /// Since when CPU time has not grown, when known (the process was seen in an earlier snapshot).
+    func quietSince(_ id: ProcessIdentity, now: Date) -> Date? {
+        guard let e = entries[id], e.firstSeen < now else { return nil }
+        return e.lastProgress ?? e.firstSeen
+    }
+
+    /// Average share of one core over at least `window`, and over how long: from the samples, or (only
+    /// when `lifetime` allows it) from the whole life of the process when no sample is old enough.
+    func cpuShare(_ p: RunningProcess, now: Date, window: TimeInterval = ActivityLedger.spinWindow,
+                  lifetime: Bool = true) -> (share: Double, over: TimeInterval)? {
+        if let old = entries[p.identity]?.samples.last(where: { $0.at <= now.addingTimeInterval(-window) }) {
+            let span = now.timeIntervalSince(old.at)
+            return span > 0 ? ((p.cpuTime - old.cpu) / span, span) : nil
+        }
+        guard lifetime else { return nil }
+        let age = now.timeIntervalSince(p.start)
+        guard age >= window else { return nil }
+        return (p.cpuTime / age, age)
+    }
+}
+
+// MARK: - Transcripts
+
+/// The transcript a session was matched to: which file, its last write, and how long after the
+/// process start it was created.
+struct TranscriptMatch: Equatable {
+    var path: String
+    var modified: Date
+    var delta: TimeInterval
+}
+
+/// The transcript of an agent session, when the session can be matched to one.
+protocol TranscriptActivityReading {
+    func match(cwd: String, processStart: Date) -> TranscriptMatch?
+}
+
+struct NoTranscriptActivity: TranscriptActivityReading {
+    func match(cwd: String, processStart: Date) -> TranscriptMatch? { nil }
+}
+
+/// SPEC §15.8: a Claude Code process is matched to the transcript in `~/.claude/projects/<encoded
+/// cwd>/` that was created closest after the process started, within a few minutes. Two candidates
+/// about as close, or none → no match ("activity unknown"). The classifier also gives a transcript
+/// that several sessions of one folder would match to the closest of them only.
+struct ClaudeTranscriptMatcher: TranscriptActivityReading {
+    var projectsDir: String
+    /// How long after the start a transcript may begin and still count.
+    var window: TimeInterval = 300
+    /// Clock slack: a transcript created this much before the process still counts.
+    var slack: TimeInterval = 5
+    /// Two candidates closer than this to each other are ambiguous.
+    var tie: TimeInterval = 1
+
+    func match(cwd: String, processStart: Date) -> TranscriptMatch? {
+        let fm = FileManager.default
+        var candidates: [TranscriptMatch] = []
+        for folder in Self.folderNames(cwd) {
+            let dir = projectsDir + "/" + folder
+            guard let names = try? fm.contentsOfDirectory(atPath: dir) else { continue }
+            for name in names where name.hasSuffix(".jsonl") {
+                guard let attrs = try? fm.attributesOfItem(atPath: dir + "/" + name),
+                      (attrs[.type] as? FileAttributeType) == .typeRegular,
+                      let created = attrs[.creationDate] as? Date, let modified = attrs[.modificationDate] as? Date else { continue }
+                let delta = created.timeIntervalSince(processStart)
+                if delta >= -slack, delta <= window {
+                    candidates.append(TranscriptMatch(path: dir + "/" + name, modified: modified, delta: delta))
+                }
+            }
+        }
+        let sorted = candidates.sorted { abs($0.delta) < abs($1.delta) }
+        guard let best = sorted.first else { return nil }
+        if sorted.count > 1, abs(sorted[1].delta) - abs(best.delta) < tie { return nil }
+        return best
+    }
+
+    /// Claude Code names the folder after the cwd with `/` and `.` (newer versions: every UTF-16 code
+    /// unit that is not an ASCII letter or digit, as JavaScript's `replace(/[^a-zA-Z0-9]/g, "-")`)
+    /// turned into `-`.
+    static func folderNames(_ cwd: String) -> [String] {
+        let dots = String(cwd.map { $0 == "/" || $0 == "." ? "-" : $0 })
+        let all = String(cwd.utf16.map { u -> Character in
+            let alnum = (u >= 48 && u <= 57) || (u >= 65 && u <= 90) || (u >= 97 && u <= 122)
+            return alnum ? Character(UnicodeScalar(UInt8(u))) : "-"
+        })
+        return dots == all ? [dots] : [dots, all]
+    }
+}
+
+// MARK: - Classifier
+
+enum RunningClassifier {
+    static func classify(_ snap: ProcessSnapshot,
+                         ledger: ActivityLedger = ActivityLedger(),
+                         transcripts: TranscriptActivityReading = NoTranscriptActivity(),
+                         settings: RunningSettings = RunningSettings(),
+                         context: RunningContext = RunningContext(),
+                         now: Date? = nil) -> [RunningItem] {
+        Pass(snap: snap, ledger: ledger, transcripts: transcripts, settings: settings, context: context,
+             now: now ?? snap.takenAt).run()
+    }
+
+    // MARK: Recognizers
+
+    /// The agent app a process belongs to (its main process or a helper inside its bundle).
+    static func agentApp(_ args: String) -> String? {
+        guard args.contains(".app/"), let (name, kind) = ToolRecognizer.match(args), kind == .agent else { return nil }
+        return name
+    }
+
+    static let interpreters: Set<String> = ["node", "bun", "deno"]
+
+    /// An agent CLI session: `claude`, `codex`, or node running their package. Stricter than
+    /// `ToolRecognizer`, which also names a process by a later word on its command line.
+    static func agentCLI(_ args: String) -> String? {
+        let words = commandWords(args)
+        guard let first = words.first else { return nil }
+        let exe = (first as NSString).lastPathComponent
+        let script = words.count > 1 ? words[1] : ""
+        let lowerScript = script.lowercased()
+        if exe == "claude" { return "Claude Code" }
+        if exe == "codex" { return "Codex" }
+        if interpreters.contains(exe) {
+            let base = (script as NSString).lastPathComponent
+            if base == "claude" || lowerScript.contains("@anthropic-ai/claude-code/") || lowerScript.contains("/claude-code/cli") {
+                return "Claude Code"
+            }
+            if base == "codex" || lowerScript.contains("@openai/codex/") { return "Codex" }
+        }
+        return nil
+    }
+
+    /// The command line split into words, keeping `Application Support` in one word
+    /// (`/Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --flag`).
+    static func commandWords(_ args: String) -> [String] {
+        let joiner: Character = "\u{1}"
+        let protected = args.replacingOccurrences(of: "Application Support/", with: "Application\(joiner)Support/")
+        return protected.split(separator: " ").map { String($0).replacingOccurrences(of: String(joiner), with: " ") }
+    }
+
+    /// Executables of the system: never spinning orphans.
+    static let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/Library/Apple/"]
+
+    /// Inside an app, app extension or framework bundle: apps and their helpers have ppid 1 too.
+    static func isBundled(_ executable: String) -> Bool {
+        executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
+    }
+
+    /// Pagers and editors: always waiting for someone.
+    static let waitingCommands: Set<String> = ["less", "more", "most", "man", "vim", "vi", "nvim", "nano", "emacs", "pico"]
+    /// Commands that may be waiting for a password, or may just be working.
+    static let promptCommands: Set<String> = ["ssh", "sudo", "su", "gpg", "gpg2", "pinentry", "pinentry-mac", "passwd"]
+
+    /// What an agent starts a stdio MCP server with.
+    static let stdioRunners: Set<String> = ["node", "npx", "uvx", "uv", "python", "python3", "bun", "bunx", "deno", "docker", "pnpm"]
+
+    /// `npx` itself, or `npm exec`, which is how npm 7+ shows an `npx` run in `ps`.
+    static func isNpx(_ args: String) -> Bool {
+        let words = commandWords(args)
+        guard let first = words.first else { return false }
+        let exe = (first as NSString).lastPathComponent
+        return exe == "npx" || (exe == "npm" && words.count > 1 && words[1] == "exec")
+    }
+
+    /// Editors count as agents only through their agent processes (SPEC §15.1): what runs below their
+    /// terminal, and their own helpers, has no agent ancestry.
+    static let editors: Set<String> = ["Cursor", "VS Code", "Windsurf"]
+
+    static let shells: Set<String> = ["sh", "zsh", "bash", "fish", "dash", "tcsh", "csh", "ksh", "nu", "-sh", "-zsh", "-bash", "-fish"]
+
+    /// Executables of an orphan's first word that are inside a bundle: everything before the first
+    /// option, so a path with spaces (`/Applications/Some Editor.app/…/Some Editor Helper --type=x`)
+    /// is still seen whole. An argument that is a bundle path also counts (conservative).
+    static func isBundledCommand(_ args: String) -> Bool {
+        guard args.hasPrefix("/") else { return false }
+        let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
+        return isBundled(head)
+    }
+
+    static let launchers: Set<String> = ["node", "npx", "npm", "exec", "uvx", "uv", "run", "tool", "python", "python3",
+                                         "bun", "bunx", "deno", "pnpm", "dlx", "yarn", "pipx", "env"]
+
+    /// Shown name of a command word: the package for `…/node_modules/<pkg>/…`, else the basename,
+    /// without an npm version (`example-mcp@1.2.3` → `example-mcp`).
+    static func displayName(_ word: String) -> String {
+        var w = word
+        if let r = w.range(of: "/node_modules/", options: .backwards) {
+            var rest = String(w[r.upperBound...])
+            if rest.hasPrefix(".bin/") { rest = String(rest.dropFirst(5)) }
+            let parts = rest.split(separator: "/").map(String.init)
+            if let head = parts.first {
+                w = head.hasPrefix("@") && parts.count > 1 ? head + "/" + parts[1] : head
+            }
+        } else if w.contains("/"), !w.contains("://"), !w.hasPrefix("@") {
+            w = (w as NSString).lastPathComponent
+        }
+        if let at = w.lastIndex(of: "@"), at != w.startIndex, !w.contains("://") {
+            w = String(w[..<at])
+        }
+        return w
+    }
+
+    /// MCP server by command (SPEC §15.2 c).
+    /// Only the executable and the package or script it runs are looked at, never other arguments
+    /// (`uv run pytest tests/test_mcp.py` is not a server).
+    static func looksLikeMCP(_ args: String) -> Bool {
+        let words = commandWords(args)
+        guard let first = words.first else { return false }
+        let exe = displayName(first).lowercased()
+        var checked = [exe]
+        if let pkg = packageWord(words) { checked.append(displayName(pkg).lowercased()) }
+        for w in checked {
+            if w.hasPrefix("@modelcontextprotocol/") || w == "mcp" || w.hasSuffix("/mcp") || w.hasPrefix("mcp-") || w.hasSuffix("-mcp")
+                || w.hasSuffix("_mcp") || w.contains("-mcp-") || w.contains("mcp-server") || w.contains("mcp-proxy") {
+                return true
+            }
+        }
+        // `uvx <pkg>` / `uv tool run <pkg>`: any package with "mcp" in its name.
+        let isUVTool = exe == "uvx" || (exe == "uv" && words.count > 2 && words[1] == "tool" && words[2] == "run")
+        if isUVTool, let pkg = packageWord(words), displayName(pkg).lowercased().contains("mcp") { return true }
+        return false
+    }
+
+    /// Options of launchers that take a value (`uvx --from <spec> <tool>`).
+    static let launcherOptionsWithValue: Set<String> = ["--from", "--with", "--python", "-p", "--package", "--prefix", "-c"]
+
+    /// The first word after the launchers and their options: the package or script that runs.
+    static func packageWord(_ words: [String]) -> String? {
+        var i = 0
+        while i < words.count {
+            let w = words[i]
+            if w.hasPrefix("-") {
+                i += launcherOptionsWithValue.contains(w) ? 2 : 1
+            } else if launchers.contains(displayName(w).lowercased()) {
+                i += 1
+            } else {
+                return i == 0 ? nil : w
+            }
+        }
+        return nil
+    }
+
+    /// The same server started several times gets the same key: launchers and flags dropped, paths
+    /// and packages by name, secrets masked.
+    static func mcpKey(_ args: String) -> (key: String, title: String) {
+        var words = commandWords(SecretMasker.mask(args))
+        while let first = words.first, launchers.contains(displayName(first).lowercased()) || first.hasPrefix("-") {
+            words.removeFirst()
+        }
+        let names = words.map { $0.hasPrefix("-") ? $0 : displayName($0) }
+        let title = names.first { !$0.hasPrefix("-") } ?? ProcessTable.executableName(args)
+        return (names.joined(separator: " "), title)
+    }
+
+    static func isLongRunner(_ args: String) -> Bool {
+        let words = Set(args.split(separator: " ").map { $0.lowercased() })
+        if !words.isDisjoint(with: ["--watch", "watch", "--watchall", "-w", "--follow"]) { return true }
+        return ProcessTable.executableName(args) == "tail" && words.contains("-f")
+    }
+
+    // MARK: Pass
+
+    private struct Pass {
+        let snap: ProcessSnapshot
+        let ledger: ActivityLedger
+        let transcripts: TranscriptActivityReading
+        let settings: RunningSettings
+        let context: RunningContext
+        let now: Date
+
+        enum Owner { case session(Int32), app(String), orphan, unrelated }
+
+        func run() -> [RunningItem] {
+            let procs = snap.processes.filter { $0.value.uid == snap.uid && $0.key > 1 }
+            var excluded: Set<Int32> = [1, context.selfPID]
+            for p in snap.chain(from: context.selfPID) { excluded.insert(p.pid) }
+            // Every process of an agent app or editor (never listed), and those that count as agents.
+            let apps = procs.compactMapValues { RunningClassifier.agentApp($0.args) }
+            let agentApps = apps.filter { !RunningClassifier.editors.contains($0.value) }
+
+            // a) Sessions: agent CLI processes with no agent CLI above them.
+            var sessionAgent: [Int32: String] = [:]
+            for (pid, p) in procs where !excluded.contains(pid) && apps[pid] == nil {
+                if let agent = RunningClassifier.agentCLI(p.args) { sessionAgent[pid] = agent }
+            }
+            let sessions = Set(sessionAgent.keys.filter { pid in
+                !snap.chain(from: pid).dropFirst().contains { sessionAgent[$0.pid] != nil }
+            })
+
+            func owner(of pid: Int32) -> Owner {
+                let chain = snap.chain(from: pid)
+                for up in chain.dropFirst() {
+                    if sessions.contains(up.pid) { return .session(up.pid) }
+                    if let app = agentApps[up.pid] { return .app(app) }
+                    if apps[up.pid] != nil { return .unrelated }   // an editor's terminal or helper
+                }
+                guard let p = procs[pid], isOrphan(p) else { return .unrelated }
+                return .orphan
+            }
+
+            // A transcript belongs to the closest of the sessions that would match it, never to two.
+            var matches: [Int32: TranscriptMatch] = [:]
+            for pid in sessions where sessionAgent[pid] == "Claude Code" {
+                if let p = procs[pid], let cwd = p.cwd, let m = transcripts.match(cwd: cwd, processStart: p.start) { matches[pid] = m }
+            }
+            var transcriptActivity: [Int32: Date] = [:]
+            for (_, group) in Dictionary(grouping: matches, by: { $0.value.path }) {
+                let sorted = group.sorted { abs($0.value.delta) < abs($1.value.delta) }
+                if sorted.count > 1, abs(sorted[1].value.delta) - abs(sorted[0].value.delta) < 1 { continue }
+                transcriptActivity[sorted[0].key] = sorted[0].value.modified
+            }
+
+            var items: [RunningItem] = []
+            var sessionItems: [Int32: RunningItem] = [:]
+            for pid in sessions.sorted() {
+                guard let p = procs[pid] else { continue }
+                let holder = heldBy(pid, apps: apps)
+                var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
+                item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
+                sessionItems[pid] = item
+                items.append(item)
+            }
+
+            // c) MCP servers: topmost MCP process of each chain.
+            var mcpRoots: [Int32] = []
+            var mcpTrees = Set<Int32>()
+            for (pid, p) in procs where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil {
+                let parentIsSession = sessions.contains(p.ppid)
+                let runner = RunningClassifier.stdioRunners.contains(p.executableName) || RunningClassifier.isNpx(p.args)
+                let stdioChild = parentIsSession && runner && snap.ports(of: pid).isEmpty
+                guard RunningClassifier.looksLikeMCP(p.args) || stdioChild else { continue }
+                var aboveIsMCP = false
+                for up in snap.chain(from: pid).dropFirst() {
+                    if sessionAgent[up.pid] != nil || apps[up.pid] != nil { break }
+                    if RunningClassifier.looksLikeMCP(up.args) { aboveIsMCP = true; break }
+                }
+                if !aboveIsMCP { mcpRoots.append(pid) }
+            }
+            for pid in mcpRoots {
+                for d in subtree(procs[pid]!, stopAt: sessions) { mcpTrees.insert(d.pid) }
+            }
+            var mcpInfo: [Int32: (key: String, title: String, owner: Owner)] = [:]
+            var keyCount: [String: Int] = [:]
+            var appCopies: [String: Int] = [:]
+            for pid in mcpRoots {
+                let o = owner(of: pid)
+                if case .unrelated = o { continue }
+                let k = RunningClassifier.mcpKey(procs[pid]!.args)
+                mcpInfo[pid] = (k.key, k.title, o)
+                keyCount[k.key, default: 0] += 1
+                if case .app(let app) = o { appCopies[app + "\u{0}" + k.key, default: 0] += 1 }
+            }
+            for pid in mcpInfo.keys.sorted() {
+                let info = mcpInfo[pid]!
+                let p = procs[pid]!
+                var item = baseItem(p, group: .mcpServer, title: info.title, stopAt: sessions)
+                item.groupKey = info.key
+                item.copies = keyCount[info.key] ?? 1
+                switch info.owner {
+                case .session(let s):
+                    let session = sessionItems[s]!
+                    item.sessionID = session.id
+                    item.agent = session.title
+                    item.canStop = false
+                    if session.safety == .review { item.safety = .review; item.reason = .followsSession }
+                    else { item.safety = .keep; item.reason = .usedByLiveSession }
+                case .app(let app):
+                    item.agent = app
+                    item.safety = .keep
+                    item.canStop = false
+                    let n = appCopies[app + "\u{0}" + info.key] ?? 1
+                    if n > 1 {
+                        item.reason = .extraCopies(app: app, copies: n)
+                        item.hint = "Quit and reopen \(app) to clear the extra copies"
+                    } else {
+                        item.reason = .heldByApp(app: app)
+                    }
+                case .orphan:
+                    item.safety = .safe
+                    item.reason = .sessionEnded
+                case .unrelated:
+                    continue
+                }
+                items.append(item)
+            }
+
+            // d) Dev servers: the topmost listening process of each chain, outside MCP trees.
+            let listening = Set(procs.keys.filter { pid in
+                !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil && !mcpTrees.contains(pid)
+                    && !snap.ports(of: pid).isEmpty
+            })
+            var devTrees = Set<Int32>()
+            for (pid, listener) in procs.sorted(by: { $0.key < $1.key }) where listening.contains(pid) {
+                guard let port = snap.ports(of: pid).first, !devTrees.contains(pid),
+                      !snap.chain(from: pid).dropFirst().contains(where: { listening.contains($0.pid) }) else { continue }
+                var o = owner(of: pid)
+                var p = listener
+                if case .unrelated = o, let top = snap.chain(from: pid).last, top.pid != pid, let topProc = procs[top.pid],
+                   !excluded.contains(top.pid), isOrphan(topProc) {
+                    // `npm run dev` left behind: npm (or its shell) is the orphan, its child listens. The
+                    // row is the orphan, with the listener in its tree.
+                    o = .orphan
+                    p = topProc
+                }
+                if case .orphan = o, devTrees.contains(p.pid) { continue }
+                var item = baseItem(p, group: .devServer, title: devTitle(p), stopAt: sessions)
+                let cwd = listener.cwd ?? p.cwd
+                let gone = cwd.map { !context.folderExists($0) } ?? false
+                switch o {
+                case .session(let s):
+                    let session = sessionItems[s]!
+                    item.sessionID = session.id
+                    item.agent = session.title
+                    if gone { item.safety = .safe; item.reason = .folderGone(port: port) }
+                    else if session.safety == .review {
+                        item.safety = .review
+                        item.reason = .leftRunning(agent: session.title, port: port, age: now.timeIntervalSince(p.start))
+                    } else { item.safety = .keep; item.reason = .usedByLiveSession }
+                case .app(let app):
+                    item.agent = app
+                    if gone { item.safety = .safe; item.reason = .folderGone(port: port) }
+                    else { item.safety = .keep; item.reason = .heldByApp(app: app) }
+                case .orphan:
+                    guard let cwd, inAgentFolder(cwd) else { continue }
+                    if gone { item.safety = .safe; item.reason = .folderGone(port: port) }
+                    else { item.safety = .review; item.reason = .leftRunning(agent: nil, port: port, age: now.timeIntervalSince(p.start)) }
+                case .unrelated:
+                    continue
+                }
+                for d in subtree(p, stopAt: sessions) { devTrees.insert(d.pid) }
+                items.append(item)
+            }
+
+            // b) Stuck tasks under sessions.
+            for s in sessions.sorted() {
+                let session = sessionItems[s]!
+                for d in snap.descendants(of: s).sorted(by: { $0.pid < $1.pid })
+                where !mcpTrees.contains(d.pid) && !devTrees.contains(d.pid) && !excluded.contains(d.pid) && apps[d.pid] == nil {
+                    guard let reason = taskReason(d) else { continue }
+                    var item = baseItem(d, group: .task, title: d.executableName)
+                    item.sessionID = session.id
+                    item.agent = session.title
+                    item.safety = .review
+                    item.reason = reason
+                    items.append(item)
+                }
+            }
+
+            // b) Spinning orphans (SPEC §15.1): a command-line tool left running after its parent exited.
+            for (pid, p) in procs.sorted(by: { $0.key < $1.key })
+            where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil
+                && !mcpTrees.contains(pid) && !devTrees.contains(pid) {
+                guard let (spin, place) = spinningOrphan(p) else { continue }
+                var item = baseItem(p, group: .task, title: p.executableName)
+                item.safety = .review
+                item.reason = .spinningOrphan(duration: spin, place: place)
+                items.append(item)
+            }
+
+            // f) Sleep blockers held by agents and their children, or by a simulator.
+            var seenBlockers = Set<String>()
+            for a in snap.sleepAssertions where SleepAssertion.preventsSleep.contains(a.type) {
+                guard let p = procs[a.ownerPID] ?? procs[a.pid] else { continue }
+                let chain = snap.chain(from: p.pid)
+                var ownerName: String?
+                if chain.contains(where: { $0.executableName == "launchd_sim" || $0.args.contains("/Simulator.app/") }) {
+                    ownerName = "Simulator"
+                } else if let s = chain.first(where: { sessions.contains($0.pid) }) {
+                    ownerName = sessionAgent[s.pid]
+                } else if let app = chain.lazy.compactMap({ agentApps[$0.pid] }).first {
+                    ownerName = app
+                }
+                guard let name = ownerName, seenBlockers.insert("\(p.pid)").inserted else { continue }
+                var item = baseItem(p, group: .sleepBlocker, title: name)
+                // The same process may also have a row of its own: the id must differ.
+                item.id = "sleep:" + item.id
+                item.duration = snap.sleepAssertions.filter { $0.ownerPID == p.pid && SleepAssertion.preventsSleep.contains($0.type) }
+                    .compactMap(\.age).max()
+                item.agent = name
+                item.safety = .keep
+                item.canStop = false
+                item.reason = .keepsAwake(owner: name, duration: item.duration)
+                item.hint = name == "Simulator" ? "Shut down the simulator to release it" : "Quit \(name) to release it"
+                items.append(item)
+            }
+            return items
+        }
+
+        // MARK: Rows
+
+        /// The process and its descendants, without the subtree of any process in `stopAt` (a session
+        /// started below an MCP server is not part of that server).
+        func subtree(_ p: RunningProcess, stopAt: Set<Int32> = []) -> [RunningProcess] {
+            var out = [p]
+            var queue = snap.children[p.pid] ?? []
+            var seen: Set<Int32> = [p.pid]
+            while !queue.isEmpty {
+                let next = queue.removeFirst()
+                guard seen.insert(next).inserted, !stopAt.contains(next), let child = snap.processes[next] else { continue }
+                out.append(child)
+                queue.append(contentsOf: snap.children[next] ?? [])
+            }
+            return out
+        }
+
+        func baseItem(_ p: RunningProcess, group: RunningGroup, title: String, stopAt: Set<Int32> = []) -> RunningItem {
+            let tree = subtree(p, stopAt: stopAt)
+            return RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
+                               identity: p.identity, pgid: p.pgid, title: title, command: p.maskedArgs, cwd: p.cwd,
+                               ports: Array(Set(tree.flatMap { snap.ports(of: $0.pid) })).sorted(),
+                               rssBytes: tree.reduce(0) { $0 + $1.rssBytes }, cpuTime: tree.reduce(0) { $0 + $1.cpuTime },
+                               processCount: tree.count, agent: nil, heldBy: nil, sessionID: nil, groupKey: nil,
+                               copies: 1, canStop: true, hint: nil)
+        }
+
+        /// The app or editor that started the session itself; nil when a shell (a terminal, an editor's
+        /// built-in terminal) is in between, or when there is no app.
+        func heldBy(_ pid: Int32, apps: [Int32: String]) -> String? {
+            for up in snap.chain(from: pid).dropFirst() {
+                if let app = apps[up.pid] { return app }
+                if RunningClassifier.shells.contains(up.executableName) { return nil }
+            }
+            return nil
+        }
+
+        /// SPEC §4 invariant 17: the session has its own process group, never shared with the app or
+        /// the shell above it. A terminal session's group is led by the agent CLI itself; an app's may be
+        /// led by the helper it starts for that session only (`disclaimer --pgroup`).
+        func ownsGroup(_ p: RunningProcess, heldBy app: String?, apps: [Int32: String]) -> Bool {
+            let sharing = snap.chain(from: p.pid).dropFirst().filter { $0.pgid == p.pgid }
+            if app == nil { return p.pgid == p.pid && sharing.isEmpty }
+            guard sharing.allSatisfy({ apps[$0.pid] != nil && $0.executableName == "disclaimer" }) else { return false }
+            return p.pgid == p.pid || sharing.contains { $0.pid == p.pgid }
+        }
+
+        func sessionItem(_ p: RunningProcess, agent: String, heldBy app: String?, transcript: Date?) -> RunningItem {
+            var item = baseItem(p, group: .session, title: agent)
+            item.agent = agent
+            item.heldBy = app
+            item.canStop = app == nil
+            if let app { item.hint = "Quit and reopen \(app) to end its sessions" }
+            let idle = TimeInterval(settings.idleHours) * 3600
+            let children = item.processCount - 1
+
+            var last = ledger.entry(p.identity)?.lastProgress
+            if let t = transcript { last = max(last ?? t, t) }
+            if let last {
+                let ago = max(0, now.timeIntervalSince(last))
+                if ago < idle { item.safety = .keep; item.reason = .activeRecently(ago: ago) }
+                else { item.safety = .review; item.reason = .noActivity(duration: ago, rssBytes: item.rssBytes, children: children) }
+                return item
+            }
+            if let quiet = ledger.quietSince(p.identity, now: now), now.timeIntervalSince(quiet) >= idle {
+                item.safety = .review
+                item.reason = .noActivity(duration: now.timeIntervalSince(quiet), rssBytes: item.rssBytes, children: children)
+                return item
+            }
+            let age = max(0, now.timeIntervalSince(p.start))
+            if age < idle { item.safety = .keep; item.reason = .startedRecently(age: age) }
+            else { item.safety = .review; item.reason = .activityUnknown(age: age) }
+            return item
+        }
+
+        func taskReason(_ d: RunningProcess) -> RunningReason? {
+            let exe = d.executableName
+            if RunningClassifier.waitingCommands.contains(exe) || d.stat.hasPrefix("T") {
+                return .waitingForInput(command: exe)
+            }
+            // ssh, sudo, gpg… also run briefly without asking anything: only after a quiet minute.
+            if RunningClassifier.promptCommands.contains(exe) {
+                guard let quiet = ledger.quietSince(d.identity, now: now), now.timeIntervalSince(quiet) >= 60 else { return nil }
+                return .waitingForInput(command: exe)
+            }
+            // Only leaves: a shell or npm waiting for its child is not stuck itself.
+            guard (snap.children[d.pid] ?? []).isEmpty else { return nil }
+            if let spin = ledger.cpuShare(d, now: now), spin.share >= ActivityLedger.spinShare {
+                return .spinning(duration: spin.over)
+            }
+            guard let quiet = ledger.quietSince(d.identity, now: now) else { return nil }
+            let quietFor = now.timeIntervalSince(quiet)
+            if RunningClassifier.isNpx(d.args), quietFor >= 60 { return .waitingForInput(command: "npx") }
+            if quietFor >= TimeInterval(settings.stuckMinutes) * 60, !RunningClassifier.isLongRunner(d.args) {
+                return .noProgress(duration: quietFor)
+            }
+            return nil
+        }
+
+        /// Every condition of SPEC §15.1 "Spinning orphan", or nil.
+        func spinningOrphan(_ p: RunningProcess) -> (TimeInterval, OrphanPlace)? {
+            guard p.uid == snap.uid, p.tty == nil, isOrphan(p) else { return nil }
+            let words = RunningClassifier.commandWords(p.args)
+            let exe = words.first ?? ""
+            let paths = [p.cwd ?? "", exe] + words.dropFirst().map { word -> String in
+                // --flag=/path → /path
+                if word.hasPrefix("-"), let eq = word.firstIndex(of: "=") { return String(word[word.index(after: eq)...]) }
+                return word
+            }
+            let place: OrphanPlace
+            if paths.contains(where: isTemporary) { place = .temporaryFolder }
+            else if paths.contains(where: { $0.hasPrefix("/") && inAgentFolder($0) }) { place = .projectFolder }
+            else { return nil }
+            guard let spin = ledger.cpuShare(p, now: now, window: ActivityLedger.orphanSpinWindow, lifetime: false),
+                  spin.share >= ActivityLedger.spinShare else { return nil }
+            return (spin.over, place)
+        }
+
+        /// SPEC §15.1 "Orphan": its own parent is launchd, and it is not a launchd job, an app or
+        /// bundle helper, or a system program (all of which have ppid 1 too).
+        func isOrphan(_ p: RunningProcess) -> Bool {
+            guard p.ppid == 1, !snap.launchdJobPIDs.contains(p.pid), !RunningClassifier.isBundledCommand(p.args) else { return false }
+            return !RunningClassifier.systemPrefixes.contains { p.args.hasPrefix($0) }
+        }
+
+        func isTemporary(_ path: String) -> Bool {
+            guard path.hasPrefix("/") else { return false }
+            if path == "/tmp" || path.hasPrefix("/tmp/") || path == "/private/tmp" || path.hasPrefix("/private/tmp/") { return true }
+            // /private/var/folders/<a>/<b>/T/… (and /var/folders/… without /private)
+            let parts = path.split(separator: "/").map(String.init)
+            let start = parts.first == "private" ? 1 : 0
+            if parts.count > start + 4, parts[start] == "var", parts[start + 1] == "folders", parts[start + 4] == "T" { return true }
+            return context.temporaryFolders.contains { t in
+                let root = t.hasSuffix("/") ? String(t.dropLast()) : t
+                return !root.isEmpty && (path == root || path.hasPrefix(root + "/"))
+            }
+        }
+
+        /// From the masked command, skipping `VAR=value` words, so a title never shows a secret.
+        func devTitle(_ p: RunningProcess) -> String {
+            let words = RunningClassifier.commandWords(p.maskedArgs).filter { !$0.contains("=") || $0.hasPrefix("/") }
+            return RunningClassifier.packageWord(words).map(RunningClassifier.displayName) ?? p.executableName
+        }
+
+        func inAgentFolder(_ cwd: String) -> Bool {
+            if cwd.hasPrefix("/private/tmp/claude-") || cwd.hasPrefix("/tmp/claude-") { return true }
+            return context.agentFolders.contains { f in
+                let root = f.hasSuffix("/") ? String(f.dropLast()) : f
+                return cwd == root || cwd.hasPrefix(root + "/")
+            }
+        }
+    }
+}
+
+// MARK: - Formatting (English; the UI localizes in its own layer)
+
+enum RunningFormat {
+    static func duration(_ seconds: TimeInterval) -> String {
+        let s = max(0, seconds)
+        if s < 3600 { return "\(max(1, Int(s / 60))) min" }
+        if s < 48 * 3600 { return "\(Int(s / 3600)) h" }
+        return "\(Int(s / 86_400)) d"
+    }
+
+    static func bytes(_ n: Int64) -> String {
+        ByteCountFormatter.string(fromByteCount: n, countStyle: .memory)
+    }
+}
