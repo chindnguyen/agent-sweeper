@@ -236,18 +236,22 @@ struct ActivityLedger: Equatable {
         return e.lastProgress ?? e.firstSeen
     }
 
-    /// CPU time used over the last hour: since the newest sample at least an hour old, or the whole
-    /// life of a process younger than an hour. A process seen for less than an hour gets what it used
-    /// since it was first seen (a lower bound); nil when it was first seen in this very snapshot and
-    /// is older than that, since nothing is known yet.
+    /// CPU time used over the last hour: the whole life of a process younger than an hour; otherwise
+    /// from the newest sample at least an hour old, scaled to one hour (background reads are 15 min
+    /// apart, so that sample can be older). nil while the app has watched an older process for less
+    /// than `minHourCoverage`: a shorter span would understate it.
     func cpuLastHour(_ p: RunningProcess, now: Date) -> TimeInterval? {
         let start = now.addingTimeInterval(-Self.hourWindow)
         if p.start >= start { return p.cpuTime }
         guard let e = entries[p.identity] else { return nil }
         let base = e.samples.last(where: { $0.at <= start }) ?? e.samples.first
-        guard let b = base, b.at < now else { return nil }
-        return max(0, p.cpuTime - b.cpu)
+        guard let b = base, now.timeIntervalSince(b.at) >= Self.minHourCoverage else { return nil }
+        let span = now.timeIntervalSince(b.at)
+        return max(0, p.cpuTime - b.cpu) * min(1, Self.hourWindow / span)
     }
+
+    /// How long a process must have been watched before its CPU over the last hour is shown.
+    static let minHourCoverage: TimeInterval = 50 * 60
 
     /// Average share of one core over at least `window`, and over how long: from the samples, or (only
     /// when `lifetime` allows it) from the whole life of the process when no sample is old enough.

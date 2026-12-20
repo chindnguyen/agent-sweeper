@@ -36,8 +36,15 @@ struct RunningOverview: Equatable {
     /// Something to show: a row to stop or a sleep blocker.
     var isEmpty: Bool { rows.isEmpty && blockers.isEmpty }
 
-    static func make(_ state: RunningState, bootedSimulators: Int = 0) -> RunningOverview {
-        let stoppable = state.items.filter { $0.safety != .keep && $0.process?.group != .sleepBlocker }
+    /// Docker is read only on its page: stacks older than this are left out of the card and the
+    /// menu line, which show no age (the page does).
+    static let dockerFreshness: TimeInterval = 3600
+
+    static func make(_ state: RunningState, bootedSimulators: Int = 0, now: Date = Date()) -> RunningOverview {
+        let dockerFresh = state.dockerAt.map { now.timeIntervalSince($0) <= dockerFreshness } ?? false
+        let stoppable = state.items.filter {
+            $0.safety != .keep && $0.process?.group != .sleepBlocker && ($0.docker == nil || dockerFresh)
+        }
         let scoped = RunningState(items: stoppable, problem: nil, docker: nil, at: state.at)
         // Rows a listed session started are inside it: its RSS and CPU already hold them.
         let sessions = Set(stoppable.compactMap { $0.process?.group == .session ? $0.process?.id : nil })
@@ -46,9 +53,11 @@ struct RunningOverview: Equatable {
             return !sessions.contains(s)
         }
         let cpus = top.compactMap { $0.process?.cpuLastHour }
-        let blockers = state.items.compactMap { i -> String? in
-            guard let p = i.process, p.group == .sleepBlocker else { return nil }
-            return [i.reason, p.hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+        var blockers: [String] = []
+        for i in state.items {
+            guard let p = i.process, p.group == .sleepBlocker else { continue }
+            let text = [i.reason, p.hint].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+            if !blockers.contains(text) { blockers.append(text) }   // two helpers of one app: one line
         }
         return RunningOverview(ramBytes: scoped.reclaimableBytes, processes: scoped.processCount,
                                stacks: scoped.dockerStacks,

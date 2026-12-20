@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "RAM held by what can be stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM đang bị giữ bởi những gì có thể dừng"
+          }
+        }
+      }
+    },
     "Running now": {
       "extractionState": "manual",
       "localizations": {

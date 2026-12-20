@@ -24,7 +24,7 @@ When something can be stopped, the Overview shows a **Running now** card: the RA
 
 The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes". Click it to open the pages.
 
-The CPU figure covers the last hour. Right after the app starts it only knows what a process used since it was first seen, and shows "—" until a second reading. What runs is read again with each scan, every 15 minutes with the disk check, and every 10 seconds while a page is open.
+The CPU figure covers the last hour. For a process that started before the app did, it shows "—" for about the first 50 minutes, until the app has watched it long enough. Docker stacks appear on the card only for an hour after the Docker page last read them. What runs is read again with each scan, every 15 minutes with the disk check, and every 10 seconds while a page is open.
 
 ## Stopping
 

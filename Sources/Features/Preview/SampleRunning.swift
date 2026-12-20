@@ -86,6 +86,7 @@ extension SampleScanProvider {
                                 workingDir: nil, repoPath: web, startedAt: started, safety: .review,
                                 reason: .running(since: started, tiedTo: "web-app", now: now),
                                 socket: home + "/.docker/run/docker.sock")
-        return RunningState(items: items + [RunningScanner.item(stack)], problem: nil, docker: .running([stack]), at: now)
+        return RunningState(items: items + [RunningScanner.item(stack)], problem: nil, docker: .running([stack]), at: now,
+                            dockerAt: now)
     }
 }

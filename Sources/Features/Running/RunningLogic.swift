@@ -93,10 +93,13 @@ struct RunningState: Equatable {
     /// nil while Docker has not been read in this session (it is read only on the Docker page).
     var docker: DockerState?
     var at: Date
+    /// When Docker was last read (its stacks are carried over between reads that skip it).
+    var dockerAt: Date? = nil
 
     static func == (a: RunningState, b: RunningState) -> Bool {
         a.items.map(\.id) == b.items.map(\.id) && a.items.map(\.safety) == b.items.map(\.safety)
             && a.items.map(\.bytes) == b.items.map(\.bytes) && a.problem == b.problem && a.docker == b.docker && a.at == b.at
+            && a.dockerAt == b.dockerAt
     }
 
     func items(on page: RunningPage) -> [CleanItem] { items.filter(page.contains) }

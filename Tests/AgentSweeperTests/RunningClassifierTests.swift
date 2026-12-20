@@ -695,10 +695,14 @@ final class ActivityLedgerTests: XCTestCase {
         XCTAssertNil(l.cpuLastHour(p(first), now: t0), "seen once and older than an hour: unknown")
         let second = snap(1_200, cpu: 40, start: start)
         l = l.recording(second)
-        XCTAssertEqual(l.cpuLastHour(p(second), now: t0.addingTimeInterval(1_200)), 30, "since first seen, under an hour")
+        XCTAssertNil(l.cpuLastHour(p(second), now: t0.addingTimeInterval(1_200)), "watched for 20 min only: unknown")
         let third = snap(4_800, cpu: 100, start: start)
         l = l.recording(third)
         XCTAssertEqual(l.cpuLastHour(p(third), now: t0.addingTimeInterval(4_800)), 60, "since the sample an hour back")
+        // Reads 15 min apart: the base sample is 75 min back: 125 s scaled to one hour.
+        let fourth = snap(5_700, cpu: 165, start: start)
+        l = l.recording(fourth)
+        XCTAssertEqual(l.cpuLastHour(p(fourth), now: t0.addingTimeInterval(5_700))!, 100, accuracy: 0.001)
         let young = snap(0, cpu: 7, start: t0.addingTimeInterval(-600))
         XCTAssertEqual(ActivityLedger().cpuLastHour(p(young), now: t0), 7, "younger than an hour: its whole life")
     }

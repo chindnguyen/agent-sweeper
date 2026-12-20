@@ -18,7 +18,7 @@ struct RunningOverviewCard: View {
                     .buttonStyle(.plain).font(Typo.small).foregroundColor(p.accent).pointer()
             }
             HStack(alignment: .top, spacing: 28) {
-                stat(Fmt.bytes(model.ramBytes), L("RAM held by items to review"))
+                stat(Fmt.bytes(model.ramBytes), L("RAM held by what can be stopped"))
                 stat("\(model.processes)", model.processes == 1 ? L("process") : L("processes"))
                 stat(model.cpuLastHour.map { RunningCopy.cpu($0) } ?? "—", L("CPU in the last hour"))
                 if model.bootedSimulators > 0 {
