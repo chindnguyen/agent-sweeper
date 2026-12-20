@@ -16,7 +16,7 @@ enum RunningGroup: String, Codable, CaseIterable {
 enum OrphanPlace: String, Codable {
     case temporaryFolder, projectFolder
 
-    var text: String { self == .temporaryFolder ? "started in a temporary folder" : "started in a project folder" }
+    var text: String { self == .temporaryFolder ? L("started in a temporary folder") : L("started in a project folder") }
 }
 
 /// Why a row is listed, and so its safety. `text` is the English sentence; the UI localizes later.
@@ -52,28 +52,46 @@ enum RunningReason: Hashable, Codable {
     var text: String {
         typealias F = RunningFormat
         switch self {
-        case .activeRecently(let ago): return "Active \(F.duration(ago)) ago"
-        case .startedRecently(let age): return "Started \(F.duration(age)) ago"
+        case .activeRecently(let ago): return L("Active \(F.duration(ago)) ago")
+        case .startedRecently(let age): return L("Started \(F.duration(age)) ago")
         case .noActivity(let d, let rss, let n):
-            return "No activity for \(F.duration(d)) · \(F.bytes(rss)) · \(n) child \(n == 1 ? "process" : "processes")"
-        case .activityUnknown(let age): return "Activity unknown · started \(F.duration(age)) ago"
-        case .waitingForInput(let cmd): return "Waiting for input · \(cmd)"
-        case .noProgress(let d): return "No progress for \(F.duration(d))"
-        case .spinning(let d): return "Using a full CPU core for \(F.duration(d))"
+            return n == 1 ? L("No activity for \(F.duration(d)) · \(F.bytes(rss)) · 1 child process")
+                : L("No activity for \(F.duration(d)) · \(F.bytes(rss)) · \(String(n)) child processes")
+        case .activityUnknown(let age): return L("Activity unknown · started \(F.duration(age)) ago")
+        case .waitingForInput(let cmd): return L("Waiting for input · \(cmd)")
+        case .noProgress(let d): return L("No progress for \(F.duration(d))")
+        case .spinning(let d): return L("Using a full CPU core for \(F.duration(d))")
         case .spinningOrphan(let d, let place):
-            return "Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)"
-        case .sessionEnded: return "Its agent session has ended"
-        case .followsSession: return "Stops with its session"
-        case .usedByLiveSession: return "Used by a live session"
-        case .heldByApp(let app): return "Started by \(app)"
-        case .extraCopies(let app, let n): return "\(n) copies held by \(app)"
-        case .folderGone(let port): return port.map { "Its folder is gone · port \($0)" } ?? "Its folder is gone"
+            return L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
+        case .sessionEnded: return L("Its agent session has ended")
+        case .followsSession: return L("Stops with its session")
+        case .usedByLiveSession: return L("Used by a live session")
+        case .heldByApp(let app): return L("Started by \(app)")
+        case .extraCopies(let app, let n): return L("\(String(n)) copies held by \(app)")
+        case .folderGone(let port): return port.map { L("Its folder is gone · port \(String($0))") } ?? L("Its folder is gone")
         case .leftRunning(let agent, let port, let age):
-            return "Left running by \(agent ?? "an agent") · port \(port) · \(F.duration(age))"
+            return agent.map { L("Left running by \($0) · port \(String(port)) · \(F.duration(age))") }
+                ?? L("Left running by an agent · port \(String(port)) · \(F.duration(age))")
         case .keepsAwake(let owner, let d):
-            return d.map { "\(owner) has kept the Mac awake for \(F.duration($0))" } ?? "\(owner) is keeping the Mac awake"
+            return d.map { L("\(owner) has kept the Mac awake for \(F.duration($0))") } ?? L("\(owner) is keeping the Mac awake")
         }
     }
+}
+
+/// What stopping a row reaches (SPEC §4 invariant 17): the process alone, or the members of its
+/// tree that share its process group. Descendants in another group are never signalled with it.
+struct StopReach: Hashable, Codable {
+    struct Part: Hashable, Codable {
+        var count: Int
+        var rssBytes: Int64
+        var ports: [Int]
+    }
+    /// The process itself.
+    var own: Part
+    /// The process and its descendants in its process group.
+    var group: Part
+    /// Names of descendants that left the group: they keep running after a group stop.
+    var outsideGroup: [String]
 }
 
 /// One row of the Running pages.
@@ -113,6 +131,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var groupScope: Bool = false
     /// Sleep blockers: the longest of the process's assertions.
     var duration: TimeInterval? = nil
+    /// What a stop of this row reaches, for the confirmation sheet; nil when unknown (old data).
+    var reach: StopReach? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -577,7 +597,7 @@ enum RunningClassifier {
                     let n = appCopies[app + "\u{0}" + info.key] ?? 1
                     if n > 1 {
                         item.reason = .extraCopies(app: app, copies: n)
-                        item.hint = "Quit and reopen \(app) to clear the extra copies"
+                        item.hint = L("Quit and reopen \(app) to clear the extra copies")
                     } else {
                         item.reason = .heldByApp(app: app)
                     }
@@ -686,7 +706,7 @@ enum RunningClassifier {
                 item.safety = .keep
                 item.canStop = false
                 item.reason = .keepsAwake(owner: name, duration: item.duration)
-                item.hint = name == "Simulator" ? "Shut down the simulator to release it" : "Quit \(name) to release it"
+                item.hint = name == "Simulator" ? L("Shut down the simulator to release it") : L("Quit \(name) to release it")
                 items.append(item)
             }
             return items
@@ -711,12 +731,19 @@ enum RunningClassifier {
 
         func baseItem(_ p: RunningProcess, group: RunningGroup, title: String, stopAt: Set<Int32> = []) -> RunningItem {
             let tree = subtree(p, stopAt: stopAt)
-            return RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
+            let inGroup = tree.filter { $0.pgid == p.pgid }
+            let reach = StopReach(own: StopReach.Part(count: 1, rssBytes: p.rssBytes, ports: snap.ports(of: p.pid).sorted()),
+                                  group: StopReach.Part(count: inGroup.count, rssBytes: inGroup.reduce(0) { $0 + $1.rssBytes },
+                                                        ports: Array(Set(inGroup.flatMap { snap.ports(of: $0.pid) })).sorted()),
+                                  outsideGroup: tree.filter { $0.pgid != p.pgid }.map(\.executableName))
+            var item = RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
                                identity: p.identity, pgid: p.pgid, title: title, command: p.maskedArgs, cwd: p.cwd,
                                ports: Array(Set(tree.flatMap { snap.ports(of: $0.pid) })).sorted(),
                                rssBytes: tree.reduce(0) { $0 + $1.rssBytes }, cpuTime: tree.reduce(0) { $0 + $1.cpuTime },
                                processCount: tree.count, agent: nil, heldBy: nil, sessionID: nil, groupKey: nil,
                                copies: 1, canStop: true, hint: nil)
+            item.reach = reach
+            return item
         }
 
         /// The app or editor that started the session itself; nil when a shell (a terminal, an editor's
@@ -744,7 +771,7 @@ enum RunningClassifier {
             item.agent = agent
             item.heldBy = app
             item.canStop = app == nil
-            if let app { item.hint = "Quit and reopen \(app) to end its sessions" }
+            if let app { item.hint = L("Quit and reopen \(app) to end its sessions") }
             let idle = TimeInterval(settings.idleHours) * 3600
             let children = item.processCount - 1
 

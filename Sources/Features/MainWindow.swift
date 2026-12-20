@@ -43,6 +43,7 @@ struct MainContent: View {
                 switch store.route {
                 case .overview: OverviewView(store: store)
                 case .category(let c): CategoryPageView(store: store, category: c)
+                case .running(let page): RunningPageView(store: store, page: page)
                 }
             }
             // The gear on every page header opens the Settings popup.
@@ -73,6 +74,18 @@ struct MainContent: View {
                                   store.shutdown?.acknowledged = acked
                                   store.runShutdown()
                               })
+                    .environment(\.palette, p)
+            }
+        }
+        .sheet(isPresented: Binding(get: { store.stop != nil && !isSnapshot },
+                                    set: { if !$0 { store.cancelStop() } })) {
+            if let model = store.stop {
+                StopSheet(model: model, all: store.running?.items ?? [],
+                          onCancel: { store.cancelStop() },
+                          onConfirm: { acked in
+                              store.stop?.acknowledged = acked
+                              store.runStop()
+                          })
                     .environment(\.palette, p)
             }
         }
@@ -173,6 +186,31 @@ struct Sidebar: View {
                 item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
                      value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
             }
+
+            // SPEC §15.4: what agents left running. Hidden while `processes.enabled` is off.
+            if store.runningEnabled {
+                let running = store.running
+                groupHeader(L("Free up RAM & energy"), metric: running.map { Fmt.bytes($0.reclaimableBytes) } ?? "—",
+                            subtitle: L("Processes left running · CPU · battery"))
+                    .help(L("Memory held by what agents left running: safe and to-review rows. Kept rows are not counted."))
+                ForEach(RunningPage.allCases) { page in
+                    item(route: .running(page), icon: page.icon, title: page.title, value: runningValue(page, running),
+                         busy: running == nil && store.isReadingRunning)
+                }
+            }
+        }
+    }
+
+    /// RAM for the process pages, the number of stacks for Docker ("—" until read).
+    private func runningValue(_ page: RunningPage, _ running: RunningState?) -> String {
+        guard let running else { return "—" }
+        let items = running.items(on: page)
+        switch page {
+        case .sessions: return Fmt.bytes(RunningState(items: items, problem: nil, docker: nil, at: running.at).reclaimableBytes)
+        case .mcp, .dev: return "\(items.count)"
+        case .docker:
+            guard case .running? = running.docker else { return "—" }
+            return RunningCopy.stacks(items.count)
         }
     }
 
@@ -323,7 +361,8 @@ enum SidebarWidth {
     static let fitting: CGFloat = {
         // Split into typed steps: older Swift compilers (Xcode 16) time out type-checking it as one expression.
         let categories: [Category] = SweeperStore.agentOrder + Category.fileCategories
-        let titles: [String] = categories.map(CategoryCopy.title)
+        let running: [String] = RunningPage.allCases.map(\.title)
+        let titles: [String] = categories.map(CategoryCopy.title) + running
         let names: [String] = [L("Overview"), L("Settings")] + titles
         let body: NSFont = Typo.nsSans(13)
         let small: NSFont = Typo.nsSans(12)
@@ -335,7 +374,8 @@ enum SidebarWidth {
         let need: CGFloat = ceil(chrome + name + value)
         // Group header: "FREE UP DISK" (mono, tracked) next to a wide figure, inside the same padding.
         let mono: NSFont = Typo.nsMono(10.5, .semibold)
-        let group: CGFloat = (L("Free up disk").uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width
+        let headers: [String] = [L("Free up disk"), L("Free up RAM & energy")]
+        let group: CGFloat = headers.map { ($0.uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width }.max() ?? 0
         let groupNeed: CGFloat = ceil(20 + 20 + group + 8 + value + 6)
         return clamp(max(standard, need, groupNeed))
     }()

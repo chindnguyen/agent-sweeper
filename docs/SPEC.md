@@ -401,7 +401,7 @@ Turning Installers/Screenshots on = adding `installers`/`screenshots` to `enable
 
 Installers and Screenshots (§5.7, §5.8) do **not** scan: subfolders of Downloads/Desktop, `.zip`/`.xip`/`.iso` files, photos in Photos, renamed screenshots, other downloads. Not cleaned: large AI models (Ollama models are only listed as `review`, with no per-model suggestion), Docker images, volumes and stopped containers (stopping **running** containers by hand is planned in §15), Xcode Archives/iOS DeviceSupport, the Trash. No cloud sync, no telemetry from the app (the update check is counted as described in §9.1).
 
-## 15. Running processes & battery (not built yet)
+## 15. Running processes & battery (Overview card, menu bar line and battery mode not built yet)
 
 Purpose: the disk categories (§5) clean what agents leave **on disk**; this group finds what they leave **running**: Claude Code sessions nobody returns to, tasks stuck waiting forever, MCP servers started once per session and never stopped, dev servers and Docker stacks left up for days. These hold RAM, keep the CPU and Wi-Fi from resting and drain the battery. Rule number 1 still applies: stopping a process deletes nothing on disk, but it can end work in progress, so the group is **manual only** and most items are `review`.
 
@@ -465,7 +465,7 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested). A pr
 
 ### 15.4 Interface
 
-- Sidebar group **Running** with pages: Sessions & tasks, MCP servers, Dev servers, Docker. Rows grouped by agent session, then by repo; every row says why it is listed. Sleep blockers sit in the Overview card.
+- Sidebar group **Free up RAM & energy** (shown while `processes.enabled` is on), with the RAM held by `safe`/`review` processes, with pages: Sessions & tasks, MCP servers, Dev servers, Docker. Rows grouped by agent session, then by repo; every row says why it is listed. Sleep blockers sit in the Overview card. Each page: filter (Safe / To review / Keep / All), group by session, repo or none, a page summary (§5 page header), group cards with the columns Process, CPU time (total CPU time until T9 adds CPU over the last hour), RAM and Safety, and a bar "N selected · ≈ X RAM · Stop N processes…". Kept rows are listed for context and cannot be selected. A stop that leaves processes running shows a banner with **Force stop N…**. Docker is read only when the Docker page opens, on its Refresh and after a Docker stop, never by the 10 s refresh or a scan, until the open question in §15.8 is settled. The sheet counts, names and frees ports only for what the stop reaches (invariant 17): a session's process group, or the session process alone when it stops with process scope; descendants outside the group are listed apart as "N child processes keep running". A selected row in a selected session's process group is stopped by the session's group signal, not separately or before it (ending a task first could wake the agent). The Battery section of Settings › Running stays hidden until battery mode (§15.5) is built.
 - Overview card **"Running now"**: RAM held by `safe`/`review` items, number of processes, CPU over the last hour, sleep blockers; at most 4 rows sorted by CPU over the last hour, then RAM.
 - Confirmation sheet "Stop N processes?" (§8): what stops, the child processes that stop with it, ports freed; "Not affected: files on disk, the agent's transcript". A session active within the last hour adds the checkbox "I understand <agent> may lose a task in progress". Docker: "Stop N containers?" with "Volumes and data are kept". Cancel is the default button.
 - Menu bar: one line "Left running · 2.1 GB RAM · 23 processes" when `safe`/`review` items exist.
@@ -507,4 +507,4 @@ Still open:
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
 - Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
-- `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
+- `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide says so; whether to ask in onboarding instead.

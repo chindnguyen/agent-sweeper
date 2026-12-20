@@ -506,7 +506,7 @@ struct RunningSettingsPage: View {
                     }
                 }
             }
-            SettingsSection(L("Battery")) {
+            if RunningProcesses.batteryBuilt { SettingsSection(L("Battery")) {
                 SettingsGroup {
                     SettingsRow(L("Tell me what is still running on battery"),
                                 subtitle: model.batteryAlertsHint
@@ -521,7 +521,7 @@ struct RunningSettingsPage: View {
                         }
                     }
                 }
-            }
+            } }
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "shield").font(.system(size: 12)).foregroundColor(p.accent).padding(.top, 1)
                 (Text(L("Processes are ")) + Text(L("never")).bold()

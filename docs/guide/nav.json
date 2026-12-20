@@ -6,6 +6,7 @@
   "Using Agent Sweeper": {
     "categories": "What it cleans",
     "safety": "How safety works",
+    "running-processes": "Running processes",
     "automatic-cleaning": "Automatic cleaning",
     "disk-and-growth": "Disk alerts and growth",
     "sharing": "Sharing a cleanup"
