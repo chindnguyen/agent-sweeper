@@ -197,7 +197,7 @@ enum Shell {
         guard launchers.contains(name) else { return nil }
         let words = args.flatMap { $0.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "/" }) }
             .map { (String($0) as NSString).lastPathComponent }
-        return words.contains(where: signalCommands.contains) ? "kill is never run by Agent Sweeper" : nil
+        return words.contains(where: { signalCommands.contains($0) }) ? "kill is never run by Agent Sweeper" : nil
     }
 
     static func lines(_ s: String) -> [String] {
