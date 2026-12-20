@@ -8,11 +8,19 @@
 # --publish is the only way a version reaches users (the site, in-app updates and Homebrew all read
 # the latest GitHub release). It refuses to start unless, before anything is built:
 #   • it runs in an interactive terminal (the maintainer types the version to confirm at the end);
-#   • HEAD is origin/main, with no uncommitted changes, and CI passed on that commit;
+#   • HEAD is origin/main, with no uncommitted or untracked files, and CI passed on that commit;
 #   • v<version> is newer than the latest release and no tag, release or draft has that name;
-#   • CHANGELOG.md has "## [<version>] - YYYY-MM-DD" and docs/release-notes/<version>.md exists.
-# The release is created as a draft, its assets downloaded back and compared byte for byte, and only
-# then made public and marked latest.
+#   • CHANGELOG.md has "## [<version>] - YYYY-MM-DD" and docs/release-notes/<version>.md has English,
+#     a '---' line, then Vietnamese;
+#   • the feed installed copies read (sweeper.chind.app/appcast.xml) verifies with the app's key and
+#     offers an older version.
+# Any lookup that fails stops the script: an error never counts as "nothing there". The repository
+# checks run again right after the maintainer confirms, because the build takes a while. The release
+# is created as a draft, its assets downloaded back and compared byte for byte, and only then made
+# public and marked latest.
+#
+# The typed confirmation is a check against mistakes, not an authentication: anything that can type
+# in the maintainer's terminal can answer it. Only the maintainer runs --publish (AGENTS.md).
 #
 # Signing and notarization go through the Apple account signed in to Xcode
 # (Xcode > Settings > Accounts). The team id comes from Config/Local.xcconfig (git-ignored) or
@@ -26,43 +34,58 @@ die() { echo "✗ $*" >&2; exit 1; }
 VERSION="${1:-}"
 PUBLISH="${2:-}"
 [ $# -le 2 ] || usage
-[[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || usage
+[[ "$VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] || usage
 case "$PUBLISH" in ""|--publish) ;; *) usage ;; esac
 REPO="chindnguyen/agent-sweeper"
 TAG="v$VERSION"
 NOTES_FILE="docs/release-notes/$VERSION.md"
+FEED_URL="https://sweeper.chind.app/appcast.xml"   # what every installed copy reads
+NOTES_SPLIT='^-{3,}[[:space:]]*$'                   # same rule as tools/appcast.py
 
 # "a is newer than b" for x.y.z
 newer() { [ "$1" != "$2" ] && [ "$(printf '%s\n%s\n' "$1" "$2" | sort -t. -k1,1n -k2,2n -k3,3n | tail -1)" = "$1" ]; }
 
-if [ "$PUBLISH" = "--publish" ]; then
-  echo "▸ Checking that $TAG can be published"
-  [ -t 0 ] && [ -t 1 ] || die "--publish only runs in an interactive terminal: the maintainer confirms by typing the version"
-  gh auth status >/dev/null 2>&1 || die "gh is not signed in"
+# The repository and GitHub state: run before the build and again right before publishing.
+check_repo() {
   case "$(git remote get-url origin)" in
     *github.com[:/]"$REPO"|*github.com[:/]"$REPO".git) ;;
     *) die "origin is $(git remote get-url origin), not $REPO" ;;
   esac
   [ "$(git branch --show-current)" = "main" ] || die "releases are made from main"
-  [ -z "$(git status --porcelain --untracked-files=no)" ] || die "uncommitted changes: commit or stash them"
-  git fetch -q origin main --tags
+  # Untracked files count too: XcodeGen builds every file under Sources/.
+  [ -z "$(git status --porcelain)" ] || die "the working tree is not clean (git status): commit, remove or ignore those files"
+  git fetch -q origin main || die "could not fetch origin/main"
+  [ "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)" ] || die "HEAD is not origin/main: push or pull first"
+  [ -z "${HEAD_SHA:-}" ] || [ "$HEAD_SHA" = "$(git rev-parse HEAD)" ] || die "HEAD moved since the checks: start again"
+  ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "tag $TAG already exists locally"
+  local remote_tags releases latest
+  remote_tags="$(git ls-remote --tags origin "refs/tags/$TAG")" || die "could not list the tags on origin"
+  [ -z "$remote_tags" ] || die "tag $TAG already exists on origin"
+  # Every release, drafts included (the maintainer's token sees drafts).
+  releases="$(gh api "repos/$REPO/releases" --paginate --jq '.[].tag_name')" || die "could not list the releases of $REPO"
+  ! grep -qxF "$TAG" <<<"$releases" || die "a release or draft named $TAG already exists"
+  latest="$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" || die "could not read the latest release of $REPO"
+  LATEST="${latest#v}"
+  [[ "$LATEST" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "the latest release has an unexpected tag '$latest'"
+  newer "$VERSION" "$LATEST" || die "$VERSION is not newer than the latest release $LATEST"
+}
+
+if [ "$PUBLISH" = "--publish" ]; then
+  echo "▸ Checking that $TAG can be published"
+  [ -t 0 ] && [ -t 1 ] || die "--publish only runs in an interactive terminal: the maintainer confirms by typing the version"
+  gh auth status >/dev/null 2>&1 || die "gh is not signed in"
+  HEAD_SHA=""
+  check_repo
   HEAD_SHA="$(git rev-parse HEAD)"
-  [ "$HEAD_SHA" = "$(git rev-parse origin/main)" ] || die "HEAD is not origin/main: push or pull first"
-  ! git rev-parse -q --verify "refs/tags/$TAG" >/dev/null || die "tag $TAG already exists"
-  ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1 || die "a release or draft named $TAG already exists"
-  LATEST="$(gh api "repos/$REPO/releases/latest" --jq .tag_name 2>/dev/null || true)"
-  LATEST="${LATEST#v}"
-  if [ -n "$LATEST" ]; then
-    newer "$VERSION" "$LATEST" || die "$VERSION is not newer than the latest release $LATEST"
-  fi
-  grep -Eq "^## \[$VERSION\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md \
+  grep -Eq "^## \[${VERSION//./\\.}\] - [0-9]{4}-[0-9]{2}-[0-9]{2}\$" CHANGELOG.md \
     || die "CHANGELOG.md has no '## [$VERSION] - YYYY-MM-DD' section"
   [ -f "$NOTES_FILE" ] || die "missing $NOTES_FILE (English, a '---' line, then Vietnamese)"
-  grep -Eq '^-{3,}[[:space:]]*$' "$NOTES_FILE" || die "$NOTES_FILE needs English, a '---' line, then Vietnamese"
+  awk -v re="$NOTES_SPLIT" '$0 ~ re {s=1; next} /[^[:space:]]/ {if (s) a=1; else b=1} END {exit !(s && a && b)}' "$NOTES_FILE" \
+    || die "$NOTES_FILE needs English text, a '---' line, then Vietnamese text"
   CI="$(gh run list --repo "$REPO" --workflow ci.yml --commit "$HEAD_SHA" --json status,conclusion \
-        --jq '.[0] | "\(.status) \(.conclusion)"' 2>/dev/null || true)"
+        --jq '.[0] | "\(.status) \(.conclusion)"')" || die "could not read the CI runs"
   [ "$CI" = "completed success" ] || die "CI on $(git rev-parse --short HEAD) is '${CI:-not run}': wait for a green run"
-  echo "  OK: ${LATEST:-no release yet} -> $VERSION from $(git rev-parse --short HEAD), CI green"
+  echo "  OK: $LATEST -> $VERSION from $(git rev-parse --short HEAD), CI green"
 fi
 TEAM="${AGENT_SWEEPER_TEAM:-$(sed -n 's/^[[:space:]]*DEVELOPMENT_TEAM[[:space:]]*=[[:space:]]*//p' Config/Local.xcconfig 2>/dev/null | tr -d '[:space:]')}"
 [ -n "$TEAM" ] || { echo "No Apple team: put DEVELOPMENT_TEAM = <id> in Config/Local.xcconfig or set AGENT_SWEEPER_TEAM" >&2; exit 1; }
@@ -156,16 +179,17 @@ if [ "$PUBLISH" = "--publish" ]; then
   "$SPARKLE_BIN/sign_update" --account agent-sweeper "$OUT/appcast.xml" >/dev/null
   ed_verify "$OUT/appcast.xml" || die "the appcast.xml signature does not verify"
   echo "  dmg and appcast.xml signed"
-  # The live feed must verify with the same key, or installed copies would refuse the new one.
+  # The feed installed copies read must verify with the same key and offer an older version, or the
+  # new feed would not reach them the way this release expects.
   LIVE="$(mktemp -d)"
-  CODE="$(curl -sSL -o "$LIVE/appcast.xml" -w '%{http_code}' "https://github.com/$REPO/releases/latest/download/appcast.xml" || echo 000)"
-  case "$CODE" in
-    200) ed_verify "$LIVE/appcast.xml" || die "the live appcast.xml does not verify with the key the app trusts: find out why before publishing" ;;
-    404) echo "  no appcast.xml on the latest release yet" ;;
-    *) die "could not read the live appcast.xml (HTTP $CODE)" ;;
-  esac
+  curl -fsSL -A "agent-sweeper-release" -o "$LIVE/appcast.xml" "$FEED_URL" || die "could not read $FEED_URL"
+  ed_verify "$LIVE/appcast.xml" || die "$FEED_URL does not verify with the key the app trusts: find out why before publishing"
+  FEED_VERSION="$(sed -nE 's:.*<sparkle\:shortVersionString>([0-9.]+)</sparkle\:shortVersionString>.*:\1:p' "$LIVE/appcast.xml" | head -1)"
+  [ -n "$FEED_VERSION" ] || die "$FEED_URL has no version"
+  newer "$VERSION" "$FEED_VERSION" || die "$FEED_URL already offers $FEED_VERSION, not older than $VERSION"
+  echo "  live feed verifies, offers $FEED_VERSION"
 
-  awk '/^-{3,}[[:space:]]*$/{exit} {print}' "$NOTES_FILE" > build/release-notes-en.md
+  awk -v re="$NOTES_SPLIT" '$0 ~ re {exit} {print}' "$NOTES_FILE" > build/release-notes-en.md
   echo
   echo "About to publish $NAME $VERSION to https://github.com/$REPO/releases"
   echo "  commit $(git rev-parse --short HEAD), replacing ${LATEST:-nothing} as latest."
@@ -173,15 +197,18 @@ if [ "$PUBLISH" = "--publish" ]; then
   printf "Type %s to publish, anything else to stop: " "$VERSION"
   read -r ANSWER </dev/tty
   [ "$ANSWER" = "$VERSION" ] || die "not published; the packages stay in $OUT"
+  echo "▸ Checking again"
+  check_repo
 
   echo "▸ Creating draft $TAG"
   gh release create "$TAG" "$OUT"/* --repo "$REPO" --draft --target "$HEAD_SHA" \
     --title "$NAME $VERSION" --notes-file build/release-notes-en.md
   CHECK="$(mktemp -d)"
-  gh release download "$TAG" --repo "$REPO" --dir "$CHECK"
+  gh release download "$TAG" --repo "$REPO" --dir "$CHECK" \
+    || die "could not download the draft back. It stays private; check it on GitHub, then the maintainer deletes it with: gh release delete $TAG --repo $REPO"
   for f in "$OUT"/*; do
     cmp -s "$f" "$CHECK/$(basename "$f")" \
-      || die "draft asset $(basename "$f") differs from the build. The draft stays private; remove it with: gh release delete $TAG --repo $REPO"
+      || die "draft asset $(basename "$f") differs from the build. The draft stays private; the maintainer deletes it with: gh release delete $TAG --repo $REPO"
   done
   echo "  draft assets match the build"
 
