@@ -38,6 +38,9 @@ final class LiveScanProvider: ScanProvider {
     private let lock = NSLock()
     /// Repo index of the last scan, reused by re-checks so cleaning does not walk every project again.
     private var lastRepoIndex: RepoIndex?
+    /// What earlier snapshots showed about CPU progress (SPEC §15.1): kept in memory only, shared by
+    /// the Running pages and the re-check before a stop (`lock`).
+    private var activity = ActivityLedger()
 
     init(env: LiveScanEnvironment = .standard()) {
         self.env = env
@@ -130,6 +133,32 @@ final class LiveScanProvider: ScanProvider {
         lastRepoIndex = index
     }
 
+    // MARK: Running processes (SPEC §15)
+
+    var processesEnabled: Bool { RunningProcesses.isBuilt && env.settings.processesEnabled }
+
+    /// The scanner over this Mac's processes: the user's project folders, their repos, the settings.
+    func runningScanner(docker: Bool) -> RunningScanner {
+        let s = env.settings
+        lock.lock(); let repos = lastRepoIndex?.repos.map(\.path) ?? []; lock.unlock()
+        return RunningScanner.live(home: env.home, projectFolders: accessibleProjectFolders, repos: repos,
+                                   settings: RunningSettings(idleHours: s.processesIdleHours, stuckMinutes: s.processesStuckMinutes),
+                                   readDocker: docker)
+    }
+
+    func readRunning(docker: Bool) -> RunningState? {
+        guard processesEnabled else { return nil }
+        lock.lock(); let ledger = activity; lock.unlock()
+        let r = runningScanner(docker: docker).scan(ledger: ledger)
+        lock.lock(); activity = r.ledger; lock.unlock()
+        return RunningState(items: r.items, problem: r.problem, docker: r.docker, at: Date())
+    }
+
+    private func currentActivity() -> ActivityLedger {
+        lock.lock(); defer { lock.unlock() }
+        return activity
+    }
+
     // MARK: Executor
 
     /// SPEC §4 policy from settings, with each scanner's own re-check on the rechecker.
@@ -147,7 +176,12 @@ final class LiveScanProvider: ScanProvider {
                                                deleteMergedBranches: s.deleteMergedBranches,
                                                fileFolders: fileFolders()),
                         rechecker: rechecker, runningApps: env.runningApps, history: env.history,
-                        runner: env.runner, fileOps: env.fileOps)
+                        runner: env.runner, fileOps: env.fileOps,
+                        // Stops (SPEC §15.3): a fresh snapshot classified with the live ledger, and
+                        // Docker through the socket that listed the stack.
+                        processes: SnapshotProcessRechecker(scanner: runningScanner(docker: false),
+                                                            ledger: { [self] in currentActivity() }),
+                        docker: DockerSource(locator: DockerLocator(home: env.home)))
     }
 }
 

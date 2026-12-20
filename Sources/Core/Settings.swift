@@ -53,10 +53,9 @@ enum SettingsKey {
     static let updatesLastCheck = "updates.lastCheck"
 }
 
-/// Running processes & battery (SPEC §15) is being built in steps. Until the scanner and its pages
-/// ship, its Settings tab stays hidden; the stored settings already exist with their defaults.
+/// Running processes & battery (SPEC §15): the sidebar group, its pages and the Settings tab.
 enum RunningProcesses {
-    static let isBuilt = false
+    static let isBuilt = true
 }
 
 enum AppLanguage: String, CaseIterable { case system, en, vi }

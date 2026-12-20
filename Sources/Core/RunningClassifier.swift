@@ -16,7 +16,7 @@ enum RunningGroup: String, Codable, CaseIterable {
 enum OrphanPlace: String, Codable {
     case temporaryFolder, projectFolder
 
-    var text: String { self == .temporaryFolder ? "started in a temporary folder" : "started in a project folder" }
+    var text: String { self == .temporaryFolder ? L("started in a temporary folder") : L("started in a project folder") }
 }
 
 /// Why a row is listed, and so its safety. `text` is the English sentence; the UI localizes later.
@@ -52,26 +52,28 @@ enum RunningReason: Hashable, Codable {
     var text: String {
         typealias F = RunningFormat
         switch self {
-        case .activeRecently(let ago): return "Active \(F.duration(ago)) ago"
-        case .startedRecently(let age): return "Started \(F.duration(age)) ago"
+        case .activeRecently(let ago): return L("Active \(F.duration(ago)) ago")
+        case .startedRecently(let age): return L("Started \(F.duration(age)) ago")
         case .noActivity(let d, let rss, let n):
-            return "No activity for \(F.duration(d)) · \(F.bytes(rss)) · \(n) child \(n == 1 ? "process" : "processes")"
-        case .activityUnknown(let age): return "Activity unknown · started \(F.duration(age)) ago"
-        case .waitingForInput(let cmd): return "Waiting for input · \(cmd)"
-        case .noProgress(let d): return "No progress for \(F.duration(d))"
-        case .spinning(let d): return "Using a full CPU core for \(F.duration(d))"
+            return n == 1 ? L("No activity for \(F.duration(d)) · \(F.bytes(rss)) · 1 child process")
+                : L("No activity for \(F.duration(d)) · \(F.bytes(rss)) · \(String(n)) child processes")
+        case .activityUnknown(let age): return L("Activity unknown · started \(F.duration(age)) ago")
+        case .waitingForInput(let cmd): return L("Waiting for input · \(cmd)")
+        case .noProgress(let d): return L("No progress for \(F.duration(d))")
+        case .spinning(let d): return L("Using a full CPU core for \(F.duration(d))")
         case .spinningOrphan(let d, let place):
-            return "Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)"
-        case .sessionEnded: return "Its agent session has ended"
-        case .followsSession: return "Stops with its session"
-        case .usedByLiveSession: return "Used by a live session"
-        case .heldByApp(let app): return "Started by \(app)"
-        case .extraCopies(let app, let n): return "\(n) copies held by \(app)"
-        case .folderGone(let port): return port.map { "Its folder is gone · port \($0)" } ?? "Its folder is gone"
+            return L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
+        case .sessionEnded: return L("Its agent session has ended")
+        case .followsSession: return L("Stops with its session")
+        case .usedByLiveSession: return L("Used by a live session")
+        case .heldByApp(let app): return L("Started by \(app)")
+        case .extraCopies(let app, let n): return L("\(String(n)) copies held by \(app)")
+        case .folderGone(let port): return port.map { L("Its folder is gone · port \(String($0))") } ?? L("Its folder is gone")
         case .leftRunning(let agent, let port, let age):
-            return "Left running by \(agent ?? "an agent") · port \(port) · \(F.duration(age))"
+            return agent.map { L("Left running by \($0) · port \(String(port)) · \(F.duration(age))") }
+                ?? L("Left running by an agent · port \(String(port)) · \(F.duration(age))")
         case .keepsAwake(let owner, let d):
-            return d.map { "\(owner) has kept the Mac awake for \(F.duration($0))" } ?? "\(owner) is keeping the Mac awake"
+            return d.map { L("\(owner) has kept the Mac awake for \(F.duration($0))") } ?? L("\(owner) is keeping the Mac awake")
         }
     }
 }
@@ -577,7 +579,7 @@ enum RunningClassifier {
                     let n = appCopies[app + "\u{0}" + info.key] ?? 1
                     if n > 1 {
                         item.reason = .extraCopies(app: app, copies: n)
-                        item.hint = "Quit and reopen \(app) to clear the extra copies"
+                        item.hint = L("Quit and reopen \(app) to clear the extra copies")
                     } else {
                         item.reason = .heldByApp(app: app)
                     }
@@ -686,7 +688,7 @@ enum RunningClassifier {
                 item.safety = .keep
                 item.canStop = false
                 item.reason = .keepsAwake(owner: name, duration: item.duration)
-                item.hint = name == "Simulator" ? "Shut down the simulator to release it" : "Quit \(name) to release it"
+                item.hint = name == "Simulator" ? L("Shut down the simulator to release it") : L("Quit \(name) to release it")
                 items.append(item)
             }
             return items
@@ -744,7 +746,7 @@ enum RunningClassifier {
             item.agent = agent
             item.heldBy = app
             item.canStop = app == nil
-            if let app { item.hint = "Quit and reopen \(app) to end its sessions" }
+            if let app { item.hint = L("Quit and reopen \(app) to end its sessions") }
             let idle = TimeInterval(settings.idleHours) * 3600
             let children = item.processCount - 1
 

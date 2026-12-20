@@ -1,6 +1,1161 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "started in a temporary folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chạy từ thư mục tạm"
+          }
+        }
+      }
+    },
+    "started in a project folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chạy từ thư mục dự án"
+          }
+        }
+      }
+    },
+    "Active %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoạt động %@ trước"
+          }
+        }
+      }
+    },
+    "Started %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bắt đầu %@ trước"
+          }
+        }
+      }
+    },
+    "No activity for %@ · %@ · 1 child process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không hoạt động %@ · %@ · 1 process con"
+          }
+        }
+      }
+    },
+    "No activity for %@ · %@ · %@ child processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không hoạt động %@ · %@ · %@ process con"
+          }
+        }
+      }
+    },
+    "Activity unknown · started %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không rõ hoạt động · bắt đầu %@ trước"
+          }
+        }
+      }
+    },
+    "Waiting for input · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ nhập · %@"
+          }
+        }
+      }
+    },
+    "No progress for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tiến triển trong %@"
+          }
+        }
+      }
+    },
+    "Using a full CPU core for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng trọn một nhân CPU trong %@"
+          }
+        }
+      }
+    },
+    "Using a full CPU core for %@ · its parent has exited · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng trọn một nhân CPU trong %@ · process cha đã thoát · %@"
+          }
+        }
+      }
+    },
+    "Its agent session has ended": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session agent của nó đã kết thúc"
+          }
+        }
+      }
+    },
+    "Stops with its session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng cùng session"
+          }
+        }
+      }
+    },
+    "Used by a live session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang được một session dùng"
+          }
+        }
+      }
+    },
+    "Started by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do %@ khởi chạy"
+          }
+        }
+      }
+    },
+    "%@ copies held by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ bản do %2$@ giữ"
+          }
+        }
+      }
+    },
+    "Its folder is gone · port %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục đã mất · port %@"
+          }
+        }
+      }
+    },
+    "Its folder is gone": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục đã mất"
+          }
+        }
+      }
+    },
+    "Left running by %@ · port %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ để chạy · port %2$@ · %3$@"
+          }
+        }
+      }
+    },
+    "Left running by an agent · port %@ · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một agent để chạy · port %1$@ · %2$@"
+          }
+        }
+      }
+    },
+    "%@ has kept the Mac awake for %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ đã giữ Mac thức %2$@"
+          }
+        }
+      }
+    },
+    "%@ is keeping the Mac awake": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang giữ Mac thức"
+          }
+        }
+      }
+    },
+    "Quit and reopen %@ to clear the extra copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại %@ để bỏ các bản thừa"
+          }
+        }
+      }
+    },
+    "Shut down the simulator to release it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tắt simulator để nhả"
+          }
+        }
+      }
+    },
+    "Quit %@ to release it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát %@ để nhả"
+          }
+        }
+      }
+    },
+    "Quit and reopen %@ to end its sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại %@ để kết thúc các session"
+          }
+        }
+      }
+    },
+    "Free up RAM & energy": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giải phóng RAM & năng lượng"
+          }
+        }
+      }
+    },
+    "Processes left running · CPU · battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process bị bỏ chạy · CPU · pin"
+          }
+        }
+      }
+    },
+    "Memory held by what agents left running: safe and to-review rows. Kept rows are not counted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM đang bị giữ bởi những gì agent để chạy: các dòng an toàn và cần xem. Dòng được giữ không tính."
+          }
+        }
+      }
+    },
+    "Nothing to stop right now": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện không có gì để dừng"
+          }
+        }
+      }
+    },
+    "≈ %@ RAM back now, up to %@ after review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %1$@ RAM ngay, tới %2$@ sau khi xem"
+          }
+        }
+      }
+    },
+    "≈ %@ RAM back, a cooler, quieter Mac": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ RAM trả lại, Mac mát và êm hơn"
+          }
+        }
+      }
+    },
+    "%@ to stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cần dừng"
+          }
+        }
+      }
+    },
+    "Stopped %@ · skipped %@ · failed %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng %1$@ · bỏ qua %2$@ · lỗi %3$@"
+          }
+        }
+      }
+    },
+    "Reading what runs…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang đọc những gì đang chạy…"
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Làm mới"
+          }
+        }
+      }
+    },
+    "Docker is not running. Nothing to stop here.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker không chạy. Không có gì để dừng ở đây."
+          }
+        }
+      }
+    },
+    "%@ RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ RAM"
+          }
+        }
+      }
+    },
+    "No agent session or task is running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có session hay tác vụ agent nào đang chạy."
+          }
+        }
+      }
+    },
+    "No MCP server is running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có MCP server nào đang chạy."
+          }
+        }
+      }
+    },
+    "No dev server is running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có dev server nào đang chạy."
+          }
+        }
+      }
+    },
+    "No Docker stack tied to your projects is running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có Docker stack nào của dự án đang chạy."
+          }
+        }
+      }
+    },
+    "Stop 1 container…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 container…"
+          }
+        }
+      }
+    },
+    "Stop %@ containers…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ container…"
+          }
+        }
+      }
+    },
+    "Stop 1 process…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 process…"
+          }
+        }
+      }
+    },
+    "Stop %@ processes…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ process…"
+          }
+        }
+      }
+    },
+    "Stack": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stack"
+          }
+        }
+      }
+    },
+    "Containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container"
+          }
+        }
+      }
+    },
+    "CPU time": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thời gian CPU"
+          }
+        }
+      }
+    },
+    "RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM"
+          }
+        }
+      }
+    },
+    "Not affected when stopped: files on disk, the session's transcript.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bị ảnh hưởng khi dừng: file trên ổ đĩa, transcript của session."
+          }
+        }
+      }
+    },
+    "Force stop 1…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buộc dừng 1…"
+          }
+        }
+      }
+    },
+    "Force stop %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buộc dừng %@…"
+          }
+        }
+      }
+    },
+    "The process ends without saving; unsaved work in it is lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process kết thúc mà không lưu; việc chưa lưu trong đó sẽ mất"
+          }
+        }
+      }
+    },
+    "What stops": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Những gì sẽ dừng"
+          }
+        }
+      }
+    },
+    "Ports freed": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port được giải phóng"
+          }
+        }
+      }
+    },
+    "Sessions & tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session & tác vụ"
+          }
+        }
+      }
+    },
+    "MCP servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MCP server"
+          }
+        }
+      }
+    },
+    "Dev servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dev server"
+          }
+        }
+      }
+    },
+    "Agent sessions and the commands they started": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session agent và các lệnh chúng đã chạy"
+          }
+        }
+      }
+    },
+    "Tool servers agents started": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các tool server agent đã khởi chạy"
+          }
+        }
+      }
+    },
+    "Servers agents left listening on a port": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Server agent để mở port"
+          }
+        }
+      }
+    },
+    "Compose and Supabase stacks tied to your projects": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stack Compose và Supabase của dự án"
+          }
+        }
+      }
+    },
+    "Session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session"
+          }
+        }
+      }
+    },
+    "Started by %@, not tied to a session listed here": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do %@ khởi chạy, không thuộc session nào ở đây"
+          }
+        }
+      }
+    },
+    "Left running with no agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bị bỏ chạy, không còn agent"
+          }
+        }
+      }
+    },
+    "Their agent session has ended": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session agent của chúng đã kết thúc"
+          }
+        }
+      }
+    },
+    "1 child process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 process con"
+          }
+        }
+      }
+    },
+    "%@ child processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ process con"
+          }
+        }
+      }
+    },
+    "1 process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 process"
+          }
+        }
+      }
+    },
+    "%@ processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ process"
+          }
+        }
+      }
+    },
+    "1 stack": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 stack"
+          }
+        }
+      }
+    },
+    "%@ stacks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ stack"
+          }
+        }
+      }
+    },
+    "Task": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tác vụ"
+          }
+        }
+      }
+    },
+    "Dev server": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dev server"
+          }
+        }
+      }
+    },
+    "Keeps awake": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giữ thức"
+          }
+        }
+      }
+    },
+    "%@ copies": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bản"
+          }
+        }
+      }
+    },
+    "port %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "port %@"
+          }
+        }
+      }
+    },
+    "ports %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "port %@"
+          }
+        }
+      }
+    },
+    "With session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Theo session"
+          }
+        }
+      }
+    },
+    "updated %@ s ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cập nhật %@ giây trước"
+          }
+        }
+      }
+    },
+    "updated %@ min ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "cập nhật %@ phút trước"
+          }
+        }
+      }
+    },
+    "the agent": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "agent"
+          }
+        }
+      }
+    },
+    "Force stop 1 process?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buộc dừng 1 process?"
+          }
+        }
+      }
+    },
+    "Force stop %@ processes?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buộc dừng %@ process?"
+          }
+        }
+      }
+    },
+    "Stop 1 container?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 container?"
+          }
+        }
+      }
+    },
+    "Stop %@ containers?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ container?"
+          }
+        }
+      }
+    },
+    "Stop 1 process?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 process?"
+          }
+        }
+      }
+    },
+    "Stop %@ processes?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ process?"
+          }
+        }
+      }
+    },
+    "It did not quit within 10 s. A force stop (SIGKILL) ends it at once.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nó không thoát trong 10 giây. Buộc dừng (SIGKILL) kết thúc nó ngay."
+          }
+        }
+      }
+    },
+    "docker stop on these stacks, with Docker's usual grace period.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "docker stop các stack này, với thời gian chờ thường lệ của Docker."
+          }
+        }
+      }
+    },
+    "They get a request to quit (SIGTERM). Anything still running after 10 s is listed so you can decide.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chúng nhận yêu cầu thoát (SIGTERM). Cái nào còn chạy sau 10 giây sẽ được liệt kê để bạn quyết định."
+          }
+        }
+      }
+    },
+    "Force stop": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Buộc dừng"
+          }
+        }
+      }
+    },
+    "Stop 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 container"
+          }
+        }
+      }
+    },
+    "Stop %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ container"
+          }
+        }
+      }
+    },
+    "Stop 1 process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng 1 process"
+          }
+        }
+      }
+    },
+    "Stop %@ processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng %@ process"
+          }
+        }
+      }
+    },
+    "≈ %@ RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "≈ %@ RAM"
+          }
+        }
+      }
+    },
+    "I understand %@ may lose a task in progress": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tôi hiểu %@ có thể mất tác vụ đang làm"
+          }
+        }
+      }
+    },
+    "I understand unsaved work in this process is lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tôi hiểu việc chưa lưu trong process này sẽ mất"
+          }
+        }
+      }
+    },
+    "1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 container"
+          }
+        }
+      }
+    },
+    "%@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ container"
+          }
+        }
+      }
+    },
+    "%@ stop with it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dừng cùng"
+          }
+        }
+      }
+    },
+    "Volumes and data are kept; docker start or supabase start brings them back": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume và dữ liệu được giữ; docker start hoặc supabase start sẽ chạy lại"
+          }
+        }
+      }
+    },
+    "Files on disk, the agent's transcript, other sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File trên ổ đĩa, transcript của agent, các session khác"
+          }
+        }
+      }
+    },
     "Process": {
       "extractionState": "manual",
       "localizations": {

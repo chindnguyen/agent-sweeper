@@ -1,0 +1,484 @@
+import Foundation
+
+// MARK: - The Running pages (SPEC §15.4)
+//
+// What agents left running, on four pages: sessions and their tasks, MCP servers, dev servers and
+// Docker stacks. Rows come from `RunningScanner` (one snapshot, read-only); every stop goes through
+// the Executor after the confirmation sheet, never automatically.
+
+/// One page of the sidebar group "Free up RAM & energy".
+enum RunningPage: String, CaseIterable, Identifiable, Hashable {
+    case sessions, mcp, dev, docker
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .sessions: return L("Sessions & tasks")
+        case .mcp: return L("MCP servers")
+        case .dev: return L("Dev servers")
+        case .docker: return "Docker"
+        }
+    }
+
+    /// Header subtitle, before the counts.
+    var subtitle: String {
+        switch self {
+        case .sessions: return L("Agent sessions and the commands they started")
+        case .mcp: return L("Tool servers agents started")
+        case .dev: return L("Servers agents left listening on a port")
+        case .docker: return L("Compose and Supabase stacks tied to your projects")
+        }
+    }
+
+    var icon: String {
+        switch self {
+        case .sessions: return "waveform.path.ecg"
+        case .mcp: return "server.rack"
+        case .dev: return "globe"
+        case .docker: return "shippingbox"
+        }
+    }
+
+    /// Whether `item` is listed on this page. Sleep blockers belong to the Overview card (SPEC §15.4).
+    func contains(_ item: CleanItem) -> Bool {
+        if item.docker != nil { return self == .docker }
+        guard let g = item.process?.group else { return false }
+        switch self {
+        case .sessions: return g == .session || g == .task
+        case .mcp: return g == .mcpServer
+        case .dev: return g == .devServer
+        case .docker: return false
+        }
+    }
+
+    /// Docker stacks have no session: they group by repo.
+    var groupOptions: [RunningGroupBy] { self == .docker ? [.repo, .none] : RunningGroupBy.allCases }
+}
+
+/// "Group by" on a Running page.
+enum RunningGroupBy: String, CaseIterable, Identifiable, Hashable {
+    case session, repo, none
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .session: return L("Session")
+        case .repo: return L("Repo")
+        case .none: return L("No grouping")
+        }
+    }
+}
+
+/// Per-page UI state, like `PageState` for the disk categories.
+struct RunningPageState: Equatable {
+    var filter: ItemFilter
+    var groupBy: RunningGroupBy
+    var selection = Selection()
+    /// User overrides of the default (context groups start collapsed, others open).
+    var collapsed: [String: Bool] = [:]
+
+    init(page: RunningPage, items: [CleanItem]) {
+        filter = ItemFilter.defaultFor(items)
+        groupBy = page == .docker ? .repo : .session
+    }
+
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+}
+
+/// The last read of what runs: process rows (and Docker stacks when Docker was read).
+struct RunningState: Equatable {
+    var items: [CleanItem]
+    /// Why the list may be incomplete ("Docker did not answer").
+    var problem: String?
+    /// nil while Docker has not been read in this session (it is read only on the Docker page).
+    var docker: DockerState?
+    var at: Date
+
+    static func == (a: RunningState, b: RunningState) -> Bool {
+        a.items.map(\.id) == b.items.map(\.id) && a.items.map(\.safety) == b.items.map(\.safety)
+            && a.items.map(\.bytes) == b.items.map(\.bytes) && a.problem == b.problem && a.docker == b.docker && a.at == b.at
+    }
+
+    func items(on page: RunningPage) -> [CleanItem] { items.filter(page.contains) }
+
+    /// RAM held by `safe` and `review` rows: the sidebar figure (sessions already hold their children).
+    var reclaimableBytes: Int64 {
+        let sessions = Set(items.compactMap { $0.process?.group == .session && $0.safety != .keep ? $0.process?.id : nil })
+        return items.reduce(Int64(0)) { sum, i in
+            guard i.safety != .keep, let p = i.process, p.group != .sleepBlocker else { return sum }
+            if let s = p.sessionID, sessions.contains(s) { return sum }
+            return sum + p.rssBytes
+        }
+    }
+
+    /// Number of processes behind the listed rows, each counted once.
+    var processCount: Int {
+        let sessions = Set(items.compactMap { $0.process?.group == .session ? $0.process?.id : nil })
+        return items.reduce(0) { n, i in
+            guard let p = i.process, p.group != .sleepBlocker else { return n }
+            if let s = p.sessionID, sessions.contains(s) { return n }
+            return n + max(1, p.processCount)
+        }
+    }
+
+    var dockerStacks: Int { items.filter { $0.docker != nil }.count }
+}
+
+// MARK: - Groups
+
+enum RunningGrouping {
+    /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
+    /// agent app with no session under the app; orphans together), by repo, or one flat group.
+    /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
+    /// review, which stay at the end, collapsed, as context (as on the disk pages).
+    static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
+                       home: String) -> [DisplayGroup] {
+        let buckets = bucket(items, page: page, groupBy: groupBy, home: home)
+        var main: [DisplayGroup] = []
+        var context: [DisplayGroup] = []
+        for var g in buckets {
+            g.rows = sorted(g.allItems.filter(filter.matches))
+            if !g.rows.isEmpty {
+                main.append(g)
+            } else if filter == .safe || filter == .review, g.allItems.allSatisfy({ $0.safety == .keep }) {
+                g.rows = sorted(g.allItems)
+                g.isContext = true
+                context.append(g)
+            }
+        }
+        return main + context
+    }
+
+    /// A session first, then its rows by RAM.
+    static func sorted(_ rows: [CleanItem]) -> [CleanItem] {
+        rows.sorted { a, b in
+            let sa = a.process?.group == .session, sb = b.process?.group == .session
+            if sa != sb { return sa }
+            return (a.bytes ?? 0) > (b.bytes ?? 0)
+        }
+    }
+
+    static let orphanID = "orphan"
+
+    private static func bucket(_ items: [CleanItem], page: RunningPage, groupBy: RunningGroupBy, home: String) -> [DisplayGroup] {
+        guard !items.isEmpty else { return [] }
+        var order: [String] = []
+        var members: [String: [CleanItem]] = [:]
+        func add(_ key: String, _ item: CleanItem) {
+            if members[key] == nil { order.append(key) }
+            members[key, default: []].append(item)
+        }
+        switch groupBy {
+        case .none:
+            return [DisplayGroup(id: "all", kind: .flat, title: page.title, repo: nil, subtitle: nil,
+                                 rows: [], allItems: items, isContext: false)]
+        case .repo:
+            for i in items { add(i.repoPath.map { "repo:" + $0 } ?? "none", i) }
+        case .session:
+            for i in items { add(sessionKey(i, in: items), i) }
+        }
+        let groups = order.map { key in
+            group(key, members[key] ?? [], all: items, home: home)
+        }
+        // Groups that hold something to stop first, then by RAM; orphans and "no repo" last.
+        return groups.sorted { a, b in
+            let la = a.id == orphanID || a.id == "none", lb = b.id == orphanID || b.id == "none"
+            if la != lb { return lb }
+            if a.hasSelectable != b.hasSelectable { return a.hasSelectable }
+            return a.totalBytes > b.totalBytes
+        }
+    }
+
+    /// "session:<id>" for a session and the rows it started (when that session is listed);
+    /// "agent:<name>" for rows an agent app holds without a listed session; "orphan" otherwise.
+    static func sessionKey(_ item: CleanItem, in items: [CleanItem]) -> String {
+        guard let p = item.process else {
+            return item.repoPath.map { "repo:" + $0 } ?? orphanID   // a Docker stack
+        }
+        if p.group == .session { return "session:" + p.id }
+        if let s = p.sessionID, items.contains(where: { $0.process?.id == s }) { return "session:" + s }
+        if let a = p.heldBy ?? p.agent { return "agent:" + a }
+        return orphanID
+    }
+
+    private static func group(_ key: String, _ rows: [CleanItem], all: [CleanItem], home: String) -> DisplayGroup {
+        var title: String
+        var subtitle: String?
+        var kind: DisplayGroup.Kind = .folder
+        if key.hasPrefix("session:") {
+            let session = rows.first { $0.process?.group == .session }?.process
+            let dir = session?.cwd ?? rows.first?.path ?? ""
+            let repo = rows.first?.repoPath
+            title = ((repo ?? dir) as NSString).lastPathComponent
+            if title.isEmpty { title = session?.title ?? L("Session") }
+            var parts: [String] = []
+            if !dir.isEmpty { parts.append(Fmt.abbreviate(dir, home: home)) }
+            if let s = session {
+                parts.append(s.heldBy ?? s.agent ?? s.title)
+                if s.processCount > 1 { parts.append(RunningCopy.children(s.processCount - 1)) }
+            }
+            subtitle = parts.joined(separator: " · ")
+            kind = .repo
+        } else if key.hasPrefix("agent:") {
+            let agent = String(key.dropFirst("agent:".count))
+            title = agent
+            subtitle = L("Started by \(agent), not tied to a session listed here")
+        } else if key.hasPrefix("repo:") {
+            let path = String(key.dropFirst("repo:".count))
+            title = (path as NSString).lastPathComponent
+            subtitle = Fmt.abbreviate(path, home: home)
+            kind = .repo
+        } else if key == "none" {
+            title = L("No repo")
+            subtitle = nil
+            kind = .noRepo
+        } else {
+            title = L("Left running with no agent")
+            subtitle = L("Their agent session has ended")
+            kind = .noRepo
+        }
+        return DisplayGroup(id: key, kind: kind, title: title, repo: nil, subtitle: subtitle,
+                            rows: [], allItems: rows, isContext: false)
+    }
+}
+
+// MARK: - Copy
+
+enum RunningCopy {
+    static func children(_ n: Int) -> String {
+        n == 1 ? L("1 child process") : L("\(n) child processes")
+    }
+
+    static func processes(_ n: Int) -> String {
+        n == 1 ? L("1 process") : L("\(n) processes")
+    }
+
+    static func stacks(_ n: Int) -> String {
+        n == 1 ? L("1 stack") : L("\(n) stacks")
+    }
+
+    /// The tag after a row's name: "Session", "Task", "MCP", "Dev server", "Docker".
+    static func kind(_ item: CleanItem) -> String {
+        if item.docker != nil { return "Docker" }
+        switch item.process?.group {
+        case .session?: return L("Session")
+        case .task?: return L("Task")
+        case .mcpServer?: return "MCP"
+        case .devServer?: return L("Dev server")
+        case .sleepBlocker?: return L("Keeps awake")
+        case nil: return ""
+        }
+    }
+
+    /// The row's second line: the reason, then what helps decide (copies, ports, the hint).
+    static func detail(_ item: CleanItem) -> String {
+        var parts = [item.reason]
+        if let p = item.process {
+            if p.copies > 1, p.group == .mcpServer { parts.append(L("\(p.copies) copies")) }
+            if !p.ports.isEmpty, p.group != .devServer {
+                parts.append(p.ports.count == 1 ? L("port \(String(p.ports[0]))") : L("ports \(p.ports.map(String.init).joined(separator: ", "))"))
+            }
+            if let h = p.hint { parts.append(h) }
+        } else if let d = item.docker {
+            parts.append(d.containerNames.prefix(4).joined(separator: ", ") + (d.containerNames.count > 4 ? ", …" : ""))
+        }
+        return parts.filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The safety badge of a row: "With session" for a row that stops with its session.
+    static func badge(_ item: CleanItem) -> String? {
+        if case .followsSession? = item.process?.reason { return L("With session") }
+        return nil
+    }
+
+    /// CPU time of the row's process and everything under it: "0 s", "12 s", "4 min", "2.5 h".
+    static func cpu(_ seconds: TimeInterval?) -> String {
+        guard let s = seconds else { return "—" }
+        if s < 60 { return "\(Int(s.rounded())) s" }
+        if s < 3600 { return "\(Int((s / 60).rounded())) min" }
+        let h = s / 3600
+        return h < 10 ? String(format: "%.1f h", h) : "\(Int(h.rounded())) h"
+    }
+
+    /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM · updated 4 s ago".
+    static func subtitle(_ page: RunningPage, state: RunningState?, now: Date) -> String {
+        guard let state else { return page.subtitle }
+        let items = state.items(on: page)
+        var parts = [page.subtitle]
+        if page == .docker {
+            switch state.docker {
+            case .running?: parts.append(stacks(items.count))
+            case .notRunning?: parts.append(L("Docker is not running"))
+            case .noAnswer?: parts.append(L("Docker did not answer"))
+            case nil: break
+            }
+        } else {
+            let scoped = RunningState(items: items, problem: nil, docker: nil, at: state.at)
+            parts.append(processes(scoped.processCount))
+            parts.append(L("\(Fmt.bytes(items.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) })) RAM"))
+        }
+        parts.append(updated(state.at, now: now))
+        return parts.joined(separator: " · ")
+    }
+
+    static func updated(_ at: Date, now: Date) -> String {
+        let s = max(0, Int(now.timeIntervalSince(at)))
+        if s < 60 { return L("updated \(s) s ago") }
+        return L("updated \(s / 60) min ago")
+    }
+}
+
+// MARK: - Stop confirmation (SPEC §15.4, §8)
+
+enum StopAcknowledgement: Hashable {
+    /// A session active within the last hour (or whose activity is unknown).
+    case sessionMayLoseWork(agent: String)
+    /// Force stop (SIGKILL).
+    case unsavedWorkLost
+}
+
+/// The "Stop N processes?" / "Stop N containers?" / "Force stop N processes?" sheet.
+struct StopModel: Equatable {
+    let items: [CleanItem]
+    /// SIGKILL for processes that did not quit within 10 s.
+    let force: Bool
+    let required: Set<StopAcknowledgement>
+    var acknowledged: Set<StopAcknowledgement> = []
+
+    init(items: [CleanItem], force: Bool = false) {
+        // Only rows that offer a stop; a force stop only for processes.
+        let ok = items.filter { $0.isSelectable && $0.action?.isRunningAction == true && (!force || $0.process != nil) }
+        self.items = ok
+        self.force = force
+        var req = Set<StopAcknowledgement>()
+        if force { req.insert(.unsavedWorkLost) }
+        for i in ok where Self.mayBeActive(i) { req.insert(.sessionMayLoseWork(agent: i.process?.agent ?? L("the agent"))) }
+        required = req
+    }
+
+    /// A session that was active within the last hour, or whose activity is unknown.
+    static func mayBeActive(_ item: CleanItem) -> Bool {
+        guard let p = item.process, p.group == .session else { return false }
+        switch p.reason {
+        case .activeRecently: return true
+        case .startedRecently(let age): return age < 3600
+        case .activityUnknown: return true
+        case .noActivity(let d, _, _): return d < 3600
+        default: return false
+        }
+    }
+
+    var processes: [CleanItem] { items.filter { $0.process != nil } }
+    var stacks: [CleanItem] { items.filter { $0.docker != nil } }
+    var containerCount: Int { stacks.reduce(0) { $0 + ($1.docker?.containerIDs.count ?? 0) } }
+    var isDocker: Bool { processes.isEmpty && !stacks.isEmpty }
+
+    /// RAM the processes hold, each counted once (a session already holds its children).
+    var ramBytes: Int64 { RunningState(items: processes, problem: nil, docker: nil, at: Date()).reclaimableBytes }
+
+    var canConfirm: Bool { !items.isEmpty && acknowledged.isSuperset(of: required) }
+
+    func isOn(_ a: StopAcknowledgement) -> Bool { acknowledged.contains(a) }
+
+    mutating func set(_ a: StopAcknowledgement, _ on: Bool) {
+        guard required.contains(a) else { return }
+        if on { acknowledged.insert(a) } else { acknowledged.remove(a) }
+    }
+
+    var title: String {
+        if force { return processes.count == 1 ? L("Force stop 1 process?") : L("Force stop \(processes.count) processes?") }
+        if isDocker { return containerCount == 1 ? L("Stop 1 container?") : L("Stop \(containerCount) containers?") }
+        let n = items.count
+        return n == 1 ? L("Stop 1 process?") : L("Stop \(n) processes?")
+    }
+
+    var subtitle: String {
+        if force { return L("It did not quit within 10 s. A force stop (SIGKILL) ends it at once.") }
+        if isDocker { return L("docker stop on these stacks, with Docker's usual grace period.") }
+        return L("They get a request to quit (SIGTERM). Anything still running after 10 s is listed so you can decide.")
+    }
+
+    var confirmTitle: String {
+        if force { return L("Force stop") }
+        if isDocker { return containerCount == 1 ? L("Stop 1 container") : L("Stop \(containerCount) containers") }
+        let n = items.count
+        let base = n == 1 ? L("Stop 1 process") : L("Stop \(n) processes")
+        return ramBytes > 0 ? base + " · " + L("≈ \(Fmt.bytes(ramBytes)) RAM") : base
+    }
+
+    func ackText(_ a: StopAcknowledgement) -> String {
+        switch a {
+        case .sessionMayLoseWork(let agent): return L("I understand \(agent) may lose a task in progress")
+        case .unsavedWorkLost: return L("I understand unsaved work in this process is lost")
+        }
+    }
+
+    struct Line: Identifiable, Equatable {
+        var id: String
+        var text: String
+        var mono: String?
+        var amount: String
+        var indent = false
+    }
+
+    /// "What stops": each row, and under a session the child processes that stop with it.
+    func lines(all: [CleanItem]) -> [Line] {
+        var out: [Line] = []
+        for i in items {
+            if let d = i.docker {
+                out.append(Line(id: i.id, text: d.containerNames.joined(separator: ", "), mono: nil,
+                                amount: d.containerIDs.count == 1 ? L("1 container") : L("\(d.containerIDs.count) containers")))
+                continue
+            }
+            guard let p = i.process else { continue }
+            out.append(Line(id: i.id, text: [p.cwd.map { ($0 as NSString).lastPathComponent }, i.reason].compactMap { $0 }.joined(separator: " · "),
+                            mono: p.title, amount: Fmt.bytes(i.bytes)))
+            if p.group == .session, p.processCount > 1 {
+                let children = all.filter { $0.process?.sessionID == p.id }
+                let names = children.prefix(3).compactMap { $0.process?.title }
+                var text = L("\(RunningCopy.children(p.processCount - 1)) stop with it")
+                if !names.isEmpty { text += ": " + names.joined(separator: ", ") + (children.count > 3 ? ", …" : "") }
+                let bytes = children.reduce(Int64(0)) { $0 + ($1.process?.rssBytes ?? 0) }
+                out.append(Line(id: i.id + ":children", text: text, mono: nil, amount: bytes > 0 ? Fmt.bytes(bytes) : "", indent: true))
+            }
+        }
+        return out
+    }
+
+    /// "Ports freed": the ports the stopped rows (and a session's children) listen on.
+    func ports(all: [CleanItem]) -> [Line] {
+        var out: [Line] = []
+        var seen = Set<Int>()
+        for i in processes {
+            guard let p = i.process else { continue }
+            var rows = [p]
+            if p.group == .session { rows += all.compactMap(\.process).filter { $0.sessionID == p.id } }
+            for r in rows {
+                for port in r.ports where seen.insert(port).inserted {
+                    out.append(Line(id: "port:\(port)", text: "\(port) · \(r.title)", mono: nil, amount: ""))
+                }
+            }
+        }
+        return out
+    }
+
+    var notAffected: String {
+        isDocker ? L("Volumes and data are kept; docker start or supabase start brings them back")
+            : L("Files on disk, the agent's transcript, other sessions")
+    }
+
+    /// What the Executor runs: the scanned actions, or SIGKILL for a force stop.
+    var requests: [CleanItem] {
+        items.map { i in
+            guard force, case .processTerminate(let pid, let start, let scope)? = i.action else { return i }
+            var k = i
+            k.action = .processKill(pid: pid, start: start, scope: scope)
+            return k
+        }
+    }
+}
+
+extension ItemFilter {
+    /// Running pages: no "Running" segment.
+    static let runningSegments: [ItemFilter] = [.safe, .review, .keep, .all]
+}

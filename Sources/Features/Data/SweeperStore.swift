@@ -5,6 +5,8 @@ import AppKit
 enum Route: Hashable {
     case overview
     case category(Category)
+    /// A page of the Running group (SPEC §15.4).
+    case running(RunningPage)
 }
 
 /// Per-page UI state: filter, grouping, selection, which groups are collapsed / fully shown.
@@ -84,11 +86,14 @@ struct CleanReport: Equatable {
 
     /// True for a simulator shutdown report ("Shut down 1 · skipped 0 · failed 0").
     var shutdown = false
+    /// True for stopped processes or containers ("Stopped 2 · skipped 0 · failed 1").
+    var stop = false
     /// Dev build: nothing was run, only recorded.
     var dryRun = false
 
-    init(outcomes: [ExecutionOutcome], shutdown: Bool = false) {
+    init(outcomes: [ExecutionOutcome], shutdown: Bool = false, stop: Bool = false) {
         self.shutdown = shutdown
+        self.stop = stop
         dryRun = outcomes.contains(where: \.dryRun)
         done = outcomes.filter { $0.result == .done }.count
         skipped = outcomes.filter { $0.result == .skipped }.count
@@ -101,6 +106,7 @@ struct CleanReport: Equatable {
     var summary: String {
         let tail = dryRun ? L(" · dry run, nothing changed") : ""
         if shutdown { return L("Shut down \(done) · skipped \(skipped) · failed \(failed)") + tail }
+        if stop { return L("Stopped \(done) · skipped \(skipped) · failed \(failed)") + tail }
         return tail.isEmpty ? plainSummary : plainSummary + tail
     }
 
@@ -126,6 +132,11 @@ final class SweeperStore: ObservableObject {
         guard showingSettings else { return }
         showingSettings = false
         onSettingsClosed?()
+        // The Running settings may have changed (on/off, thresholds): read again, or forget.
+        if runningEnabled { refreshRunning(docker: runningTimerPage == .docker) } else {
+            running = nil
+            if case .running = route { route = .overview }
+        }
     }
 
     /// Settings changed the project folders: rescan everything.
@@ -429,6 +440,8 @@ final class SweeperStore: ObservableObject {
             diskAtScan = disk
             scanFinishedForShare()
             if let d = disk { record(TrendSample(date: date, freeBytes: d.freeBytes, categoryValues: categoryValues())) }
+            // SPEC §15.6: a snapshot of what runs with each scan (Docker only on its page).
+            if runningEnabled { refreshRunning(docker: runningTimerPage == .docker) } else { running = nil }
             onScanCompleted?()
         }
     }
@@ -610,6 +623,161 @@ final class SweeperStore: ObservableObject {
         share = nil
         report = CleanReport(outcomes: outcomes, shutdown: true)
         rescan(only: [.simulators])
+    }
+
+    // MARK: Running processes (SPEC §15): read on demand, stopped only through the Executor
+
+    /// The last read of what runs; nil before the first read or while the group is off.
+    @Published private(set) var running: RunningState?
+    @Published private(set) var isReadingRunning = false
+    @Published var runningPages: [RunningPage: RunningPageState] = [:]
+    /// The "Stop N processes?" sheet, if shown.
+    @Published var stop: StopModel?
+    /// Processes that did not quit within 10 s after the last stop: the banner offers "Force stop…".
+    @Published private(set) var stillRunning: [CleanItem] = []
+    /// The result of the last stop, shown on the Running pages.
+    @Published var runningReport: CleanReport?
+    private var runningTimer: Timer?
+    private var runningTimerPage: RunningPage?
+
+    /// SPEC §15.6: every 10 s, only while a Running page is visible.
+    static let runningInterval: TimeInterval = 10
+
+    var runningEnabled: Bool { provider.processesEnabled }
+
+    func runningItems(_ page: RunningPage) -> [CleanItem] { running?.items(on: page) ?? [] }
+
+    func runningPage(_ page: RunningPage) -> RunningPageState {
+        runningPages[page] ?? RunningPageState(page: page, items: runningItems(page))
+    }
+
+    func updateRunning(_ page: RunningPage, _ change: (inout RunningPageState) -> Void) {
+        var s = runningPage(page)
+        change(&s)
+        runningPages[page] = s
+    }
+
+    func runningGroups(_ page: RunningPage) -> [DisplayGroup] {
+        let s = runningPage(page)
+        return RunningGrouping.groups(runningItems(page), page: page, filter: s.filter, groupBy: s.groupBy,
+                                      home: provider.displayHome)
+    }
+
+    func selectedRunning(_ page: RunningPage) -> [CleanItem] {
+        runningPage(page).selection.items(in: runningItems(page))
+    }
+
+    /// Reads what runs, off the main thread. Docker is read only for the Docker page (or when
+    /// `docker` is passed): the last Docker answer is kept for the other pages.
+    func refreshRunning(docker: Bool = false) {
+        guard runningEnabled else { running = nil; return }
+        guard !isReadingRunning else { return }
+        isReadingRunning = true
+        let provider = self.provider
+        Task.detached(priority: .utility) { [weak self] in
+            let state = provider.readRunning(docker: docker)
+            await self?.applyRunning(state, readDocker: docker)
+        }
+    }
+
+    /// A read finished (also used by tests and snapshots to load rows synchronously).
+    func applyRunning(_ state: RunningState?, readDocker: Bool = true) {
+        isReadingRunning = false
+        guard var state else { running = nil; return }
+        if !readDocker, let old = running {
+            // Docker was not asked this time: keep the stacks and the answer of the last time it was.
+            state.items += old.items.filter { $0.docker != nil }
+            state.docker = old.docker
+            if state.problem == nil, case .noAnswer? = old.docker { state.problem = old.problem }
+        }
+        running = state
+        for page in RunningPage.allCases {
+            let items = state.items(on: page)
+            if var s = runningPages[page] {
+                s.selection.prune(to: items)
+                runningPages[page] = s
+            }
+        }
+    }
+
+    /// A Running page became visible: read now, then every 10 s while it stays visible.
+    func runningPageShown(_ page: RunningPage) {
+        runningTimerPage = page
+        refreshRunning(docker: page == .docker)
+        guard runningTimer == nil else { return }
+        let t = Timer(timeInterval: Self.runningInterval, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, let page = self.runningTimerPage, !self.isCleaning, self.stop == nil else { return }
+                self.refreshRunning(docker: page == .docker)
+            }
+        }
+        t.tolerance = 2
+        RunLoop.main.add(t, forMode: .common)
+        runningTimer = t
+    }
+
+    func runningPageHidden() {
+        runningTimer?.invalidate()
+        runningTimer = nil
+        runningTimerPage = nil
+    }
+
+    /// The button of a Running page summary, as on the disk pages.
+    func applySummaryAction(_ action: PageSummary.Action, in page: RunningPage) {
+        let items = runningItems(page)
+        updateRunning(page) { s in
+            switch action {
+            case .selectSafe:
+                s.filter = .safe
+                s.selection.set(items, selected: false)
+                s.selection.set(items.filter { $0.safety == .safe }, selected: true)
+            case .review: s.filter = .review
+            case .showKept: s.filter = .keep
+            }
+        }
+    }
+
+    /// "Stop N processes…": the confirmation sheet for the selection of `page`.
+    func requestStop(_ page: RunningPage) {
+        let model = StopModel(items: selectedRunning(page))
+        guard !model.items.isEmpty, !isCleaning else { return }
+        stop = model
+    }
+
+    /// "Force stop…" on the banner after processes did not quit within 10 s.
+    func requestForceStop() {
+        let model = StopModel(items: stillRunning, force: true)
+        guard !model.items.isEmpty, !isCleaning else { return }
+        stop = model
+    }
+
+    func cancelStop() { stop = nil }
+
+    /// Runs the confirmed stops through the Executor (trigger manual), then reads again.
+    func runStop() {
+        guard let model = stop, model.canConfirm, !isCleaning else { return }
+        let requests = model.requests
+        stop = nil
+        guard !requests.isEmpty else { return }
+        isCleaning = true
+        runningReport = nil
+        let executor = provider.makeExecutor()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let outcomes = executor.execute(requests, trigger: .manual)
+            await self?.finishStop(outcomes, forced: model.force)
+        }
+    }
+
+    func finishStop(_ outcomes: [ExecutionOutcome], forced: Bool = false) {
+        isCleaning = false
+        runningReport = CleanReport(outcomes: outcomes, stop: true)
+        // SIGTERM left these running: offer SIGKILL, never without asking (SPEC §15.3).
+        stillRunning = forced ? [] : outcomes.filter {
+            $0.result == .failed && $0.item.process != nil && $0.reason == L("Still running")
+        }.map(\.item)
+        for page in RunningPage.allCases { updateRunning(page) { $0.selection = Selection() } }
+        history = provider.recentHistory()
+        refreshRunning(docker: outcomes.contains { $0.item.docker != nil } || runningTimerPage == .docker)
     }
 
     // MARK: Finder / browser (read-only)
