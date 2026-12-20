@@ -82,6 +82,13 @@ final class MenuBarSnapshotTests: XCTestCase {
 
                 // Screen 4: disk below the warning threshold, auto clean on.
                 written.append(try render(MenuBarFrame(state: menu(s), palette: palette), palette: palette, name: "04-menubar-\(suffix)"))
+                // Screen 4 with the "Left running" line (SPEC §15.4).
+                s.applyRunning(SampleScanProvider.sampleRunning(now: Self.scanDate))
+                var running = menu(s)
+                running.runningLine = s.runningOverview?.menuLine
+                XCTAssertNotNil(running.runningLine)
+                written.append(try render(MenuBarFrame(state: running, palette: palette), palette: palette,
+                                          name: "04-menubar-running-\(suffix)"))
                 // Screen 4 during the 60-second notice.
                 let plan = AutoCleanPlan(items: AutoCleanSelector.select(s.scans.values.flatMap(\.items), categories: [.caches, .build]))
                 XCTAssertFalse(plan.items.isEmpty)
@@ -98,6 +105,9 @@ final class MenuBarSnapshotTests: XCTestCase {
                     (L("Disk at the critical level"),
                      .disk(DiskAlertEvent(level: .critical, mount: "/", volume: "Macintosh HD", freeBytes: 8 * gb, thresholdGB: 10),
                            safeBytes: nil, environment: prod)),
+                    (L("Still running on battery"),
+                     .battery(BatteryFindings.make(SampleScanProvider.sampleRunning(now: Self.scanDate), unheldSimulators: 2,
+                                                   now: Self.scanDate), environment: prod)),
                     (L("After automatic cleaning"),
                      .autoCleanDone(plan: plan, bytes: plan.bytes, attempted: plan.items.count, dryRun: false,
                                     free: ("Macintosh HD", 46 * gb), environment: prod)),

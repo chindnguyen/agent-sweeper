@@ -1,6 +1,336 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 agent task": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 tác vụ của agent"
+          }
+        }
+      }
+    },
+    "%@ agent tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tác vụ của agent"
+          }
+        }
+      }
+    },
+    "Processes that can be stopped hold %@ of RAM.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các tiến trình có thể dừng đang giữ %@ RAM."
+          }
+        }
+      }
+    },
+    "Review…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem…"
+          }
+        }
+      }
+    },
+    "1 Docker stack": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Docker stack"
+          }
+        }
+      }
+    },
+    "%@ Docker stacks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Docker stack"
+          }
+        }
+      }
+    },
+    "1 task using a full CPU core": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 tác vụ dùng trọn một nhân CPU"
+          }
+        }
+      }
+    },
+    "%@ tasks using a full CPU core": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tác vụ dùng trọn một nhân CPU"
+          }
+        }
+      }
+    },
+    "1 dev server": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 dev server"
+          }
+        }
+      }
+    },
+    "%@ dev servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dev server"
+          }
+        }
+      }
+    },
+    "1 agent session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 session agent"
+          }
+        }
+      }
+    },
+    "%@ agent sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session agent"
+          }
+        }
+      }
+    },
+    "1 MCP server": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 MCP server"
+          }
+        }
+      }
+    },
+    "%@ MCP servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ MCP server"
+          }
+        }
+      }
+    },
+    "%@ and %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ và %2$@"
+          }
+        }
+      }
+    },
+    "On battery: %@ still running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng pin: %@ vẫn đang chạy."
+          }
+        }
+      }
+    },
+    "On battery: something agents left running is still going.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng pin: vẫn còn thứ agent bỏ chạy."
+          }
+        }
+      }
+    },
+    "Still running on battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn chạy khi dùng pin"
+          }
+        }
+      }
+    },
+    "RAM held by what can be stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM đang bị giữ bởi những gì có thể dừng"
+          }
+        }
+      }
+    },
+    "Running now": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy"
+          }
+        }
+      }
+    },
+    "Left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bị bỏ chạy"
+          }
+        }
+      }
+    },
+    "Review all": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem tất cả"
+          }
+        }
+      }
+    },
+    "RAM held by items to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM đang bị giữ bởi mục cần xem"
+          }
+        }
+      }
+    },
+    "CPU in the last hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU trong giờ qua"
+          }
+        }
+      }
+    },
+    "simulator booted": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simulator đang bật"
+          }
+        }
+      }
+    },
+    "simulators booted": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simulator đang bật"
+          }
+        }
+      }
+    },
+    "CPU 1 h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU 1 giờ"
+          }
+        }
+      }
+    },
+    "Nothing agents left running needs a look.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có gì agent bỏ chạy cần xem."
+          }
+        }
+      }
+    },
+    "%@ · %@ sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ session"
+          }
+        }
+      }
+    },
+    "%@ · %@ left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ bị bỏ chạy"
+          }
+        }
+      }
+    },
     "1 child process keeps running": {
       "extractionState": "manual",
       "localizations": {

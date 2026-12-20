@@ -45,6 +45,8 @@ enum SettingsKey {
     static let processesStuckMinutes = "processes.stuckMinutes"
     static let batteryAlerts = "battery.alerts"
     static let batteryRecheckMinutes = "battery.recheckMinutes"
+    /// When the last battery notice was posted (not a setting: keeps the 2-hour limit across launches).
+    static let batteryLastPost = "battery.lastPost"
     static let updatesAutoCheck = "updates.autoCheck"
     static let updatesAutoInstall = "updates.autoInstall"
     /// The last version each update notification was posted for (one notice per version).
@@ -56,8 +58,8 @@ enum SettingsKey {
 /// Running processes & battery (SPEC §15): the sidebar group, its pages and the Settings tab.
 enum RunningProcesses {
     static let isBuilt = true
-    /// Battery mode (SPEC §15.5, T10): its Settings section stays hidden until it is built.
-    static let batteryBuilt = false
+    /// Battery mode (SPEC §15.5): its Settings section and the power source watch.
+    static let batteryBuilt = true
 }
 
 enum AppLanguage: String, CaseIterable { case system, en, vi }
@@ -369,6 +371,11 @@ final class AppSettings {
     var batteryRecheckMinutes: Int {
         get { Self.clamp(defaults.integer(forKey: SettingsKey.batteryRecheckMinutes), Self.batteryRecheckMinutesRange) }
         set { defaults.set(Self.clamp(newValue, Self.batteryRecheckMinutesRange), forKey: SettingsKey.batteryRecheckMinutes) }
+    }
+
+    var batteryLastPost: Date? {
+        get { defaults.object(forKey: SettingsKey.batteryLastPost) as? Date }
+        set { defaults.set(newValue, forKey: SettingsKey.batteryLastPost) }
     }
 
     /// Battery alerts need the process snapshot: they do nothing while running processes are off.

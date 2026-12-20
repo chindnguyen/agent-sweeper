@@ -109,7 +109,7 @@ struct RunningGroupSection: View {
     private var columns: [(String, CGFloat, Alignment)] {
         page == .docker
             ? [(L("Stack"), 0.6, .leading), (L("Containers"), 0.16, .trailing), (L("Safety"), 0.24, .leading)]
-            : [(L("Process"), 0.56, .leading), (L("CPU time"), 0.12, .trailing), (L("RAM"), 0.12, .trailing),
+            : [(L("Process"), 0.56, .leading), (L("CPU 1 h"), 0.12, .trailing), (L("RAM"), 0.12, .trailing),
                (L("Safety"), 0.2, .leading)]
     }
 
@@ -187,7 +187,7 @@ struct RunningGroupSection: View {
                 Text("\(item.docker?.containerIDs.count ?? 0)").font(Typo.body).monospacedDigit().foregroundColor(p.text)
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .trailing)
             } else {
-                Text(RunningCopy.cpu(item.process?.cpuTime)).font(Typo.body).monospacedDigit().foregroundColor(p.text)
+                Text(RunningCopy.cpu(item.process?.cpuLastHour)).font(Typo.body).monospacedDigit().foregroundColor(p.text)
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .trailing)
                 Text(Fmt.bytes(item.bytes)).font(Typo.body).monospacedDigit().foregroundColor(p.text)
                     .padding(.horizontal, 12).frame(maxWidth: .infinity, alignment: .trailing)

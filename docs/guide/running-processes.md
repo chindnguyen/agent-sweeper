@@ -16,7 +16,15 @@ The sidebar group **Free up RAM & energy** shows the memory held by what agents 
 - **Dev servers**: servers an agent left listening on a port.
 - **Docker**: Compose and Supabase stacks tied to your projects. Docker is asked only when you open this page or click Refresh on it, never in the background, so the app does not keep a resting Docker awake.
 
-Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU column shows the total CPU time a process has used. While a page is open, its processes are read again every 10 seconds.
+Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds.
+
+## Overview and menu bar
+
+When something can be stopped, the Overview shows a **Running now** card: the RAM it holds, the number of processes, the CPU they used over the last hour, how many simulators are booted, and the four that weigh most. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
+
+The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes". Click it to open the pages.
+
+The CPU figure covers the last hour. For a process that started before the app did, it shows "—" for about the first 50 minutes, until the app has watched it long enough. Docker stacks appear on the card only for an hour after the Docker page last read them. What runs is read again with each scan, every 15 minutes with the disk check, and every 10 seconds while a page is open.
 
 ## Stopping
 
@@ -38,9 +46,12 @@ In **Settings › Running**:
 | Find what agents left running | On | |
 | Session idle after | 6 hours | 1 to 72 hours |
 | Task stuck after no progress for | 30 minutes | 5 to 240 minutes |
+| Tell me what is still running on battery | On | |
+| Check again while on battery every | 30 minutes | 10 to 120 minutes |
 
-- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, and the **Free up RAM & energy** group leaves the sidebar.
+- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
 - **Session idle after**: a session with no activity for longer is listed to review. A more recent session is kept.
 - **Task stuck after no progress for**: a command whose CPU time has not moved for this long is listed as making no progress. Watch mode and dev servers are not counted.
+- **Tell me what is still running on battery**: when you unplug, and again at the interval you set while on battery, Agent Sweeper posts one notification if something worth a look is still running: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake for over 2 hours. At most one per unplug and per 2 hours, even across a restart of the app, and nothing on power. If the app starts while the Mac is already on battery, it waits for the first recheck. **Review…** opens the Running page that holds most of what the notice lists, or the Simulators page or the Overview when the notice names only simulators or an app keeping the Mac awake. A simulator counts only if simulators were scanned less than an hour ago. It never stops anything, and it never wakes Docker: a stack counts only if the Docker page saw it in the last hour.
 
 A number outside its range is set to the nearest limit.

@@ -216,6 +216,18 @@ final class SnapshotTests: XCTestCase {
                 written.append(url.path)
             }
         }
+        // Overview with the "Running now" card (SPEC §15.4).
+        for (lang, palette) in [("en", Palette.dark), ("vi", Palette.light)] {
+            L10n.override = lang == "vi" ? .vi : .en
+            let s = store()
+            s.applyRunning(SampleScanProvider.sampleRunning(now: Date()))
+            XCTAssertNotNil(s.runningOverview)
+            s.route = .overview
+            let size = CGSize(width: 1232, height: 1200)
+            let url = outputDir.appendingPathComponent("24-overview-running-\(palette.isDark ? "dark" : "light")-\(lang).png")
+            _ = try render(SnapshotFrame(store: s, size: size).environment(\.palette, palette), to: url, size: size)
+            written.append(url.path)
+        }
         print("SNAPSHOTS:\n" + written.joined(separator: "\n"))
     }
 

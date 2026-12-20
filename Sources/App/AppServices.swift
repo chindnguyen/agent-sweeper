@@ -29,6 +29,9 @@ final class AppServices: ObservableObject {
 
     private var rescanTimer: Timer?
     private var started = false
+    /// Battery mode (SPEC §15.5).
+    private var battery: BatteryController?
+    private var power: PowerSourceWatcher?
 
     private init() {
         let env = AppEnvironment.current
@@ -109,6 +112,8 @@ final class AppServices: ObservableObject {
         disk.onChecked = { [weak self] readings in
             guard let self else { return }
             growth.freeChecked(readings)
+            // SPEC §15.6: what runs is read with the disk check (processes only, never Docker).
+            if store.runningEnabled { store.refreshRunning() }
             // Sizes still being measured are last scan's: not a reason to start a run.
             let measuring = autoClean.config.categories.contains { self.store.isMeasuring($0) }
             autoClean.evaluate(freeBytes: readings.map(\.freeBytes).min(), reclaimableBytes: measuring ? nil : reclaimableBytes)
@@ -152,6 +157,7 @@ final class AppServices: ObservableObject {
         RunLoop.main.add(t, forMode: .common)
         rescanTimer = t
         disk.start()
+        startBatteryMode()
         autoClean.reschedule()
         if let u = SparkleUpdater.make(checker: updates, environment: environment) {
             updater = u
@@ -165,6 +171,29 @@ final class AppServices: ObservableObject {
             NSLog("Agent Sweeper Dev: auto clean is never scheduled in the dev build (timer armed: %@)",
                   autoClean.isScheduled ? "yes" : "no")
         }
+    }
+
+    // MARK: Battery mode
+
+    private func startBatteryMode() {
+        guard RunningProcesses.batteryBuilt else { return }
+        let settings = self.settings
+        let notifier = self.notifier
+        // Nothing is posted before onboarding ends: posting asks for the notification permission.
+        let controller = BatteryController(store: store,
+                                           enabled: { settings.onboardingCompleted && settings.batteryAlertsActive },
+                                           recheckMinutes: { settings.batteryRecheckMinutes },
+                                           environment: environment,
+                                           lastPost: settings.batteryLastPost,
+                                           lastPostChanged: { settings.batteryLastPost = $0 },
+                                           post: { notifier.post($0) })
+        battery = controller
+        store.onRunningApplied = { [weak controller] in controller?.readLanded() }
+        let watcher = PowerSourceWatcher { onBattery in
+            Task { @MainActor in controller.powerChanged(onBattery: onBattery) }
+        }
+        power = watcher
+        watcher.start()
     }
 
     // MARK: Windows
@@ -258,6 +287,15 @@ final class AppServices: ObservableObject {
             updates.installReady()
         case .viewUpdate:
             updates.offerAvailable()
+        case .reviewRunning:
+            if let page = info["page"].flatMap(RunningPage.init(rawValue:)) {
+                store.route = .running(page)
+            } else if let category = info["category"].flatMap(Category.init(rawValue:)) {
+                store.route = .category(category)
+            } else {
+                store.route = .overview
+            }
+            showMainWindow()
         case .history, .open:
             store.route = .overview
             showMainWindow()
@@ -267,6 +305,8 @@ final class AppServices: ObservableObject {
                 handle(action: NotificationActionID.preview.rawValue, kind: nil)
             } else if kind?.hasPrefix("growth.") == true, kind != NotificationKind.growthWeekly.rawValue {
                 handle(action: NotificationActionID.growthView.rawValue, kind: nil, info: info)
+            } else if kind == NotificationKind.batteryRunning.rawValue {
+                handle(action: NotificationActionID.reviewRunning.rawValue, kind: nil, info: info)
             } else if kind == NotificationKind.updateReady.rawValue || kind == NotificationKind.updateAvailable.rawValue {
                 updates.offerAvailable()   // Sparkle's window: release notes, then install
             } else {
@@ -298,7 +338,8 @@ final class AppServices: ObservableObject {
             isDev: environment.isDev,
             updateVersion: updates.available, updateReady: updates.ready != nil,
             growthLine: settings.growthEnabled ? GrowthCopy.menuLine(store.growth.unseen) : nil,
-            shareBytes: store.share?.bytes)
+            shareBytes: store.share?.bytes,
+            runningLine: store.runningOverview?.menuLine)
     }
 
     /// The menu bar growth line: the window at the largest unseen finding (all unseen are marked seen).
@@ -309,6 +350,12 @@ final class AppServices: ObservableObject {
         showMainWindow()
         growth.markSeen(unseen.map(\.key))
         growth.open(itemID: top.itemID, category: top.category)
+    }
+
+    /// The menu's "Left running" line: the window at the Running page that holds the most.
+    func openRunning() {
+        store.route = .running(store.runningOverview?.rows.first?.page ?? .sessions)
+        showMainWindow()
     }
 
     /// The menu's "Reclaimed X GB · share" row: the window at the Overview, where the card is.
@@ -330,6 +377,7 @@ final class AppServices: ObservableObject {
             openUpdate: { [weak self] in self?.updates.menuRowAction() },
             openGrowth: { [weak self] in self?.openTopGrowth() },
             openShare: { [weak self] in self?.openShareCard() },
+            openRunning: { [weak self] in self?.openRunning() },
             quit: { NSApp.terminate(nil) })
     }
 }
