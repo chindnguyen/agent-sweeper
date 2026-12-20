@@ -128,7 +128,8 @@ struct BatteryAlertGate: Equatable {
 
     func mayPost(now: Date) -> Bool {
         guard onBattery, !postedThisUnplug else { return false }
-        guard let last = lastPost else { return true }
+        // A post dated in the future (the clock was ahead) does not hold notices back.
+        guard let last = lastPost, last <= now else { return true }
         return now.timeIntervalSince(last) >= Self.minInterval
     }
 
@@ -241,7 +242,7 @@ final class BatteryController {
         pending = false
         guard enabled(), store.runningEnabled, let running = store.running, gate.mayPost(now: now()) else { return }
         // The simulator list comes from the last disk scan: an old one may name simulators shut down since.
-        let scanFresh = store.lastScan.map { now().timeIntervalSince($0) <= BatteryFindings.simulatorFreshness } ?? false
+        let scanFresh = store.scannedAt[.simulators].map { now().timeIntervalSince($0) <= BatteryFindings.simulatorFreshness } ?? false
         let unheld = scanFresh ? store.scan(.simulators).items.filter { $0.simulator?.isUnheld == true }.count : 0
         let findings = BatteryFindings.make(running, unheldSimulators: unheld, now: now())
         guard findings.worthNotifying else { return }

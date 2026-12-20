@@ -49,7 +49,7 @@ enum NotificationActionID: String {
     case growthIgnore = "growth-ignore"
     /// "Show in Finder" (a big file).
     case revealFile = "reveal-file"
-    /// "Review…": the Running page named in `info["page"]`.
+    /// "Review…": the Running page in `info["page"]`, else the category in `info["category"]`, else the Overview.
     case reviewRunning = "review-running"
 }
 

@@ -151,6 +151,8 @@ final class SweeperStore: ObservableObject {
     @Published private(set) var pendingScan: Set<Category> = []
     private var scanTotal = 0
     @Published private(set) var lastScan: Date?
+    /// When each category's list was last read: a partial rescan moves `lastScan` without reading them all.
+    private(set) var scannedAt: [Category: Date] = [:]
     @Published private(set) var disk: DiskStatus?
     @Published private(set) var history: [HistoryEntry] = []
     @Published var pages: [Category: PageState] = [:]
@@ -425,6 +427,7 @@ final class SweeperStore: ObservableObject {
             pendingScan.remove(scan.category)
             changed[scan.category] = nil
             scans[scan.category] = scan
+            scannedAt[scan.category] = Date()
             if var page = pages[scan.category] {
                 page.selection.prune(to: scan.items)
                 pages[scan.category] = page

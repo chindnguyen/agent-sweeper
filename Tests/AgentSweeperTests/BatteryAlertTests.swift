@@ -96,6 +96,11 @@ final class BatteryAlertTests: XCTestCase {
         g.powerChanged(onBattery: true)
         XCTAssertFalse(g.mayPost(now: now.addingTimeInterval(3_600)), "a new unplug within 2 hours")
         XCTAssertTrue(g.mayPost(now: now.addingTimeInterval(2 * 3_600)))
+        XCTAssertTrue(BatteryAlertGate(lastPost: now.addingTimeInterval(86_400)).mayPost(now: now) == false,
+                      "on power nothing posts")
+        var ahead = BatteryAlertGate(lastPost: now.addingTimeInterval(86_400))
+        ahead.start(onBattery: true)
+        XCTAssertTrue(ahead.mayPost(now: now), "a post dated in the future (clock was ahead) does not block")
     }
 
     func testControllerPostsOnceAfterTheReadLands() {
@@ -153,7 +158,7 @@ final class BatteryAlertTests: XCTestCase {
         XCTAssertEqual(saved, now, "kept for the next launch")
     }
 
-    func testAReadDroppedWhileProcessesAreOffDoesNotLeaveTheNoticeWaiting() {
+    func testADroppedReadDoesNotLeaveTheNoticeWaiting() {
         let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
         let c = BatteryController(store: store, enabled: { true }, recheckMinutes: { 30 }, environment: prod,
                                   now: { self.now }, post: { _ in })
