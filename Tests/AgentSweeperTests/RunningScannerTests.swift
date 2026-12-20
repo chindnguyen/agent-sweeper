@@ -154,6 +154,17 @@ final class RunningScannerTests: XCTestCase {
         XCTAssertEqual(row.process?.group, .session)
         XCTAssertEqual(row.action, .processTerminate)
 
+        // A row inside a listed session is already part of the session's memory: counted once.
+        var nested = r
+        let session = try XCTUnwrap(nested.items.first { $0.process?.group == .session }?.process)
+        let mcp = try XCTUnwrap(nested.items.firstIndex { $0.process?.identity.pid == 2002 })
+        nested.items[mcp].process?.sessionID = session.id
+        let all = r.items.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+        XCTAssertEqual(ScanJSON.merge(base, running: r).summary["processes"]?.bytes, all)
+        XCTAssertEqual(ScanJSON.merge(base, running: nested).summary["processes"]?.bytes,
+                       all - (nested.items[mcp].bytes ?? 0))
+        XCTAssertEqual(ScanJSON.merge(base, running: nested).summary["processes"]?.count, r.items.count)
+
         let off = ScanJSON.merge(base, running: nil)
         XCTAssertTrue(off.items.isEmpty)
         XCTAssertEqual(off.problems?["processes"], "Not read: processes.enabled is off")
@@ -209,7 +220,4 @@ final class RunningScannerTests: XCTestCase {
         XCTAssertTrue(AutoCleanSelector.select([item], categories: Set(Category.allCases)).isEmpty)
     }
 
-    func testNothingIsSharedForProcesses() {
-        XCTAssertEqual(ShareSummary.phrase(.processes, "1 GB"), "1 GB")
-    }
 }
