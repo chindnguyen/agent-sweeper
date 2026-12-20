@@ -169,6 +169,8 @@ enum ScanJSON {
         var output = scan(ctx, engine: engine, sizes: opts.sizes,
                           foldersSource: source, suggestions: suggestions)
         if opts.categories.contains(.processes) {
+            // Processes and the system Docker socket belong to the machine, not to HOME: with a fake
+            // HOME (dev builds) only transcripts and per-user Docker sockets follow it. Read-only.
             let running = runningOptions()
             if running.enabled {
                 let scanner = RunningScanner.live(home: home, projectFolders: folders, repos: ctx.repoIndex.repos.map(\.path),
@@ -214,8 +216,12 @@ enum ScanJSON {
         var problems = o.problems ?? [:]
         if let running {
             var s = Output.Summary()
+            // A session's memory already holds the rows under it (MCP servers, dev servers, tasks):
+            // add only the rows that are not inside a listed session, so nothing counts twice.
+            let sessions = Set(running.items.compactMap { $0.process?.group == .session ? $0.process?.id : nil })
             for i in running.items {
-                let b = i.bytes ?? 0
+                let nested = i.process?.sessionID.map(sessions.contains) ?? false
+                let b = nested ? 0 : (i.bytes ?? 0)
                 s.count += 1; s.bytes += b
                 switch i.safety {
                 case .safe: s.safe += 1; s.safeBytes += b

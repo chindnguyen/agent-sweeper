@@ -29,9 +29,9 @@ Each item has its category, tier, reason, size and the action that would clean i
 
 `--categories processes` also lists what agents left running: Claude Code sessions, tasks, MCP servers, dev servers, sleep blockers and Docker stacks tied to your project folders. Each item says why it is listed and how much memory it holds (`bytes` is its memory, not disk space). Command lines are shown with passwords, tokens and keys masked.
 
-It reads one snapshot of your processes, so it cannot yet tell a task that is stuck or using a full CPU core: that needs a few minutes of watching. It stops nothing. When **Find what agents left running** is off in Settings › Running, nothing is read and the output says so.
+It reads one snapshot of your processes, so it cannot yet tell a task that is stuck or using a full CPU core: that needs a few minutes of watching. It stops nothing. When finding running processes is turned off, nothing is read and the output says so.
 
-Docker is read only when it is already running; the command never starts it. If Docker does not answer within 5 seconds, the output says so under `problems`.
+Docker is read only when it is already running; the command never starts it. Asking a running Docker for its containers may wake it if it is resting to save resources; add `--no-docker` to avoid that. If Docker does not answer within 5 seconds, the output says so under `problems`.
 
 ## Example
 

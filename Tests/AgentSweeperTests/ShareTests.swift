@@ -39,6 +39,21 @@ final class ShareTests: XCTestCase {
         XCTAssertNil(ShareSummary.make(outcomes: notDone, trigger: .manual, before: nil, after: nil, history: []))
     }
 
+    func testStoppedProcessesAreNeverCountedAsReclaimed() {
+        // Stopping a process frees memory, not disk (SPEC §15): never a share card, never in the total.
+        XCTAssertNil(ShareSummary.make(outcomes: [outcome(.processes, 50 * gb)], trigger: .manual, before: nil, after: nil, history: []))
+        let s = ShareSummary.make(outcomes: [outcome(.caches, 5 * gb), outcome(.processes, 50 * gb)], trigger: .manual,
+                                  before: nil, after: nil, history: [])
+        XCTAssertEqual(s?.bytes, 5 * gb)
+        XCTAssertEqual(s?.parts.map(\.category), [.caches])
+        let history = [
+            HistoryEntry(date: Date(), category: .processes, path: "pid 1234 · node", action: .delete, bytes: 50 * gb,
+                         result: .done, reason: "", trigger: .manual),
+        ]
+        XCTAssertEqual(ShareSummary.lifetime(history).bytes, 0)
+        XCTAssertEqual(ShareSummary.lifetime(history).runs, 0)
+    }
+
     // MARK: What it counts
 
     func testCountsPartsFreeSpaceAndLifetime() throws {

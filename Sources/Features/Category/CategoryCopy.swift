@@ -21,7 +21,7 @@ enum CategoryCopy {
         case .agentData: return L("Agent data")
         case .installers: return L("Installers")
         case .screenshots: return L("Screenshots")
-        case .processes: return "Process"
+        case .processes: return L("Process")
         }
     }
 
@@ -118,7 +118,7 @@ enum CategoryCopy {
             case .build: return "DerivedData"
             case .agentData: return L("Folder")
             case .installers, .screenshots: return L("File")
-            case .processes: return "Process"
+            case .processes: return L("Process")
             }
         case .reason: return L("Status")
         case .size: return L("Size")
