@@ -1,0 +1,102 @@
+import XCTest
+
+// SPEC §15.5: battery mode on made-up rows. Nothing reads the machine's processes or power source,
+// and nothing is stopped.
+@MainActor
+final class BatteryAlertTests: XCTestCase {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let mb: Int64 = 1_000_000
+    let prod = AppEnvironment(bundleID: AppEnvironment.productionBundleID, info: [:], environment: [:])
+
+    override func setUp() { L10n.override = .en }
+    override func tearDown() { L10n.override = nil }
+
+    private var state: RunningState { SampleScanProvider.sampleRunning(now: now) }
+
+    func testFindingsCountWhatCanBeStoppedOnce() {
+        let f = BatteryFindings.make(state, unheldSimulators: 2, now: now)
+        XCTAssertEqual(f.simulators, 2)
+        XCTAssertEqual(f.stacks, 1)
+        XCTAssertEqual(f.sessions, 3, "the kept session is left out")
+        XCTAssertEqual(f.devServers, 2, "the dev server a listed session started is inside it")
+        XCTAssertEqual(f.mcpServers, 2)
+        XCTAssertEqual(f.spinning, 0)
+        XCTAssertEqual(f.ramBytes, 1_592 * mb)
+        XCTAssertEqual(f.blocker, "Claude has kept the Mac awake for 22 h")
+        XCTAssertTrue(f.worthNotifying)
+        let n = AppNotification.battery(f, environment: prod)
+        XCTAssertEqual(n.kind, .batteryRunning)
+        XCTAssertEqual(n.title, "Still running on battery")
+        XCTAssertEqual(n.body, "On battery: 2 simulators, 1 Docker stack, 2 dev servers, 3 agent sessions and 2 MCP servers still running. "
+                       + "They hold \(Fmt.bytes(1_592 * mb)) of RAM. Claude has kept the Mac awake for 22 h.")
+        XCTAssertEqual(n.actions.map(\.id), [.reviewRunning])
+        XCTAssertEqual(n.info["page"], "sessions")
+        XCTAssertEqual(AppNotification.actions(for: .batteryRunning).map(\.id), [.reviewRunning])
+    }
+
+    func testDockerIsNotAskedAndAnOldAnswerDoesNotCount() {
+        let f = BatteryFindings.make(state, unheldSimulators: 0, now: now.addingTimeInterval(2 * 3600))
+        XCTAssertEqual(f.stacks, 0)
+        var noDocker = state
+        noDocker.dockerAt = nil
+        XCTAssertEqual(BatteryFindings.make(noDocker, unheldSimulators: 0, now: now).stacks, 0)
+    }
+
+    func testSmallThingsAloneAreNotWorthANotice() {
+        var small = state
+        small.items = small.items.filter { $0.title == "python3 -m http.server" }
+        XCTAssertEqual(small.items.count, 1)
+        let f = BatteryFindings.make(small, unheldSimulators: 0, now: now)
+        XCTAssertEqual(f.devServers, 1)
+        XCTAssertFalse(f.worthNotifying, "14 MB and no spinning task, stack, simulator or long sleep blocker")
+        XCTAssertEqual(f.page, .dev)
+        small.items[0].process?.reason = .spinning(duration: 900)
+        let spinning = BatteryFindings.make(small, unheldSimulators: 0, now: now)
+        XCTAssertEqual(spinning.spinning, 1)
+        XCTAssertTrue(spinning.worthNotifying)
+        XCTAssertTrue(BatteryFindings.make(RunningState(items: [], problem: nil, docker: nil, at: now), unheldSimulators: 1, now: now).worthNotifying)
+        XCTAssertEqual(BatteryFindings.list(["a"]), "a")
+        XCTAssertEqual(BatteryFindings.list(["a", "b"]), "a and b")
+    }
+
+    func testAtMostOnePerUnplugAndPerTwoHoursNothingOnPower() {
+        var g = BatteryAlertGate()
+        XCTAssertFalse(g.mayPost(now: now), "on power")
+        XCTAssertTrue(g.powerChanged(onBattery: true))
+        XCTAssertFalse(g.powerChanged(onBattery: true), "still on battery: not a new unplug")
+        XCTAssertTrue(g.mayPost(now: now))
+        g.didPost(now: now)
+        XCTAssertFalse(g.mayPost(now: now.addingTimeInterval(3 * 3600)), "once per unplug")
+        g.powerChanged(onBattery: false)
+        g.powerChanged(onBattery: true)
+        XCTAssertFalse(g.mayPost(now: now.addingTimeInterval(3_600)), "a new unplug within 2 hours")
+        XCTAssertTrue(g.mayPost(now: now.addingTimeInterval(2 * 3_600)))
+    }
+
+    func testControllerPostsOnceAfterTheReadLands() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let notifier = RecordingNotifier()
+        var enabled = true
+        let c = BatteryController(store: store, enabled: { enabled }, recheckMinutes: { 30 }, environment: prod,
+                                  now: { self.now }, post: { notifier.post($0) })
+        store.onRunningApplied = { c.readLanded() }
+        defer { c.powerChanged(onBattery: false) }   // stops the recheck timer
+
+        c.powerChanged(onBattery: false)
+        XCTAssertFalse(c.isWaitingForRead, "nothing on power")
+        c.powerChanged(onBattery: true)
+        XCTAssertTrue(c.isWaitingForRead, "unplugging reads what runs")
+        store.applyRunning(state)
+        XCTAssertEqual(notifier.posted.map(\.kind), [.batteryRunning])
+
+        c.check()
+        XCTAssertFalse(c.isWaitingForRead, "already posted for this unplug")
+        store.applyRunning(state)
+        XCTAssertEqual(notifier.posted.count, 1)
+
+        c.powerChanged(onBattery: false)
+        enabled = false
+        c.powerChanged(onBattery: true)
+        XCTAssertFalse(c.isWaitingForRead, "battery alerts off")
+    }
+}

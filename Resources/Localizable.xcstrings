@@ -1,6 +1,182 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Review…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem…"
+          }
+        }
+      }
+    },
+    "1 Docker stack": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 Docker stack"
+          }
+        }
+      }
+    },
+    "%@ Docker stacks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Docker stack"
+          }
+        }
+      }
+    },
+    "1 task using a full CPU core": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 tác vụ dùng trọn một nhân CPU"
+          }
+        }
+      }
+    },
+    "%@ tasks using a full CPU core": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ tác vụ dùng trọn một nhân CPU"
+          }
+        }
+      }
+    },
+    "1 dev server": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 dev server"
+          }
+        }
+      }
+    },
+    "%@ dev servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dev server"
+          }
+        }
+      }
+    },
+    "1 agent session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 session agent"
+          }
+        }
+      }
+    },
+    "%@ agent sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session agent"
+          }
+        }
+      }
+    },
+    "1 MCP server": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 MCP server"
+          }
+        }
+      }
+    },
+    "%@ MCP servers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ MCP server"
+          }
+        }
+      }
+    },
+    "%@ and %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ và %2$@"
+          }
+        }
+      }
+    },
+    "On battery: %@ still running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng pin: %@ vẫn đang chạy."
+          }
+        }
+      }
+    },
+    "They hold %@ of RAM.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chúng giữ %@ RAM."
+          }
+        }
+      }
+    },
+    "On battery: something agents left running is still going.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dùng pin: vẫn còn thứ agent bỏ chạy."
+          }
+        }
+      }
+    },
+    "Still running on battery": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn chạy khi dùng pin"
+          }
+        }
+      }
+    },
     "RAM held by what can be stopped": {
       "extractionState": "manual",
       "localizations": {

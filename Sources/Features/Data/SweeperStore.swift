@@ -281,6 +281,8 @@ final class SweeperStore: ObservableObject {
     /// Growth watching (SPEC §9.2): a category finished measuring / a scan ended (wired by the app).
     var onCategoryComplete: ((Category) -> Void)?
     var onScanCompleted: (() -> Void)?
+    /// A read of what runs landed (battery mode evaluates it).
+    var onRunningApplied: (() -> Void)?
     /// The row opened from a growth notice or the overview: highlighted for a few seconds.
     @Published var highlighted: String?
     /// What growth watching found (SPEC §9.2), kept current by `GrowthMonitor`.
@@ -721,6 +723,7 @@ final class SweeperStore: ObservableObject {
                 runningPages[page] = s
             }
         }
+        onRunningApplied?()
     }
 
     /// A Running page became visible: read now, then every 10 s while it stays visible.

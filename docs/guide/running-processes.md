@@ -46,9 +46,12 @@ In **Settings › Running**:
 | Find what agents left running | On | |
 | Session idle after | 6 hours | 1 to 72 hours |
 | Task stuck after no progress for | 30 minutes | 5 to 240 minutes |
+| Tell me what is still running on battery | On | |
+| Check again while on battery every | 30 minutes | 10 to 120 minutes |
 
-- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, and the **Free up RAM & energy** group leaves the sidebar.
+- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
 - **Session idle after**: a session with no activity for longer is listed to review. A more recent session is kept.
 - **Task stuck after no progress for**: a command whose CPU time has not moved for this long is listed as making no progress. Watch mode and dev servers are not counted.
+- **Tell me what is still running on battery**: when you unplug, and again at the interval you set while on battery, Agent Sweeper posts one notification if something worth a look is still running: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake for over 2 hours. At most one per unplug and per 2 hours, nothing on power. **Review…** opens the page. It never stops anything, and it never wakes Docker: a stack counts only if the Docker page saw it in the last hour.
 
 A number outside its range is set to the nearest limit.

@@ -29,6 +29,9 @@ final class AppServices: ObservableObject {
 
     private var rescanTimer: Timer?
     private var started = false
+    /// Battery mode (SPEC §15.5).
+    private var battery: BatteryController?
+    private var power: PowerSourceWatcher?
 
     private init() {
         let env = AppEnvironment.current
@@ -154,6 +157,7 @@ final class AppServices: ObservableObject {
         RunLoop.main.add(t, forMode: .common)
         rescanTimer = t
         disk.start()
+        startBatteryMode()
         autoClean.reschedule()
         if let u = SparkleUpdater.make(checker: updates, environment: environment) {
             updater = u
@@ -167,6 +171,24 @@ final class AppServices: ObservableObject {
             NSLog("Agent Sweeper Dev: auto clean is never scheduled in the dev build (timer armed: %@)",
                   autoClean.isScheduled ? "yes" : "no")
         }
+    }
+
+    // MARK: Battery mode
+
+    private func startBatteryMode() {
+        guard RunningProcesses.batteryBuilt else { return }
+        let settings = self.settings
+        let notifier = self.notifier
+        let controller = BatteryController(store: store, enabled: { settings.batteryAlerts && settings.processesEnabled },
+                                           recheckMinutes: { settings.batteryRecheckMinutes },
+                                           environment: environment, post: { notifier.post($0) })
+        battery = controller
+        store.onRunningApplied = { [weak controller] in controller?.readLanded() }
+        let watcher = PowerSourceWatcher { onBattery in
+            Task { @MainActor in controller.powerChanged(onBattery: onBattery) }
+        }
+        power = watcher
+        watcher.start()
     }
 
     // MARK: Windows
@@ -260,6 +282,9 @@ final class AppServices: ObservableObject {
             updates.installReady()
         case .viewUpdate:
             updates.offerAvailable()
+        case .reviewRunning:
+            store.route = .running(info["page"].flatMap(RunningPage.init(rawValue:)) ?? .sessions)
+            showMainWindow()
         case .history, .open:
             store.route = .overview
             showMainWindow()
@@ -269,6 +294,8 @@ final class AppServices: ObservableObject {
                 handle(action: NotificationActionID.preview.rawValue, kind: nil)
             } else if kind?.hasPrefix("growth.") == true, kind != NotificationKind.growthWeekly.rawValue {
                 handle(action: NotificationActionID.growthView.rawValue, kind: nil, info: info)
+            } else if kind == NotificationKind.batteryRunning.rawValue {
+                handle(action: NotificationActionID.reviewRunning.rawValue, kind: nil, info: info)
             } else if kind == NotificationKind.updateReady.rawValue || kind == NotificationKind.updateAvailable.rawValue {
                 updates.offerAvailable()   // Sparkle's window: release notes, then install
             } else {
