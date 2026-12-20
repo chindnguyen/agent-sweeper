@@ -76,10 +76,10 @@ Sparkle checks the signed `appcast.xml` once a day. With "Download and install a
 
 ```bash
 "/Applications/Agent Sweeper.app/Contents/MacOS/Agent Sweeper" --scan-json [--folder <path>]… \
-  [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes]
+  [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes] [--walk-cache <file>]
 ```
 
-Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk.
+Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since.
 
 ## Screenshots
 

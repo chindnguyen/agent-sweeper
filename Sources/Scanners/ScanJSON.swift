@@ -1,8 +1,9 @@
 import Foundation
 
 /// Read-only command line mode: `<app>/Contents/MacOS/<binary> --scan-json [--folder <path>]…
-/// [--idle-days N] [--stale-days N] [--categories a,b] [--no-sizes]`.
-/// Prints every item as JSON and exits. Opens no UI, writes no settings, changes nothing on disk.
+/// [--idle-days N] [--stale-days N] [--categories a,b] [--no-sizes] [--walk-cache <file>]`.
+/// Prints every item as JSON and exits. Opens no UI, writes no settings, changes nothing on disk
+/// (except the file named by `--walk-cache`, which keeps folder walks for the next run).
 enum ScanJSON {
     static let flag = "--scan-json"
 
@@ -13,6 +14,8 @@ enum ScanJSON {
         /// The user's files (installers, screenshots) only when named in `--categories` (SPEC §13).
         var categories: Set<Category> = Set(Category.agentCategories)
         var sizes = true
+        /// Reuse folder walks from earlier runs (checked against FSEvents), kept in this file.
+        var walkCache: String?
     }
 
     struct Output: Codable {
@@ -63,6 +66,7 @@ enum ScanJSON {
             case "--categories":
                 if let v = next() { o.categories = Set(v.split(separator: ",").compactMap { Category(rawValue: String($0)) }) }
             case "--no-sizes": o.sizes = false
+            case "--walk-cache": if let v = next() { o.walkCache = v }
             default: break
             }
             i += 1
@@ -112,7 +116,9 @@ enum ScanJSON {
                               staleDays: opts.staleDays ?? s.staleDays,
                               files: fileOptions())
         ctx.mergedIdleDays = min(ctx.idleDays, s.mergedIdleDays)
-        let output = scan(ctx, engine: ScanEngine(categories: opts.categories), sizes: opts.sizes,
+        var engine = ScanEngine(categories: opts.categories)
+        if let file = opts.walkCache { engine.walks = WalkCache(fileURL: URL(fileURLWithPath: file)) }
+        let output = scan(ctx, engine: engine, sizes: opts.sizes,
                           foldersSource: source, suggestions: suggestions)
         let enc = JSONEncoder()
         enc.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
