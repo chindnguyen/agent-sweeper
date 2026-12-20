@@ -518,7 +518,10 @@ final class UILogicTests: XCTestCase {
         XCTAssertEqual(sections[0].lines.count, 1, "both npm items share the ~/.npm folder")
         XCTAssertEqual(sections[0].bytes, 2_000_000)
         XCTAssertEqual(sections[1].lines.first?.subtitle, "app 2")
-        XCTAssertTrue(m.bulkNote.contains("Trash"))
+        XCTAssertFalse(m.bulkNote.contains("Trash"), "said once, in the line under the title")
+        XCTAssertEqual(m.trashBytes, 2_000_000)
+        XCTAssertEqual(m.reclaimLine, "You'll get back about 2 MB now, 2 MB more when you empty the Trash.")
+        XCTAssertEqual(ConfirmModel(items: [item("only", .safe)]).reclaimLine, "You'll get back about 1 MB now.")
         XCTAssertEqual(m.confirmTitle, "Clean 4 MB")
     }
 

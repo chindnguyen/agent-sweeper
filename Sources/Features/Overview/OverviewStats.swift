@@ -10,6 +10,8 @@ struct OverviewStats {
         var reviewCount: Int
         var keepCount: Int
         var selectableCount: Int
+        /// Size of the items that can be selected (safe + to review): what cleaning could free.
+        var selectableBytes: Int64 = 0
         var itemCount: Int
         var hasBytes: Bool
 
@@ -47,6 +49,7 @@ struct OverviewStats {
                                   reviewCount: items.filter { $0.safety == .review }.count,
                                   keepCount: items.filter { $0.safety == .keep }.count,
                                   selectableCount: items.filter(\.isSelectable).count,
+                                  selectableBytes: items.filter(\.isSelectable).reduce(0) { $0 + ($1.bytes ?? 0) },
                                   itemCount: items.count,
                                   hasBytes: items.contains { $0.bytes != nil }))
             // The user's files are always cleaned from their own page (DESIGN §8).
@@ -65,6 +68,12 @@ struct OverviewStats {
     }
 
     func card(_ c: Category) -> CardInfo? { cards.first { $0.category == c } }
+
+    /// The sidebar's "Free up disk" figure: what the agent categories could free (safe + to review;
+    /// kept items never count). The user's own files are not agent leftovers, so they stay out of it.
+    var agentDiskBytes: Int64 {
+        cards.filter { !$0.category.isUserFiles }.reduce(0) { $0 + $1.selectableBytes }
+    }
 }
 
 /// "Cleanup history" lines: history entries grouped by run (same minute), category and action.

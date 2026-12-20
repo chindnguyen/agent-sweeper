@@ -94,6 +94,7 @@ struct Sidebar: View {
     var settings: SettingsModel? = nil
     var width: CGFloat = SidebarWidth.standard
     @Environment(\.palette) private var p
+    @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
         let stats = store.overview
@@ -127,24 +128,19 @@ struct Sidebar: View {
             item(route: .overview, icon: Icons.overview, title: L("Overview"),
                  value: Fmt.bytes(stats.safeBytes))
 
-            groupLabel(L("Categories"))
-
-            ForEach(SweeperStore.agentOrder) { c in
-                let card = stats.card(c)
-                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
-                     value: card?.headline ?? "—", busy: store.isPending(c) || store.isMeasuring(c))
+            // DESIGN §4: the sidebar is grouped by what cleaning gives back. Free up disk: the six
+            // agent categories, then the user's own files (off until turned on, DESIGN §8). It
+            // scrolls when the window is too short; Settings and the disk stay at the bottom.
+            Group {
+                if isSnapshot {
+                    // ImageRenderer draws nothing inside a ScrollView: lay the list out and clip it.
+                    categoryList(stats).frame(maxHeight: .infinity, alignment: .top).clipped()
+                } else {
+                    ScrollView(.vertical) { categoryList(stats) }
+                }
             }
 
-            // DESIGN §8: the user's files, off until turned on.
-            groupLabel(L("Your files"))
-            ForEach(Category.fileCategories) { c in
-                let on = store.isEnabled(c)
-                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
-                     value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
-            }
-
-            Spacer(minLength: 12)
-            Rule(color: p.line).padding(.horizontal, 10).padding(.bottom, 4)
+            Rule(color: p.line).padding(.horizontal, 10).padding(.top, 12).padding(.bottom, 4)
             HStack(spacing: 4) {
                 settingsItem
                 AppearanceSwitch(settings: settings)
@@ -159,15 +155,61 @@ struct Sidebar: View {
         .background(p.sidebar)
     }
 
-    private func groupLabel(_ text: String) -> some View {
-        Text(text)
-            .font(Typo.mono(10.5, .medium))
-            .tracking(0.85)
-            .textCase(.uppercase)
-            .foregroundColor(p.muted)
-            .padding(.horizontal, 10)
-            .padding(.top, 14)
-            .padding(.bottom, 4)
+    private func categoryList(_ stats: OverviewStats) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            groupHeader(L("Free up disk"), metric: Fmt.bytes(stats.agentDiskBytes),
+                        subtitle: L("Files agents left on your SSD"))
+                .help(L("What the agent categories could free: safe and to-review items. Kept items and your own files are not counted."))
+
+            ForEach(SweeperStore.agentOrder) { c in
+                let card = stats.card(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: card?.headline ?? "—", busy: store.isPending(c) || store.isMeasuring(c))
+            }
+
+            subgroupLabel(L("Your own files"), note: L("not from agents"))
+            ForEach(Category.fileCategories) { c in
+                let on = store.isEnabled(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
+            }
+        }
+    }
+
+    /// A benefit group: mono uppercase title with its figure on the right (accent), and a short line
+    /// saying what it holds.
+    private func groupHeader(_ title: String, metric: String, subtitle: String) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                Text(title)
+                    .font(Typo.mono(10.5, .semibold))
+                    .tracking(0.85)
+                    .textCase(.uppercase)
+                    .foregroundColor(p.body)
+                    .lineLimit(1)
+                Spacer(minLength: 4)
+                Text(metric).font(Typo.mono(11)).monospacedDigit().foregroundColor(p.accent).lineLimit(1).fixedSize()
+            }
+            Text(subtitle).font(Typo.sans(11)).foregroundColor(p.muted).lineLimit(1).truncationMode(.tail)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 12)
+        .padding(.bottom, 4)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+    }
+
+    /// A smaller label inside a group: "Your own files · not from agents".
+    private func subgroupLabel(_ title: String, note: String) -> some View {
+        HStack(spacing: 6) {
+            Text(title).font(Typo.sans(11, .semibold)).foregroundColor(p.secondary).lineLimit(1)
+            Text("· " + note).font(Typo.sans(11)).foregroundColor(p.muted).lineLimit(1).truncationMode(.tail)
+        }
+        .padding(.horizontal, 10)
+        .padding(.top, 8)
+        .padding(.bottom, 2)
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
     }
 
     private func item(route: Route, icon: String, title: String, value: String, busy: Bool = false, off: Bool = false) -> some View {
@@ -291,7 +333,11 @@ enum SidebarWidth {
         // sidebar padding 10+10, row padding 10+10, icon 16, three 10pt gaps, spacer 4, a little air
         let chrome: CGFloat = 20 + 20 + 16 + 30 + 4 + 6
         let need: CGFloat = ceil(chrome + name + value)
-        return clamp(max(standard, need))
+        // Group header: "FREE UP DISK" (mono, tracked) next to a wide figure, inside the same padding.
+        let mono: NSFont = Typo.nsMono(10.5, .semibold)
+        let group: CGFloat = (L("Free up disk").uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width
+        let groupNeed: CGFloat = ceil(20 + 20 + group + 8 + value + 6)
+        return clamp(max(standard, need, groupNeed))
     }()
 }
 

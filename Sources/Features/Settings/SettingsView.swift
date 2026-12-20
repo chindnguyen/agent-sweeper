@@ -2,13 +2,14 @@ import SwiftUI
 import AppKit
 
 enum SettingsTab: String, CaseIterable, Identifiable {
-    case general, automatic, files
+    case general, automatic, files, running
     var id: String { rawValue }
     var title: String {
         switch self {
         case .general: return L("General")
         case .automatic: return L("Automatic")
         case .files: return L("Your files")
+        case .running: return L("Running", context: "settings tab")
         }
     }
     var icon: String {
@@ -16,8 +17,12 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         case .general: return "gearshape"
         case .automatic: return "clock.arrow.circlepath"
         case .files: return "doc.on.doc"
+        case .running: return "memorychip"
         }
     }
+
+    /// Tabs in the sidebar: Running only once running processes ship (SPEC §15).
+    static var shown: [SettingsTab] { allCases.filter { $0 != .running || RunningProcesses.isBuilt } }
 }
 
 /// Settings as a popup over the main window (DESIGN §4): a title bar with Close, the tabs in a
@@ -104,7 +109,7 @@ struct SettingsPopup: View {
 
     private var sidebar: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(SettingsTab.allCases) { t in
+            ForEach(SettingsTab.shown) { t in
                 let on = t == model.tab
                 Button { model.tab = t } label: {
                     HStack(spacing: 10) {
@@ -163,6 +168,7 @@ struct SettingsTabPage: View {
             case .general: GeneralSettingsPage(model: model)
             case .automatic: AutomaticSettingsPage(model: model)
             case .files: FilesSettingsPage(model: model)
+            case .running: RunningSettingsPage(model: model)
             }
         }
         .padding(.horizontal, 22)
@@ -206,7 +212,7 @@ struct SettingsContent: View {
 
     private var tabBar: some View {
         HStack(spacing: 4) {
-            ForEach(SettingsTab.allCases) { t in
+            ForEach(SettingsTab.shown) { t in
                 let on = t == tab
                 Button { tab = t } label: {
                     VStack(spacing: 3) {
@@ -285,6 +291,10 @@ struct GeneralSettingsPage: View {
                     SettingsRow(L("Also delete merged branches when removing worktrees"),
                                 subtitle: L("Uses git branch -d only, which refuses unmerged branches · asks for confirmation when turned on")) {
                         PillToggle(isOn: model.deleteMergedBranches, label: L("Delete merged branches")) { model.setDeleteMergedBranches($0) }
+                    }
+                    SettingsRow(L("Suggest sharing after a clean"),
+                                subtitle: L("When a clean reclaims 5 GB or more · nothing is sent automatically")) {
+                        PillToggle(isOn: model.sharePrompt, label: L("Suggest sharing after a clean")) { model.sharePrompt = $0 }
                     }
                     SettingsRow(L("Open at login"), subtitle: L("Runs in the background, rescans every \(model.settings.rescanIntervalHours) hours")) {
                         PillToggle(isOn: model.launchAtLogin, label: L("Open at login")) { model.setLaunchAtLogin($0) }
@@ -466,6 +476,69 @@ struct FilesSettingsPage: View {
         HStack(spacing: 8) {
             NumberBox(value: value, label: L("Days"), commitsWhileTyping: true, onCommit: set)
             Text(L("days")).font(Typo.small).foregroundColor(p.secondary)
+        }
+    }
+}
+
+// MARK: - Running (SPEC §15.7)
+
+struct RunningSettingsPage: View {
+    @ObservedObject var model: SettingsModel
+    @Environment(\.palette) private var p
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 16) {
+            SettingsSection(L("Running processes")) {
+                SettingsGroup {
+                    SettingsRow(L("Find what agents left running"),
+                                subtitle: L("Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own"),
+                                bold: true) {
+                        PillToggle(isOn: model.processesEnabled, label: L("Running processes")) { model.processesEnabled = $0 }
+                    }
+                    SettingsRow(L("Session idle after"), subtitle: L("No activity for longer → to review. Never stopped automatically.")) {
+                        number(model.processesIdleHours, unit: L("hours"), label: L("Session idle after"),
+                               range: AppSettings.processesIdleHoursRange) { model.processesIdleHours = $0 }
+                    }
+                    SettingsRow(L("Task stuck after no progress for"), subtitle: L("A command whose CPU time has not moved · watch mode and dev servers excepted"),
+                                last: true) {
+                        number(model.processesStuckMinutes, unit: L("min"), label: L("Task stuck after no progress for"),
+                               range: AppSettings.processesStuckMinutesRange) { model.processesStuckMinutes = $0 }
+                    }
+                }
+            }
+            SettingsSection(L("Battery")) {
+                SettingsGroup {
+                    SettingsRow(L("Tell me what is still running on battery"),
+                                subtitle: model.batteryAlertsHint
+                                    ?? L("One notification per unplug, at most every 2 hours · never stops anything"),
+                                subtitleColor: model.batteryAlertsHint == nil ? nil : p.review, bold: true) {
+                        PillToggle(isOn: model.batteryAlerts, label: L("Battery alerts")) { model.batteryAlerts = $0 }
+                    }
+                    SettingsRow(L("Check again while on battery every"), last: true) {
+                        number(model.batteryRecheckMinutes, unit: L("min"), label: L("Check again while on battery every"),
+                               range: AppSettings.batteryRecheckMinutesRange, enabled: model.batteryAlerts && model.processesEnabled) {
+                            model.batteryRecheckMinutes = $0
+                        }
+                    }
+                }
+            }
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "shield").font(.system(size: 12)).foregroundColor(p.accent).padding(.top, 1)
+                (Text(L("Processes are ")) + Text(L("never")).bold()
+                    + Text(L(" stopped automatically. Stopping one deletes nothing on disk, and always asks first.")))
+                    .font(Typo.small).foregroundColor(p.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, 4)
+        }
+    }
+
+    private func number(_ value: Int, unit: String, label: String, range: ClosedRange<Int>, enabled: Bool? = nil,
+                        _ set: @escaping (Int) -> Void) -> some View {
+        HStack(spacing: 8) {
+            NumberBox(value: value, width: 52, label: label, enabled: enabled ?? model.processesEnabled, range: range,
+                      commitsWhileTyping: true, onCommit: set)
+            Text(unit).font(Typo.small).foregroundColor(p.secondary)
         }
     }
 }

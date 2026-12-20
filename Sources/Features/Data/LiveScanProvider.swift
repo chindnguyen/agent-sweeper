@@ -48,6 +48,7 @@ final class LiveScanProvider: ScanProvider {
     func diskStatus() -> DiskStatus? { env.disk() }
 
     func recentHistory() -> [HistoryEntry] { Array(env.history.load().suffix(200)) }
+    func allHistory() -> [HistoryEntry] { env.history.load() }
 
     /// Project folders that exist right now. Folders on an unplugged drive stay in settings and are
     /// skipped (SPEC §7).

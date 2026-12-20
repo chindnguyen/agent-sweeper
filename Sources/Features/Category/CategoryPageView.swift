@@ -39,9 +39,17 @@ struct CategoryPageView: View {
             }
 
             ActionScroll(padding: EdgeInsets(top: 24, leading: 24, bottom: 16, trailing: 24), spacing: 12) {
-                if let r = store.report { ReportBanner(report: r) { store.report = nil } }
+                if let progress = store.cleanProgress {
+                    CleanProgressCard(progress: progress)
+                } else if let r = store.report {
+                    ReportBanner(report: r) { store.report = nil }
+                }
                 if let why = scan.problem {
                     Banner(kind: .danger, text: why + " " + L("Rescan to try again."))
+                }
+                PageSummaryView(state: PageSummaryBuilder.build(category: category, items: scan.items, scanning: pending,
+                                                                history: store.history, now: store.now())) { action in
+                    store.applySummaryAction(action, in: category)
                 }
                 if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
                 if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }

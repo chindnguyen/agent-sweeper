@@ -256,7 +256,7 @@ There is no "Don't ask again" option. **Cancel** is always the default/focused b
 
 | Context | Sheet | Confirmation gate |
 |---|---|---|
-| Bulk clean (caches, sessions, worktrees…) | Screen 3 — grouped by consequence: "DELETED PERMANENTLY · REBUILT WHEN NEEDED", "MOVED TO TRASH · RESTORABLE" and "GIT WORKTREE REMOVE · IGNORED FILES ARE LOST" (with "Branch kept" or "Merged branch deleted", per "Also delete merged branches"), each with its size; a note that space taken by the Trash is only freed when the Trash is emptied | Confirm button |
+| Bulk clean (caches, sessions, worktrees…) | Screen 3 — grouped by consequence: "DELETED PERMANENTLY · REBUILT WHEN NEEDED", "MOVED TO TRASH · RESTORABLE" and "GIT WORKTREE REMOVE · IGNORED FILES ARE LOST" (with "Branch kept" or "Merged branch deleted", per "Also delete merged branches"), each with its size; under the title, in `safe`, an estimate of what it gives back: "You'll get back about X now, Y more when you empty the Trash" (the Trash part only when something goes to the Trash; the button stays "Clean X") | Confirm button |
 | Shut down a running simulator | "Shut down <device>?" sheet: each device + UDID, "Used by", "Running apps" (with repo), "What happens" / "Not affected", the command `xcrun simctl shutdown <udid>` | Nobody holds it → confirm button. A tool still holds the device → **the checkbox "I understand <tool> is using this simulator"** unlocks the button. Cancel is the default; the Shut down button is not the default button |
 | Delete simulators | Screen 13 — red: each device + UDID + repo, "Will be lost" / "Not affected", the command that will run | **The checkbox "I understand this simulator will be deleted permanently"** unlocks the button |
 | Sensitive agent data (browser profiles…) | Screen 14 — orange: lists what it may hold (cookies, sign-in sessions, passwords) | **The checkbox "I understand the agent will have to sign in again"** |
@@ -310,17 +310,19 @@ Read-only: no new action, no change to an item's `safety`/`action`, nothing extr
 - **In the app**: the "Fast growth" card on the Overview (at most the 4 items that grew the most in 7 days, only items that grew ≥ 1 GB; otherwise "Nothing grew much in the last 7 days."; items with a finding in `review`, a disk-drop line if any); a "+X / 24 h" label on the rows of items with a finding; the detail panel has a 30-day size chart, the largest subfolders, big files (Show in Finder); in the menu bar, one line under the hero when there are unseen findings. Turning `growth.enabled` off stops the notifications and hides the menu bar line; the Overview card, row labels and detail charts always show. Settings › Automatic has an "Ignored items · N items · Clear" row that empties `growth.muted`. A "Most growth (7 days)" sort is **not built yet**. Artboard `Growth.dc.html`.
 - **Performance**: no extra pass over the disk besides the rescan after a disk drop; measuring is at most 5% slower; `ledger.json` < 1 MB.
 
-### 9.3 Sharing after a cleanup (not built yet)
+### 9.3 Sharing after a cleanup
 
 Purpose: turn each big cleanup into a potential post. Nothing is sent unless the user clicks.
 
 - **When**: a **manual** cleanup (window or menu bar) whose `done` total is ≥ **5 GB** and `share.prompt` is on. Automatic cleanups, simulator shutdowns and cleanups under 5 GB → the usual result banner. The dev build still shows it (marked "Dry run") to try the design.
-- **"Reclaimed X GB" card** at the top of the Overview, in place of the result banner: items cleaned / skipped / failed, free space before → after, bar and chips per category (from `done` outcomes), the total since the app was first used (sum of `bytes` of `history.jsonl` entries with result `done`) and the number of cleanups. Closed with ×; gone after the next finished scan or when the app quits. Cleaning from the menu bar: the menu has a "Reclaimed X GB · share" row until the next scan, which opens the window at the card.
+- **While it runs**: as soon as the confirmation closes, a progress card takes the place of the result at the top of the Overview (and of a category page): items finished out of confirmed, cleaned / skipped / failed so far, bytes cleaned of the confirmed total, and the item being re-checked and cleaned. The Executor reports each item before and after it runs; the report only observes and cannot change or stop the run. When it returns the card becomes the usual result banner, or the card below. Every manual clean (any size) shows it.
+- **"Reclaimed X GB" card** at the top of the Overview, in place of the result banner: items cleaned / skipped / failed, free space before → after, bar and chips per category (from `done` outcomes), the total since the app was first used (sum of `bytes` of `history.jsonl` entries with result `done`) and the number of cleanups. Closed with ×, or on its own 2 minutes after it is on screen (the wait only runs while the window shows the Overview, starts over when the mouse leaves the card and never ends while the mouse is over it); gone after the next finished scan (the rescan the clean itself starts does not count) or when the app quits. On a category page the usual result banner shows. Free space before is read right before the Executor runs, after right when it returns (startup volume); in a dry run "after" is before + the bytes the clean would have freed. Drawn as a tinted result panel, apart from the hero below it (DESIGN, artboard A). Cleaning from the menu bar: the menu has a "Reclaimed X GB · share" row until the next scan, which opens the window at the card (the row shows whenever the card is pending, since every manual clean runs through the window's confirmation).
 - **Buttons**: **Share…** opens `NSSharingServicePicker` with the image + text; **Copy** copies the text (with the link); **Save Image…** saves a PNG through NSSavePanel. No button posts on the user's behalf; the app holds no social account.
 - **Image** 1200 × 630 PNG, always dark, drawn with `ImageRenderer`: logo, "I just reclaimed" (or its Vietnamese copy), the GB number, bar + at most the 3 largest categories, `sweeper.chind.app`.
 - **Text** in the app's language: the number, at most the 3 largest categories, the app name, the link `https://sweeper.chind.app/?ref=share`. **No** paths, repo/simulator names, Mac name, account or user id.
-- **Rounding**: ≥ 10 GB rounds to whole GB; under 10 GB one decimal.
-- **Off**: "Don't suggest sharing again" on the card, or the switch "Suggest sharing after a cleanup" (Settings › General, Safety group) → `share.prompt = false`. Neither the key nor the switch exists yet.
+- **Rounding** (image, text, menu row): ≥ 10 GB rounds to whole GB; under 10 GB one decimal, without a trailing ".0" ("6.4 GB", "8 GB"). The card's own number uses the app's usual format.
+- **Counted**: only `done` outcomes; simulator shutdowns never count. The total since the app was first used leaves shutdown lines out; cleanups are counted like the history sheet's runs (one per minute).
+- **Off**: "Don't suggest sharing again" on the card, or the switch "Suggest sharing after a cleanup" (Settings › General, Safety group) → `share.prompt = false`.
 - Artboard `ShareCard.dc.html`.
 
 ## 10. Menu bar
@@ -389,7 +391,7 @@ Settings › General also shows a locked row "Your data goes to the Trash · Alw
 | `growth.bigFileGB` | Int | 2 (≥ 1) |
 | `growth.weekly` | Bool | false |
 | `growth.muted` | [String: Date] | {} (item id → ignored until that date) |
-| `share.prompt` | Bool | **Not built yet** (would be true: sharing card after a manual cleanup ≥ 5 GB, §9.3) |
+| `share.prompt` | Bool | true: sharing card after a manual cleanup ≥ 5 GB (§9.3); "Don't suggest sharing again" on the card turns it off |
 
 Changing `worktreeIdleDays`, `worktreeMergedIdleDays` or `staleDays` in the Settings popup rescans, when the popup closes, exactly the categories that use that threshold (see "Saved as you change them"); no change, no scan.
 
@@ -411,7 +413,7 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
 - Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
 - launchd jobs: `launchctl list` (pids only), so that apps and launchd jobs, which also have ppid 1, are never taken for orphans.
-- Docker: only when the Docker socket exists and `docker -H unix://<that socket> ps --format json --no-trunc` answers within 5 s (the socket found is always named, so a remote `DOCKER_HOST` or context is never used; `inspect` has the same timeout); the app **never starts** Docker Desktop or the daemon. Not running → the page shows "Docker is not running" (that is good news, not an error).
+- Docker: only when a Docker socket exists (Docker Desktop `~/.docker/run/docker.sock` or `/var/run/docker.sock`; OrbStack `~/.orbstack/run/docker.sock`; Colima `~/.colima/default/docker.sock`) and a `docker` CLI is installed, and `docker -H unix://<that socket> ps --format '{{json .}}' --no-trunc` answers within 5 s. The socket found is always named with `-H` (`DOCKER_HOST` and `DOCKER_CONTEXT` are removed from the environment), so a remote host or context is never used. A socket that refuses the connection (a file left by a runtime that crashed) → the next one is tried. `docker -H … inspect` (same 5 s timeout) then reads only id, name, image, state, start time and labels (never the environment or mounts). The app **never starts** Docker Desktop, a VM or the daemon. No socket, no CLI or every socket refusing → the page shows "Docker is not running" (that is good news, not an error); no answer within 5 s, or an answer that cannot be read → "Docker did not answer" (never "nothing running").
 - Power source: `IOPSCopyPowerSourcesInfo` and `IOPSNotificationCreateRunLoopSource` (§15.5).
 - **Process identity** is `(pid, start time)`, never the pid alone (pids are reused). Progress is judged from the **CPU time delta** between two snapshots kept in memory (not written to disk).
 - **Agent ancestry**: follow `ppid` up to a recognized agent, with the same recognizer as simulator clients (§5.2): Claude desktop app (including `Claude.app/Contents/Helpers/disclaimer` children), Claude Code CLI (`claude`, including `~/Library/Application Support/Claude/claude-code*/…/claude`), Codex, Cursor, VS Code, Windsurf. Editors (Cursor, VS Code, Windsurf) count as agents only through their agent processes (an agent CLI or the agent extension's process); what the user runs in an editor's built-in terminal, below the terminal's shell, has **no** agent ancestry, and neither do the editor's own helpers (language servers, extension host).
@@ -442,9 +444,10 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - Orphan or under a `review` session → `review` ("Left running by Claude Code · port 3000 · 21 h").
 - Under an active session → `keep`.
 
-**e) Docker stacks** — running containers grouped by `com.docker.compose.project` (or the Supabase CLI project label), tied to a repo/worktree by `com.docker.compose.project.working_dir` when present, or by `project_id` in `supabase/config.toml`. Only stacks tied to a project folder (§7) or a worktree are listed, or whose working directory is gone and was inside one; a stack the user runs from anywhere else is not listed.
-- Working directory gone → `safe` ("Project folder is gone · 8 containers").
-- Otherwise → `review` ("Running 2 days · tied to my-app"). Containers that belong to no recognizable project are not listed. Stopped containers, images and volumes are never listed (§14).
+**e) Docker stacks** — running containers grouped by `com.docker.compose.project` (or the Supabase CLI project label `com.supabase.cli.project`; containers without it named `supabase_<service>_<project_id>`), tied to a repo/worktree by `com.docker.compose.project.working_dir` when present, or by `project_id` in `supabase/config.toml` of the repos in the project folders (read only when it is a regular file of at most 64 KB; the id is cleaned up as the Supabase CLI does: other characters than letters, digits and `_.-` → `_`, leading `_.-` dropped, 40 characters at most). Only stacks tied to a project folder (§7) or a worktree are listed, or whose working directory is gone and was inside one; a stack the user runs from anywhere else (another folder, a dev container's `/workspaces/…`, a VM) is not listed. When the containers of one project come from several folders, only the folders inside a project folder or worktree count.
+- Working directory gone → `safe` ("Project folder is gone · 8 containers"), only when every container of the stack comes from a folder inside a project folder or worktree and all of those folders are gone; a container with no folder label or from a folder elsewhere keeps the stack `review`.
+- On a drive that is not connected, or unreadable → `review` ("Project folder can't be checked (drive not connected?) · 8 containers"), never `safe`.
+- Otherwise → `review` ("Running 2 days · tied to my-app"). A Supabase project whose `project_id` is in two repos is listed but tied to neither. Containers that belong to no recognizable project are not listed. Stopped containers, images and volumes are never listed (§14).
 
 **f) Sleep blockers** — read-only list from `pmset -g assertions` (`PreventUserIdleSystemSleep`, `NoIdleSleepAssertion`, `PreventSystemSleep`) held by agent apps and their children, with how long they have been held; simulator audio assertions are attributed to the running simulator. No action: a hint such as "Claude has kept the Mac awake for 22 h · quit Claude to release it".
 
@@ -480,6 +483,8 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested).
 
 ### 15.7 Settings
 
+In their own Settings tab, **Running** (hidden until the group ships). The numbers are clamped to their range when written and when read; battery alerts do nothing while `processes.enabled` is off (the switch says so). Turning `battery.alerts` on asks macOS for notification permission, like disk alerts.
+
 | Key | Type | Default |
 |---|---|---|
 | `processes.enabled` | Bool | `true` |
@@ -501,5 +506,5 @@ Still open:
 
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
+- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
-- Which Settings tab holds the §15.7 keys.

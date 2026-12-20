@@ -190,6 +190,19 @@ struct ConfirmModel {
         return s
     }
 
+    /// Bytes moved to the Trash: freed only when the Trash is emptied.
+    var trashBytes: Int64 { items.filter { $0.action?.kind == .trash }.reduce(Int64(0)) { $0 + max(0, $1.bytes ?? 0) } }
+
+    /// Under the bulk sheet's title: what the clean gives back now and what waits in the Trash.
+    /// An estimate: items skipped at the re-check free nothing.
+    var reclaimLine: String {
+        let trash = trashBytes
+        let now = max(0, totalBytes - trash)
+        if trash == 0 { return L("You'll get back about \(Fmt.bytes(now)) now.") }
+        if now == 0 { return L("You'll get back about \(Fmt.bytes(trash)) when you empty the Trash.") }
+        return L("You'll get back about \(Fmt.bytes(now)) now, \(Fmt.bytes(trash)) more when you empty the Trash.")
+    }
+
     /// The grey note under the bulk sections.
     var bulkNote: String {
         var absent: [String] = []
@@ -204,10 +217,7 @@ struct ConfirmModel {
             else { list = absent.dropLast().joined(separator: ", ") + L(" or ") + absent.last! }
             parts.append(L("No \(list) in this clean."))
         }
-        let trash = items.filter { $0.action?.kind == .trash }.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
-        if trash > 0 {
-            parts.append(L("\(Fmt.bytes(trash)) in the Trash is only freed when you empty the Trash."))
-        }
+        // What goes to the Trash is said in `reclaimLine`, under the title.
         if items.contains(where: { $0.category == .worktrees }) {
             parts.append(L("Removing a worktree also deletes its git-ignored files (.env, node_modules)."))
         }

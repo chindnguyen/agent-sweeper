@@ -291,7 +291,8 @@ final class SettingsModel: ObservableObject {
             onAutoCleanChanged()
         }
         if (keys.contains(SettingsKey.autoCleanEnabled) && real.autoCleanEnabled)
-            || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled) {
+            || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled)
+            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts) {
             onNeedsNotifications()
         }
         if keys.contains(SettingsKey.updatesAutoCheck) { updates?.autoCheck = real.updatesAutoCheck }
@@ -681,6 +682,46 @@ final class SettingsModel: ObservableObject {
         onSaved()
     }
 
+    // MARK: Running processes & battery (SPEC §15.7)
+
+    var processesEnabled: Bool {
+        get { settings.processesEnabled }
+        set { settings.processesEnabled = newValue; changed() }
+    }
+
+    /// Clamped to 1–72 (the box shows the clamped number).
+    var processesIdleHours: Int {
+        get { settings.processesIdleHours }
+        set { settings.processesIdleHours = newValue; changed() }
+    }
+
+    /// Clamped to 5–240.
+    var processesStuckMinutes: Int {
+        get { settings.processesStuckMinutes }
+        set { settings.processesStuckMinutes = newValue; changed() }
+    }
+
+    var batteryAlerts: Bool {
+        get { settings.batteryAlerts }
+        set {
+            settings.batteryAlerts = newValue
+            changed()
+            if newValue { effect { onNeedsNotifications() } }
+        }
+    }
+
+    /// Clamped to 10–120.
+    var batteryRecheckMinutes: Int {
+        get { settings.batteryRecheckMinutes }
+        set { settings.batteryRecheckMinutes = newValue; changed() }
+    }
+
+    /// Why the battery switch has no effect right now, or nil when it does.
+    var batteryAlertsHint: String? {
+        guard settings.batteryAlerts, !settings.processesEnabled else { return nil }
+        return L("Has no effect while running processes are not checked.")
+    }
+
     // MARK: Disk alerts
 
     // MARK: Growth watching (SPEC §9.2)
@@ -700,6 +741,13 @@ final class SettingsModel: ObservableObject {
     var growthWeekly: Bool {
         get { settings.growthWeekly }
         set { settings.growthWeekly = newValue; changed() }
+    }
+
+    // MARK: Sharing after a cleanup (SPEC §9.3)
+
+    var sharePrompt: Bool {
+        get { settings.sharePrompt }
+        set { settings.sharePrompt = newValue; changed() }
     }
     /// Items muted with "Ignore this item" that are still muted.
     var growthMutedCount: Int { settings.growthMuted.values.filter { $0 > Date() }.count }
