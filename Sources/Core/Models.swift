@@ -79,8 +79,22 @@ enum CleanAction: Codable, Hashable {
     /// `xcrun simctl shutdown udid`: stops a running simulator, deletes nothing (boot it again to undo).
     /// Manual only, never on a scanned item's `action`: the UI builds it for a Booted row.
     case simctlShutdown(udid: String)
+    /// SPEC §15.3: `SIGTERM` to one process, or to the session's own process group; the Executor waits
+    /// 10 s and reports "Still running" if it did not end. Manual only. Deletes nothing on disk.
+    case processTerminate(pid: Int32, start: Date, scope: ProcessScope)
+    /// `SIGKILL`, only offered after `processTerminate` left the process running. Manual only.
+    case processKill(pid: Int32, start: Date, scope: ProcessScope)
+    /// `docker -H unix://<socket> stop <id>…` (default grace period). Volumes and data are kept.
+    case dockerStop(ids: [String], socket: String)
 
-    enum Kind: String, Codable { case trash, delete, gitWorktreeRemove, gitWorktreePrune, simctlDelete, simctlShutdown }
+    enum Kind: String, Codable {
+        case trash, delete, gitWorktreeRemove, gitWorktreePrune, simctlDelete, simctlShutdown
+        case processTerminate, processKill, dockerStop
+    }
+
+    /// Stops something that runs (SPEC §15.3): nothing on disk changes, so the path allowlist does
+    /// not apply; invariants 14–21 of §4 do.
+    var isRunningAction: Bool { [.processTerminate, .processKill, .dockerStop].contains(kind) }
 
     var kind: Kind {
         switch self {
@@ -90,6 +104,9 @@ enum CleanAction: Codable, Hashable {
         case .gitWorktreePrune: return .gitWorktreePrune
         case .simctlDelete: return .simctlDelete
         case .simctlShutdown: return .simctlShutdown
+        case .processTerminate: return .processTerminate
+        case .processKill: return .processKill
+        case .dockerStop: return .dockerStop
         }
     }
 
@@ -100,8 +117,17 @@ enum CleanAction: Codable, Hashable {
         case .gitWorktreeRemove(let repo, let path, _): return [path, repo]
         case .gitWorktreePrune(let repo, _): return [repo]
         case .simctlDelete, .simctlShutdown: return []
+        case .processTerminate, .processKill, .dockerStop: return []
         }
     }
+}
+
+/// What a process stop signals (SPEC §4 invariant 17).
+enum ProcessScope: String, Codable, Hashable {
+    /// The process alone (tasks, MCP servers, dev servers, spinning orphans).
+    case process
+    /// The session's own process group (`killpg`): the session with its MCP servers and tasks.
+    case group
 }
 
 // MARK: - Item

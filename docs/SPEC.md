@@ -461,7 +461,7 @@ Running simulators stay on the Simulators page (§5.2, unchanged); the Running o
 | `processKill(pid, start, scope)` | Only after `processTerminate` left it running | `SIGKILL`, behind the checkbox "I understand unsaved work in this process is lost" | Same as above |
 | `dockerStop(ids)` | Docker stacks | `docker stop <id>…` (default grace period) | `docker start` / `supabase start`; volumes and data are kept |
 
-Safety invariants for these actions: §4, invariants 14–21 (unit tested).
+Safety invariants for these actions: §4, invariants 14–21 (unit tested). A process that ended before the signal is skipped ("No longer running"); `dockerStop` stops only the listed containers the re-check still finds running, through the socket that listed them. The history `path` of a process is `pid <pid> · <masked command>`, of a stack `docker · <project>`. Signals are `kill(2)`/`killpg(2)` (`SystemSignaler`); the dev build's dry run swaps in a recorder (`DryRunSignaler`).
 
 ### 15.4 Interface
 

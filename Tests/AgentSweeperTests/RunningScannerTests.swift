@@ -72,8 +72,14 @@ final class RunningScannerTests: XCTestCase {
             XCTAssertEqual(item.safety, row.safety)
             XCTAssertEqual(item.reason, row.reason.text)
             XCTAssertEqual(item.bytes, row.group == .sleepBlocker ? nil : row.rssBytes, "RSS stands in for the size")
-            XCTAssertNil(item.action, "nothing can be stopped from a scan yet")
-            XCTAssertFalse(item.isSelectable)
+            if row.canStop && row.group != .sleepBlocker {
+                let scope: ProcessScope = row.groupScope ? .group : .process
+                XCTAssertEqual(item.action, .processTerminate(pid: row.identity.pid, start: row.identity.start, scope: scope))
+                XCTAssertEqual(item.isSelectable, row.safety.isSelectable)
+            } else {
+                XCTAssertNil(item.action, "no stop offered")
+                XCTAssertFalse(item.isSelectable)
+            }
         }
         let session = try XCTUnwrap(r.items.first { $0.process?.identity.pid == 3002 })
         XCTAssertEqual(session.repoPath, repo)
@@ -103,7 +109,7 @@ final class RunningScannerTests: XCTestCase {
         XCTAssertEqual(item.title, "demo")
         XCTAssertEqual(item.repoPath, repo)
         XCTAssertEqual(item.safety, .review)
-        XCTAssertNil(item.action)
+        XCTAssertEqual(item.action, .dockerStop(ids: [String(repeating: "a", count: 64)], socket: "/Users/me/.docker/run/docker.sock"))
         let info = try XCTUnwrap(item.docker)
         XCTAssertEqual(info.kind, .compose)
         XCTAssertEqual(info.containerIDs, [String(repeating: "a", count: 64)])
@@ -146,7 +152,7 @@ final class RunningScannerTests: XCTestCase {
         XCTAssertEqual(out.problems?["processes"], "Docker did not answer")
         let row = try XCTUnwrap(out.items.first { $0.process?.pid == 3002 })
         XCTAssertEqual(row.process?.group, .session)
-        XCTAssertNil(row.action)
+        XCTAssertEqual(row.action, .processTerminate)
 
         let off = ScanJSON.merge(base, running: nil)
         XCTAssertTrue(off.items.isEmpty)
@@ -195,7 +201,8 @@ final class RunningScannerTests: XCTestCase {
 
     func testAutomaticCleaningRefusesAProcessItem() throws {
         var item = try XCTUnwrap(scanner(docker: nil).scan(now: now).items.first { $0.safety == .safe })
-        // Even with an action (none exists yet), the category is never cleaned automatically.
+        XCTAssertNotNil(AutoCleanSelector.refusal(item, categories: Set(Category.allCases)), "a stop is never automatic")
+        // Even with a delete action, the category is never cleaned automatically.
         item.action = .delete(["/nonexistent"])
         XCTAssertNotNil(AutoCleanSelector.refusal(item, categories: Set(Category.allCases)))
         XCTAssertTrue(AutoCleanSelector.select([item], categories: Set(Category.allCases)).isEmpty)

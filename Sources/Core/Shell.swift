@@ -22,6 +22,10 @@ struct ProcessRunner: CommandRunning {
     private static let trace = ProcessInfo.processInfo.environment["AGENT_SWEEPER_TRACE"] != nil
 
     func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
+        // SPEC §4 invariant 19: signals go through kill(2) with one checked pid, never a command.
+        if let why = Shell.forbiddenSignalCommandReason(executable) {
+            return ShellResult(out: "", err: why, code: Shell.refusedCode)
+        }
         guard Self.trace else { return execute(executable, args, environment: environment) }
         let start = Date()
         let r = execute(executable, args, environment: environment)
@@ -179,6 +183,13 @@ enum Shell {
     static func simctl(_ args: [String], runner: CommandRunning = ProcessRunner()) -> ShellResult {
         if let why = forbiddenSimctlReason(args) { return ShellResult(out: "", err: why, code: refusedCode) }
         return runner.run(xcrunPath, ["simctl"] + args, environment: ProcessInfo.processInfo.environment)
+    }
+
+    /// SPEC §4 invariant 19: `kill` (and so `kill -1` / `kill -9 -1`), `pkill` and `killall` are never
+    /// run, whatever the arguments: the Executor signals one re-checked process with `kill(2)`.
+    static func forbiddenSignalCommandReason(_ executable: String) -> String? {
+        let name = (executable as NSString).lastPathComponent
+        return ["kill", "pkill", "killall"].contains(name) ? "\(name) is never run by Agent Sweeper" : nil
     }
 
     static func lines(_ s: String) -> [String] {
