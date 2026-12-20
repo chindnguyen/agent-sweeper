@@ -23,9 +23,16 @@ private final class FakeSignaler: ProcessSignaling {
     var groups: [(Int32, Int32)] = []
     var running = false
     var error: Int32 = 0
+    /// What the last look right before the signal answers (pid reused in between: false).
+    var confirmed = true
+    var confirms: [(ProcessIdentity, Int32)] = []
+    /// Group members left after the leader ended.
+    var groupAlive = false
     func signal(_ pid: Int32, _ sig: Int32) -> Int32 { signals.append((pid, sig)); return error }
     func signalGroup(_ pgid: Int32, _ sig: Int32) -> Int32 { groups.append((pgid, sig)); return error }
     func isRunning(_ identity: ProcessIdentity) -> Bool { running }
+    func confirm(_ identity: ProcessIdentity, pgid: Int32) -> Bool { confirms.append((identity, pgid)); return confirmed }
+    func groupHasMembers(_ pgid: Int32) -> Bool { groupAlive }
     var touched: Bool { !signals.isEmpty || !groups.isEmpty }
 }
 
@@ -83,7 +90,7 @@ final class ExecutorStopTests: XCTestCase {
 
     /// The real re-check over a snapshot of `rows` (default: unchanged since the scan).
     func rechecker(_ rows: [RunningProcess]? = nil) -> ProcessRechecking {
-        SnapshotProcessRechecker(scanner: scanner(rows ?? self.rows()))
+        SnapshotProcessRechecker(scanner: scanner(rows ?? self.rows()), ledger: { ActivityLedger() })
     }
 
     var production: AppEnvironment {
@@ -163,6 +170,58 @@ final class ExecutorStopTests: XCTestCase {
         XCTAssertEqual(out.first?.result, .failed)
         XCTAssertEqual(out.first?.reason, "Still running")
         XCTAssertEqual(sig.signals.map(\.1), [SIGTERM], "no SIGKILL without asking")
+    }
+
+    /// The re-check takes seconds: the pid is looked at once more right before the signal.
+    func testPidReusedAfterTheRecheckIsNeverSignaled() throws {
+        let sig = FakeSignaler()
+        sig.confirmed = false
+        let out = executor(processes: rechecker(), signaler: sig).execute([try item(3002)], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertEqual(out.first?.reason, "Process changed since the scan")
+        XCTAssertFalse(sig.touched)
+        XCTAssertEqual(sig.confirms.first?.1, 3002, "checked against the group seen by the re-check")
+    }
+
+    /// A stopped process (state T) only gets SIGTERM once continued.
+    func testStoppedProcessIsContinuedAfterSIGTERM() throws {
+        let mcp = try item(2002)
+        var p = rows()[1]
+        p.stat = "T"
+        let sig = FakeSignaler()
+        let out = executor(processes: FakeProcesses { _ in .current(process: p, row: mcp.process!, snapshot: self.snapshot(self.rows())) },
+                           signaler: sig).execute([mcp], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertEqual(sig.signals.map(\.0), [2002, 2002])
+        XCTAssertEqual(sig.signals.map(\.1), [SIGTERM, SIGCONT])
+
+        let running = FakeSignaler()
+        _ = executor(processes: rechecker(), signaler: running).execute([try item(2002)], trigger: .manual)
+        XCTAssertEqual(running.signals.map(\.1), [SIGTERM], "a running process gets SIGTERM only")
+    }
+
+    /// A group stop is done only when every member has ended, not just the leader.
+    func testGroupStopWaitsForEveryMember() throws {
+        let sig = FakeSignaler()
+        sig.groupAlive = true
+        let out = executor(processes: rechecker(), signaler: sig, stopWait: 0.2).execute([try item(3002)], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .failed)
+        XCTAssertEqual(out.first?.reason, "Still running")
+    }
+
+    /// Invariant 16: the same kind of reason as when it was listed.
+    func testReasonKindChangedIsRefused() throws {
+        let mcp = try item(2002)
+        var row = mcp.process!
+        XCTAssertNotEqual(row.reason.kind, RunningReason.followsSession.kind)
+        row.reason = .followsSession
+        let sig = FakeSignaler()
+        let out = executor(processes: FakeProcesses { _ in .current(process: self.rows()[1], row: row, snapshot: self.snapshot(self.rows())) },
+                           signaler: sig).execute([mcp], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertFalse(sig.touched)
+        XCTAssertEqual(RunningReason.noProgress(duration: 1).kind, RunningReason.noProgress(duration: 99).kind)
+        XCTAssertEqual(RunningReason.sessionEnded.kind, "sessionEnded")
     }
 
     func testForceStopSendsSIGKILL() throws {
@@ -249,7 +308,7 @@ final class ExecutorStopTests: XCTestCase {
 
     func testShellsAndAgentAppsAreRefused() throws {
         for args in ["-zsh", "/bin/bash", "/Applications/Claude.app/Contents/MacOS/Claude"] {
-            var row = try item(2002).process!
+            var row = try self.item(2002).process!
             row.command = SecretMasker.mask(args)
             var item = try self.item(2002)
             item.process = row
@@ -322,6 +381,13 @@ final class ExecutorStopTests: XCTestCase {
             XCTAssertNotNil(Shell.forbiddenSignalCommandReason(exe), exe)
         }
         XCTAssertNil(Shell.forbiddenSignalCommandReason("/usr/bin/git"))
+        // Any case, and never through a launcher or a shell.
+        XCTAssertNotNil(Shell.forbiddenSignalCommandReason("/bin/KILL"))
+        XCTAssertNotNil(Shell.forbiddenSignalCommandReason("/usr/bin/env", ["kill", "-9", "123"]))
+        XCTAssertNotNil(Shell.forbiddenSignalCommandReason("/bin/sh", ["-c", "kill -9 -1"]))
+        XCTAssertNotNil(Shell.forbiddenSignalCommandReason("/bin/zsh", ["-c", "true;/usr/bin/pkill -f x"]))
+        XCTAssertNil(Shell.forbiddenSignalCommandReason("/usr/bin/env", ["git", "status"]))
+        XCTAssertNil(Shell.forbiddenSignalCommandReason("/usr/bin/git", ["log", "--grep", "kill"]), "only launchers are read")
         let pattern = "agent-sweeper-no-such-process-" + UUID().uuidString
         for (exe, args) in [("/bin/kill", ["-0", "999999"]), ("/usr/bin/pkill", ["-0", "-f", pattern]),
                             ("/usr/bin/killall", ["-0", pattern])] {
@@ -331,6 +397,26 @@ final class ExecutorStopTests: XCTestCase {
     }
 
     // MARK: Invariant 20: history
+
+    /// Memory is not disk: a stopped process never adds to what a clean or a history run freed.
+    func testStoppedProcessIsNeverCountedAsFreedDisk() throws {
+        let mcp = try item(2002)
+        var cache = mcp
+        cache.category = .caches
+        let outcomes = [ExecutionOutcome(item: mcp, result: .done, reason: "Stopped", dryRun: false),
+                        ExecutionOutcome(item: cache, result: .done, reason: "", dryRun: false)]
+        XCTAssertEqual(CleanReport(outcomes: outcomes).bytes, cache.bytes)
+        XCTAssertEqual(CleanReport(outcomes: outcomes).done, 2)
+        let entries = [
+            HistoryEntry(date: now, category: .processes, path: "pid 2002 · npx", action: .processTerminate, bytes: 30 * mb,
+                         result: .done, reason: "", trigger: .manual),
+            HistoryEntry(date: now, category: .caches, path: "/c", action: .delete, bytes: 5 * mb,
+                         result: .done, reason: "", trigger: .manual),
+        ]
+        let run = CleanupRun(minute: 0, date: now, entries: entries)
+        XCTAssertEqual(run.bytes, 5 * mb)
+        XCTAssertEqual(run.doneCount, 2)
+    }
 
     func testHistoryHasPidMaskedCommandAndRSS() throws {
         let sig = FakeSignaler()

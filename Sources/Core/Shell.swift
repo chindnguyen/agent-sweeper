@@ -23,7 +23,7 @@ struct ProcessRunner: CommandRunning {
 
     func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
         // SPEC §4 invariant 19: signals go through kill(2) with one checked pid, never a command.
-        if let why = Shell.forbiddenSignalCommandReason(executable) {
+        if let why = Shell.forbiddenSignalCommandReason(executable, args) {
             return ShellResult(out: "", err: why, code: Shell.refusedCode)
         }
         guard Self.trace else { return execute(executable, args, environment: environment) }
@@ -187,9 +187,17 @@ enum Shell {
 
     /// SPEC §4 invariant 19: `kill` (and so `kill -1` / `kill -9 -1`), `pkill` and `killall` are never
     /// run, whatever the arguments: the Executor signals one re-checked process with `kill(2)`.
-    static func forbiddenSignalCommandReason(_ executable: String) -> String? {
-        let name = (executable as NSString).lastPathComponent
-        return ["kill", "pkill", "killall"].contains(name) ? "\(name) is never run by Agent Sweeper" : nil
+    static func forbiddenSignalCommandReason(_ executable: String, _ args: [String] = []) -> String? {
+        let signalCommands: Set<String> = ["kill", "pkill", "killall"]
+        // Case-insensitive: APFS finds /bin/KILL too.
+        let name = (executable as NSString).lastPathComponent.lowercased()
+        if signalCommands.contains(name) { return "\(name) is never run by Agent Sweeper" }
+        // Nor through a launcher or a shell (`env kill`, `sh -c "kill …"`): any word of any argument.
+        let launchers: Set<String> = ["env", "xargs", "nohup", "sh", "bash", "zsh", "dash", "ksh", "csh", "tcsh", "fish"]
+        guard launchers.contains(name) else { return nil }
+        let words = args.flatMap { $0.lowercased().split(whereSeparator: { !$0.isLetter && $0 != "/" }) }
+            .map { (String($0) as NSString).lastPathComponent }
+        return words.contains(where: signalCommands.contains) ? "kill is never run by Agent Sweeper" : nil
     }
 
     static func lines(_ s: String) -> [String] {

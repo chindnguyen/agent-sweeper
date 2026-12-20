@@ -477,17 +477,17 @@ extension Executor {
         guard let processes else { return skip(item, L("No process re-check available")) }
 
         // Invariant 14: same pid, start time and command line, and still listed for a stop.
-        let current: RunningProcess, row: RunningItem?, snap: ProcessSnapshot
+        let current: RunningProcess, found: RunningItem?, snap: ProcessSnapshot
         switch processes.recheck(identity) {
         case .gone: return skip(item, L("No longer running"))
         case .unverifiable(let why): return skip(item, why)
-        case .current(let p, let r, let s): current = p; row = r; snap = s
+        case .current(let p, let r, let s): current = p; found = r; snap = s
         }
-        guard current.maskedArgs == listed.command, let row, row.group == listed.group, row.command == listed.command else {
+        guard current.maskedArgs == listed.command, let row = found, row.group == listed.group, row.command == listed.command else {
             return skip(item, L("Process changed since the scan"))
         }
         // Invariant 16: still listed for the same kind of reason, still offering a stop.
-        guard row.isSelectable, row.safety.isSelectable else {
+        guard row.isSelectable, row.safety.isSelectable, row.reason.kind == listed.reason.kind else {
             return skip(item, L("Process changed since the scan: \(row.reason.text)"))
         }
         // Invariant 15: the current user's own processes only; never ourselves or an ancestor, an
@@ -514,16 +514,25 @@ extension Executor {
             target = pgid
         }
 
+        // The re-check took seconds (ps, lsof…): the pid must still be this process, in this group,
+        // at the moment of the signal.
+        guard signaler.confirm(identity, pgid: current.pgid) else { return skip(item, L("Process changed since the scan")) }
+
         var done = item
         done.bytes = row.rssBytes   // RSS at stop time (invariant 20)
-        let err = scope == .group ? signaler.signalGroup(target, sig) : signaler.signal(target, sig)
+        let send = { (s: Int32) in scope == .group ? self.signaler.signalGroup(target, s) : self.signaler.signal(target, s) }
+        let err = send(sig)
         if err == ESRCH { return skip(item, L("No longer running")) }
         guard err == 0 else {
             return ExecutionOutcome(item: done, result: .failed, reason: String(cString: strerror(err)))
         }
-        // Wait for it to end; a process that ignores SIGTERM is reported, never killed without asking.
+        // A stopped process (state T, e.g. waiting to read a terminal) keeps SIGTERM pending until it
+        // is continued: continue the same checked target so the SIGTERM is delivered.
+        if sig == SIGTERM, current.stat.hasPrefix("T") { _ = send(SIGCONT) }
+        // Wait for it to end (every member of a group); a process that ignores SIGTERM is reported,
+        // never killed without asking.
         let deadline = Date().addingTimeInterval(sig == SIGKILL ? min(stopWait, 2) : stopWait)
-        while signaler.isRunning(identity) {
+        while signaler.isRunning(identity) || (scope == .group && signaler.groupHasMembers(target)) {
             guard Date() < deadline else {
                 return ExecutionOutcome(item: done, result: .failed, reason: L("Still running"))
             }
