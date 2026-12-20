@@ -116,6 +116,7 @@ enum Icons {
         case .agentData: return "folder"
         case .installers: return "shippingbox"
         case .screenshots: return "camera.viewfinder"
+        case .processes: return "cpu"
         }
     }
 }

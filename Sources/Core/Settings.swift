@@ -128,7 +128,7 @@ final class AppSettings {
     static let batteryRecheckMinutesRange = 10...120
 
     /// Never cleaned automatically, whatever is stored (SPEC §9).
-    static let neverAutoClean: Set<Category> = [.sessions, .agentData, .installers]
+    static let neverAutoClean: Set<Category> = [.sessions, .agentData, .installers, .processes]
 
     /// Not in the `autoClean.categories` list: auto-cleaned only through its own switch
     /// (`screenshots.autoTrash`, SPEC §5.8/§9), and then only by moving safe items to the Trash.
@@ -171,8 +171,9 @@ final class AppSettings {
     }
 
     var enabledCategories: Set<Category> {
-        get { categories(SettingsKey.enabledCategories) }
-        set { defaults.set(newValue.map(\.rawValue).sorted(), forKey: SettingsKey.enabledCategories) }
+        // Only disk categories: running processes have their own switch (`processes.enabled`).
+        get { categories(SettingsKey.enabledCategories).intersection(Category.diskCategories) }
+        set { defaults.set(newValue.intersection(Category.diskCategories).map(\.rawValue).sorted(), forKey: SettingsKey.enabledCategories) }
     }
 
     var deleteMergedBranches: Bool {

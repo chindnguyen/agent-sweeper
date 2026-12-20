@@ -469,7 +469,7 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested).
 - Overview card **"Running now"**: RAM held by `safe`/`review` items, number of processes, CPU over the last hour, sleep blockers; at most 4 rows sorted by CPU over the last hour, then RAM.
 - Confirmation sheet "Stop N processes?" (§8): what stops, the child processes that stop with it, ports freed; "Not affected: files on disk, the agent's transcript". A session active within the last hour adds the checkbox "I understand <agent> may lose a task in progress". Docker: "Stop N containers?" with "Volumes and data are kept". Cancel is the default button.
 - Menu bar: one line "Left running · 2.1 GB RAM · 23 processes" when `safe`/`review` items exist.
-- `--scan-json --categories processes` lists the items read-only (masked commands).
+- `--scan-json --categories processes` lists the items read-only (masked commands): one snapshot (so no stuck or spinning task, which needs CPU deltas), `bytes` = RSS, Docker unless `--no-docker`, nothing read while `processes.enabled` is off. `processes` is a `Category` outside the agent and file categories: never in `enabledCategories`, onboarding or automatic cleaning, and not scanned by `ScanEngine`.
 
 ### 15.5 Battery mode
 

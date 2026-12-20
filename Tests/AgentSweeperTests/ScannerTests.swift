@@ -711,7 +711,7 @@ final class ScanEngineTests: ScannerTestCase {
             case .problem, .finished: break
             }
         }
-        XCTAssertEqual(itemsSeen, Set(Category.allCases))
+        XCTAssertEqual(itemsSeen, Set(Category.diskCategories))
         XCTAssertTrue(sawItemsBeforeSizes)
         let all = await ScanEngine().scanAll(c)
         XCTAssertGreaterThan(all.first { $0.path.hasSuffix("_cacache") }?.bytes ?? 0, 40_000)

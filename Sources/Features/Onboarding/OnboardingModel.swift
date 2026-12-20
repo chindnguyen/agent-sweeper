@@ -13,7 +13,7 @@ final class OnboardingModel: ObservableObject {
     @Published var selected: Set<String> = []
     /// Folders added with "Add folder…" (not from the suggester).
     @Published private(set) var manual: [String] = []
-    @Published var categories: Set<Category> = Set(Category.allCases)
+    @Published var categories: Set<Category> = Set(Category.diskCategories)
     @Published var launchAtLogin = true
     @Published var showMenuBarIcon = true
 

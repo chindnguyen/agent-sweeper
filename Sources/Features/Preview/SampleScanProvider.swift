@@ -145,7 +145,7 @@ final class SampleScanProvider: ScanProvider {
 
     /// The sample shows every category, the user's files included.
     /// Every category starts on in the preview, your files included; snapshots turn some off.
-    private var enabled = Set(Category.allCases)
+    private var enabled = Set(Category.diskCategories)
     var enabledCategories: Set<Category> { enabled }
     func setEnabled(_ c: Category, _ on: Bool) { if on { enabled.insert(c) } else { enabled.remove(c) } }
 

@@ -128,7 +128,7 @@ struct Palette: Equatable {
         case .sessions: return catSessions
         case .build: return catBuild
         case .worktrees: return catWorktrees
-        case .agentData, .installers, .screenshots: return catAgentData
+        case .agentData, .installers, .screenshots, .processes: return catAgentData
         }
     }
 
