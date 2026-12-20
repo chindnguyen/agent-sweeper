@@ -1,19 +1,19 @@
 #!/bin/bash
-# Publish a built release to the public Vercel Blob store the landing page downloads from.
+# Point the update feed and the landing page at a published GitHub release.
 #
 #   ./release-blob.sh <version> [--env-file <path>]
 #
-# Run after ./release.sh <version>. Everything lives under the app/ prefix of the store. Uploads, in this order:
-#   1. app/releases/AgentSweeper-<version>.dmg      (pinned, never replaced: a re-run with the same build skips it)
-#   2. app/releases/SHA256SUMS-<version>.txt        (the dmg line only)
-#   3. app/AgentSweeper.dmg                         (latest, overwritten, 5 min cache)
-#   4. app/appcast.xml                              (Sparkle: the pinned dmg + its EdDSA signature; the file
-#                                                    itself is signed too: the app sets SURequireSignedFeed)
-#   5. app/latest.json                              (LAST: the landing page reads it)
-# then downloads each public URL back and checks it. Refuses to replace a pinned build with a different
-# one, to point latest.json at an older version than it already names, and to replace a live
-# appcast.xml whose signature does not verify with this Mac's key (someone else wrote it, or the key
-# changed: either way every installed copy would refuse the new one, so stop and find out).
+# Run after ./release.sh <version> --publish. The DMG and SHA256SUMS.txt are the GitHub release's
+# assets (github.com/<repo>/releases/download/v<version>/); this script first downloads the DMG from
+# there and refuses to go on unless it is byte for byte the local build. It then uploads to the public
+# Vercel Blob store, under app/, in this order:
+#   1. app/appcast.xml    (Sparkle: the GitHub DMG + its EdDSA signature; the file itself is signed
+#                          too: the app sets SURequireSignedFeed)
+#   2. app/latest.json    (LAST: the landing page and /download read it)
+# then downloads both back and checks them. Refuses to point latest.json at an older version than it
+# already names, and to replace a live appcast.xml whose signature does not verify with this Mac's key
+# (someone else wrote it, or the key changed: either way every installed copy would refuse the new
+# one, so stop and find out). 1.0.0 was served from the store itself (app/releases/); it stays there.
 #
 # Needs BLOB_READ_WRITE_TOKEN for the store (from the environment, or from an env file such as the
 # site's .env.local written by `vercel env pull`). The token is never stored in this repo.
@@ -34,6 +34,10 @@ done
 
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "version must be x.y.z" >&2; exit 2; }
 BASE="https://q5kljwp8sd6p0oml.public.blob.vercel-storage.com"   # store agent-sweeper-releases
+GH_REPO="${AGENT_SWEEPER_REPO:-chindnguyen/agent-sweeper}"
+GH_DL="https://github.com/$GH_REPO/releases/download/v$VERSION"
+DMG_URL="$GH_DL/AgentSweeper-$VERSION.dmg"
+SUMS_URL="$GH_DL/SHA256SUMS.txt"
 DMG="build/release/AgentSweeper-$VERSION.dmg"
 [ -f "$DMG" ] || { echo "missing $DMG: run ./release.sh $VERSION first" >&2; exit 1; }
 
@@ -137,20 +141,22 @@ case "$CODE" in
   404) echo "  no appcast.xml yet (first Sparkle release)" ;;
   *) echo "could not read the live appcast.xml (HTTP $CODE): refusing to publish without the signature check" >&2; exit 1 ;;
 esac
-# A released version is never replaced: the same build may be re-sent (skipped), a different one may not.
-PINNED="$BASE/app/releases/AgentSweeper-$VERSION.dmg"
-UPLOAD_PINNED=1
-if curl -fsI "$PINNED" >/dev/null 2>&1; then
-  OLD="$(curl -fsS "$PINNED" | shasum -a 256 | cut -d' ' -f1)"
-  [ "$OLD" = "$SHA" ] || { echo "$PINNED already holds another build ($OLD): bump the version instead" >&2; exit 1; }
-  echo "  pinned dmg already uploaded with the same hash: skipping it"
-  UPLOAD_PINNED=0
+# The feed and latest.json only go up once the GitHub release serves exactly this build.
+echo "▸ Checking the GitHub release v$VERSION"
+GOT="$(curl -fsSL "$DMG_URL" | shasum -a 256 | cut -d' ' -f1 || true)"
+if [ "$GOT" != "$SHA" ]; then
+  echo "$DMG_URL does not serve this build (got ${GOT:-nothing})." >&2
+  echo "  Publish it first: ./release.sh $VERSION --publish (or fix the asset on the GitHub release)." >&2
+  exit 1
 fi
+echo "  dmg: hash OK ($SIZE bytes)"
+curl -fsSL "$SUMS_URL" | grep -Eq "^$SHA [ *]?AgentSweeper-$VERSION\.dmg$" \
+  || { echo "$SUMS_URL has no line for this dmg ($SHA)" >&2; exit 1; }
+echo "  SHA256SUMS.txt: OK"
 
 WORK="$(mktemp -d)"
-echo "$SHA  AgentSweeper-$VERSION.dmg" > "$WORK/SHA256SUMS-$VERSION.txt"
 python3 -I tools/appcast.py --version "$VERSION" --build "$APP_BUILD" \
-  --url "$BASE/app/releases/AgentSweeper-$VERSION.dmg" --signature "$ED_SIG" --notes "$NOTES" > "$WORK/appcast.xml"
+  --url "$DMG_URL" --signature "$ED_SIG" --notes "$NOTES" > "$WORK/appcast.xml"
 xmllint --noout "$WORK/appcast.xml"
 # Sparkle 2.9+ signed feed: sign_update embeds the signature in the file (a trailing
 # <!-- sparkle-signatures: … --> comment). Any change after this needs a new signature.
@@ -160,7 +166,7 @@ ed_verify "$WORK/appcast.xml" || { echo "the appcast.xml signature does not veri
 xmllint --noout "$WORK/appcast.xml"
 echo "  appcast.xml signed"
 printf '{"version":"%s","url":"%s","sha256":"%s","sha256Url":"%s","size":%s}\n' \
-  "$VERSION" "$BASE/app/releases/AgentSweeper-$VERSION.dmg" "$SHA" "$BASE/app/releases/SHA256SUMS-$VERSION.txt" "$SIZE" \
+  "$VERSION" "$DMG_URL" "$SHA" "$SUMS_URL" "$SIZE" \
   > "$WORK/latest.json"
 
 put() {   # put <file> <pathname> [extra vercel blob put options]
@@ -173,20 +179,11 @@ put() {   # put <file> <pathname> [extra vercel blob put options]
 }
 
 echo "▸ Uploading $VERSION"
-if [ "$UPLOAD_PINNED" = 1 ]; then
-  put "$DMG" "app/releases/AgentSweeper-$VERSION.dmg"
-fi
-# The feed and latest.json only go up once the pinned dmg they point to serves the right bytes.
-GOT="$(curl -fsS "$BASE/app/releases/AgentSweeper-$VERSION.dmg?check=$(date +%s)" | shasum -a 256 | cut -d' ' -f1)"
-[ "$GOT" = "$SHA" ] || { echo "pinned dmg hash mismatch ($GOT): not publishing appcast.xml or latest.json" >&2; exit 1; }
-echo "  pinned dmg: hash OK ($SIZE bytes)"
-put "$WORK/SHA256SUMS-$VERSION.txt" "app/releases/SHA256SUMS-$VERSION.txt" --allow-overwrite true --cache-control-max-age 300
-put "$DMG" "app/AgentSweeper.dmg" --allow-overwrite true --cache-control-max-age 300
 put "$WORK/appcast.xml" "app/appcast.xml" --allow-overwrite true --cache-control-max-age 60 --content-type application/xml
 put "$WORK/latest.json" "app/latest.json" --allow-overwrite true --cache-control-max-age 60 --content-type application/json
 
 echo "▸ Verifying public URLs"
-for f in "app/releases/SHA256SUMS-$VERSION.txt" "app/appcast.xml" "app/latest.json"; do
+for f in "app/appcast.xml" "app/latest.json"; do
   if diff -q <(curl -fsS "$BASE/$f?check=$(date +%s)") "$WORK/$(basename "$f")" >/dev/null; then
     echo "  $f: OK"
   else
@@ -194,4 +191,4 @@ for f in "app/releases/SHA256SUMS-$VERSION.txt" "app/appcast.xml" "app/latest.js
   fi
 done
 cat "$WORK/latest.json"
-echo "✓ Done. AgentSweeper.dmg (latest) may serve the previous build for up to 5 minutes."
+echo "✓ Done. The site and installed copies see $VERSION within a few minutes (CDN cache)."
