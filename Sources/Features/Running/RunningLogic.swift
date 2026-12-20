@@ -359,10 +359,19 @@ struct StopModel: Equatable {
 
     init(items: [CleanItem], force: Bool = false) {
         // Only rows that offer a stop; a force stop only for processes.
-        let ok = items.filter { $0.isSelectable && $0.action?.isRunningAction == true && (!force || $0.process != nil) }
-        // Rows a session started go before it: each gets its own stop (and its own result) even when
-        // the session's group stop would reach it, and a session skipped on re-check leaves them stopped.
-        self.items = ok.filter { $0.process?.group != .session } + ok.filter { $0.process?.group == .session }
+        var ok = items.filter { $0.isSelectable && $0.action?.isRunningAction == true && (!force || $0.process != nil) }
+        // A selected row in a selected session's process group stops with it, in the same signal: not
+        // separately, and never before it (ending a task first could wake the agent, which the
+        // session's re-check would then see as active).
+        let groups = ok.compactMap { i -> (id: String, pgid: Int32)? in
+            guard let p = i.process, p.group == .session, p.groupScope else { return nil }
+            return (p.id, p.pgid)
+        }
+        ok.removeAll { i in
+            guard let p = i.process, p.group != .session, let s = p.sessionID else { return false }
+            return groups.contains { $0.id == s && $0.pgid == p.pgid }
+        }
+        self.items = ok
         self.force = force
         var req = Set<StopAcknowledgement>()
         if force { req.insert(.unsavedWorkLost) }
@@ -387,7 +396,6 @@ struct StopModel: Equatable {
     var containerCount: Int { stacks.reduce(0) { $0 + ($1.docker?.containerIDs.count ?? 0) } }
     var isDocker: Bool { processes.isEmpty && !stacks.isEmpty }
 
-    /// RAM the processes hold, each counted once (a session already holds its children).
     /// RAM the stopped processes hold, each counted once: a session's group, or the session alone
     /// when it stops with process scope; a selected row inside a selected session's group once.
     var ramBytes: Int64 {
@@ -472,17 +480,19 @@ struct StopModel: Equatable {
             func names(_ list: [String], total: Int) -> String {
                 list.isEmpty ? "" : ": " + list.prefix(3).joined(separator: ", ") + (total > 3 ? ", …" : "")
             }
-            let inGroup = Self.groupChildren(of: p, in: all)
-            let children = inGroup.filter { !selected.contains($0.id) }
-            // Selected rows of the group have their own line above.
-            let reachCount = p.groupScope ? (p.reach?.group.count ?? p.processCount) - 1 - (inGroup.count - children.count) : 0
+            let children = Self.groupChildren(of: p, in: all)
+            let reachCount = p.groupScope ? (p.reach?.group.count ?? p.processCount) - 1 : 0
             if reachCount > 0 {
                 let text = L("\(RunningCopy.children(reachCount)) stop with it") + names(children.compactMap { $0.process?.title }, total: children.count)
                 let bytes = (p.reach?.group.rssBytes ?? 0) - (p.reach?.own.rssBytes ?? 0)
                 out.append(Line(id: i.id + ":children", text: text, mono: nil, amount: bytes > 0 ? Fmt.bytes(bytes) : "", indent: true))
             }
-            let left = p.groupScope ? (p.reach?.outsideGroup ?? []) : []
-            let leftCount = p.groupScope ? left.count : p.processCount - 1
+            // Selected rows outside what the stop reaches have their own line: not "keeps running".
+            let alsoSelected = all.filter { selected.contains($0.id) && $0.process?.sessionID == p.id
+                && !(p.groupScope && $0.process?.pgid == p.pgid) }.count
+            var left = p.groupScope ? (p.reach?.outsideGroup ?? []) : []
+            let leftCount = (p.groupScope ? left.count : p.processCount - 1) - alsoSelected
+            if alsoSelected > 0 { left = [] }   // names cannot be matched to rows: count only
             if leftCount > 0 {
                 let text = (leftCount == 1 ? L("1 child process keeps running") : L("\(String(leftCount)) child processes keep running"))
                     + names(left, total: left.count)

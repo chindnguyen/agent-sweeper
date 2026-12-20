@@ -78,7 +78,6 @@ enum RunningReason: Hashable, Codable {
     }
 }
 
-/// One row of the Running pages.
 /// What stopping a row reaches (SPEC §4 invariant 17): the process alone, or the members of its
 /// tree that share its process group. Descendants in another group are never signalled with it.
 struct StopReach: Hashable, Codable {
@@ -95,6 +94,7 @@ struct StopReach: Hashable, Codable {
     var outsideGroup: [String]
 }
 
+/// One row of the Running pages.
 struct RunningItem: Hashable, Codable, Identifiable {
     var id: String
     var group: RunningGroup

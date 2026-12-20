@@ -167,14 +167,27 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(model.ramBytes, 340 * mb)
     }
 
-    func testATaskOfASelectedSessionStopsFirstOnItsOwn() {
+    func testATaskInASelectedSessionsGroupStopsWithIt() {
+        // One group signal reaches both; stopping the task first could wake the agent.
         let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
         let less = row("less")
         XCTAssertTrue(less.isSelectable)
-        let model = StopModel(items: [idle, less])
-        XCTAssertEqual(model.items.map(\.id), [less.id, idle.id], "the task first, then its session")
-        XCTAssertEqual(model.lines(all: state.items).map(\.text).last, "2 child processes stop with it: docs-mcp, npm run start")
-        XCTAssertEqual(model.ramBytes, 544 * mb, "the task's RAM is inside its session's group")
+        let model = StopModel(items: [less, idle])
+        XCTAssertEqual(model.items.map(\.id), [idle.id])
+        XCTAssertEqual(model.lines(all: state.items).map(\.text).last, "3 child processes stop with it: docs-mcp, npm run start, less")
+        XCTAssertEqual(model.ramBytes, 544 * mb)
+        XCTAssertEqual(StopModel(items: [less]).items.map(\.id), [less.id], "alone, the task stops by itself")
+    }
+
+    func testASelectedRowOutsideTheGroupIsNotSaidToKeepRunning() {
+        let idleIndex = state.items.firstIndex { $0.process?.processCount == 4 && $0.safety == .review }!
+        var all = state.items
+        let lessIndex = all.firstIndex { $0.title == "less" }!
+        all[lessIndex].process?.pgid = 4_999_999
+        all[idleIndex].process?.reach?.outsideGroup = ["less"]
+        let model = StopModel(items: [all[idleIndex], all[lessIndex]])
+        XCTAssertEqual(model.items.count, 2)
+        XCTAssertFalse(model.lines(all: all).contains { $0.text.contains("keep") })
     }
 
     func testForceStopSendsSIGKILLOnlyAfterTheCheckbox() {
