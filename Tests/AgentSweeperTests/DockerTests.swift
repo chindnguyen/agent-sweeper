@@ -303,7 +303,51 @@ final class DockerTests: XCTestCase {
                               container(Self.idB, "x-2", project: "x", dir: "/workspaces/x")]
         let s2 = DockerStacks.group(outsideAndGone, now: Self.now, projectRoots: roots,
                                     presence: { $0.hasPrefix("/workspaces") ? .present : .gone }, repoRoot: { _ in nil })
-        XCTAssertEqual(s2.first?.safety, .safe, "only folders inside the project folders count")
+        XCTAssertEqual(s2.first?.safety, .review, "a container from a folder elsewhere may be live: never safe")
+        XCTAssertEqual(s2.first?.containerIDs.count, 2)
+
+        let goneAndUnlabeled = [container(Self.idA, "y-1", project: "y", dir: "/Users/tester/code/y/gone"),
+                                container(Self.idB, "y-2", project: "y", dir: nil)]
+        let s3 = DockerStacks.group(goneAndUnlabeled, now: Self.now, projectRoots: roots, presence: { _ in .gone }, repoRoot: { _ in nil })
+        XCTAssertEqual(s3.first?.safety, .review, "a container with no folder label may be live: never safe")
+    }
+
+    func testUnreadableAnswerIsNoAnswerNotAnEmptyList() {
+        let runner = fixture()
+        runner.ps = ShellResult(out: "WARNING: some plugin notice\n{\"Names\":\"x\"}", err: "", code: 0)
+        XCTAssertEqual(DockerSource(locator: Self.locator(), runner: runner).snapshot(now: Self.now), .noAnswer)
+        let r2 = fixture()
+        r2.inspect = ShellResult(out: "not json", err: "", code: 0)
+        XCTAssertEqual(DockerSource(locator: Self.locator(), runner: r2).snapshot(now: Self.now), .noAnswer)
+    }
+
+    func testSupabaseProjectIDIsSanitizedLikeTheCLI() {
+        XCTAssertEqual(DockerParse.sanitizeSupabaseProjectID("My App!"), "My_App_")
+        XCTAssertEqual(DockerParse.sanitizeSupabaseProjectID("--.demo.app"), "demo.app")
+        XCTAssertEqual(DockerParse.sanitizeSupabaseProjectID(String(repeating: "a", count: 50)).count, 40)
+        let projects = DockerStacks.supabaseProjects(repos: ["/r/demo"], read: { _ in "project_id = \"My App\"" })
+        XCTAssertEqual(projects, ["My_App": ["/r/demo"]])
+        let c = DockerContainer(id: Self.idA, name: "supabase_db_My_App", image: "", running: true, startedAt: nil,
+                                labels: ["com.supabase.cli.project": "My_App"])
+        XCTAssertEqual(DockerStacks.group([c], supabaseProjects: projects, now: Self.now, projectRoots: []).first?.repoPath, "/r/demo")
+    }
+
+    func testConfigIsReadOnlyFromASmallRegularFile() throws {
+        let env = try TestEnv()
+        defer { env.cleanup() }
+        let ok = try env.write(env.home + "/a/supabase/config.toml", "project_id = \"a\"")
+        XCTAssertEqual(DockerParse.readSmallFile(ok), "project_id = \"a\"")
+        let link = env.home + "/b/supabase/config.toml"
+        try env.mkdir((link as NSString).deletingLastPathComponent)
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: ok)
+        XCTAssertNil(DockerParse.readSmallFile(link), "symlinks are not followed")
+        let big = try env.write(env.home + "/c/supabase/config.toml", String(repeating: "x", count: 70 * 1024))
+        XCTAssertNil(DockerParse.readSmallFile(big), "over 64 KB")
+        let fifo = env.home + "/d/config.toml"
+        try env.mkdir(env.home + "/d")
+        XCTAssertEqual(mkfifo(fifo, 0o600), 0)
+        XCTAssertNil(DockerParse.readSmallFile(fifo), "a FIFO would block the snapshot")
+        XCTAssertNil(DockerParse.readSmallFile(env.home + "/missing"))
     }
 
     func testStaleSocketFallsBackToTheNextRuntime() {

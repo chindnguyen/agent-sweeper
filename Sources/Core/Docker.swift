@@ -227,6 +227,25 @@ enum DockerParse {
         return ISO8601DateFormatter().date(from: trimmed)
     }
 
+    /// The project id as the Supabase CLI uses it in labels and container names: runs of characters
+    /// other than letters, digits and `_.-` become `_`, leading `_.-` are dropped, at most 40 characters.
+    static func sanitizeSupabaseProjectID(_ raw: String) -> String {
+        let replaced = raw.replacingOccurrences(of: "[^a-zA-Z0-9_.-]+", with: "_", options: .regularExpression)
+        let trimmed = replaced.drop(while: { $0 == "_" || $0 == "." || $0 == "-" })
+        return String(trimmed.prefix(40))
+    }
+
+    /// A repo file read for matching (`supabase/config.toml`): a regular file only (no symlink, FIFO or
+    /// device, which an agent could put in a repo to hang a snapshot), at most 64 KB.
+    static func readSmallFile(_ path: String) -> String? {
+        var st = stat()
+        guard lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= 64 * 1024 else { return nil }
+        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? h.close() }
+        let data = h.readData(ofLength: 64 * 1024)
+        return String(data: data, encoding: .utf8)
+    }
+
     /// Top-level `project_id = "…"` of a `supabase/config.toml` (before the first `[section]`).
     static func supabaseProjectID(_ toml: String) -> String? {
         for raw in toml.split(separator: "\n", omittingEmptySubsequences: false) {
@@ -254,11 +273,13 @@ enum DockerStacks {
     static let supabaseProjectLabel = "com.supabase.cli.project"
 
     /// `project_id` → repos, from `supabase/config.toml` at the root of each repo.
-    static func supabaseProjects(repos: [String], read: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) })
+    static func supabaseProjects(repos: [String], read: (String) -> String? = DockerParse.readSmallFile)
         -> [String: [String]] {
         var out: [String: [String]] = [:]
         for repo in repos {
-            guard let text = read(repo + "/supabase/config.toml"), let id = DockerParse.supabaseProjectID(text) else { continue }
+            guard let text = read(repo + "/supabase/config.toml"), let raw = DockerParse.supabaseProjectID(text) else { continue }
+            let id = DockerParse.sanitizeSupabaseProjectID(raw)
+            guard !id.isEmpty else { continue }
             out[id, default: []].append(repo)
         }
         return out
@@ -309,19 +330,30 @@ enum DockerStacks {
             }
             if !dirs.isEmpty {
                 let states = dirs.map(presence)
+                // Safe only when every container comes from a folder inside the user's projects and
+                // every one of those folders is gone: a container with no folder, or one from a folder
+                // elsewhere, may be live, and a stop would take the whole stack.
+                let everyMemberInside = members.allSatisfy { c in
+                    c.labels[composeWorkingDirLabel].map { isInside($0, projectRoots) } ?? false
+                }
                 if let i = states.firstIndex(of: .present) {
                     stack.workingDir = dirs[i]
                     stack.repoPath = repoRoot(dirs[i])
                     let name = ((stack.repoPath ?? dirs[i]) as NSString).lastPathComponent
                     stack.reason = .running(since: started, tiedTo: name, now: now)
-                } else if states.allSatisfy({ $0 == .gone }) {
+                } else if let i = states.firstIndex(of: .unknown) {
+                    stack.workingDir = dirs[i]
+                    stack.reason = .folderUnknown(containers: members.count)
+                } else if everyMemberInside {
                     stack.workingDir = dirs[0]
                     stack.repoPath = repoRoot(dirs[0])
                     stack.safety = .safe
                     stack.reason = .folderGone(containers: members.count)
                 } else {
-                    stack.workingDir = dirs[states.firstIndex(of: .unknown) ?? 0]
-                    stack.reason = .folderUnknown(containers: members.count)
+                    stack.workingDir = dirs[0]
+                    stack.repoPath = repoRoot(dirs[0])
+                    let name = ((stack.repoPath ?? dirs[0]) as NSString).lastPathComponent
+                    stack.reason = .running(since: started, tiedTo: name, now: now)
                 }
                 return stack
             }
@@ -362,7 +394,7 @@ struct DockerSource {
                   projectRoots: [String] = [],
                   presence: (String) -> FS.Presence = FS.presence,
                   repoRoot: (String) -> String? = RepoIndex.repoRoot,
-                  readFile: (String) -> String? = { try? String(contentsOfFile: $0, encoding: .utf8) }) -> DockerState {
+                  readFile: (String) -> String? = DockerParse.readSmallFile) -> DockerState {
         switch runningContainers() {
         case .failure(let f): return f.state
         case .success(let (socket, containers)):
@@ -407,12 +439,16 @@ struct DockerSource {
                 return .failure(.init(state))
             }
             let ids = DockerParse.psIDs(ps.out)
-            guard !ids.isEmpty else { return .success((socket, [])) }
+            // Output that is there but not one line of it readable: an answer we do not understand,
+            // never "nothing is running".
+            guard !ids.isEmpty else { return Shell.lines(ps.out).isEmpty ? .success((socket, [])) : .failure(.init(.noAnswer)) }
             let inspect = Shell.docker(["inspect", "--type", "container", "--format", DockerParse.inspectFormat] + ids,
                                        binary: binary, socket: socket, runner: runner)
             // A container that stopped between the two calls is fine; a daemon that went away is not.
             guard Self.usable(inspect) else { return .failure(.init(Self.state(for: inspect))) }
-            return .success((socket, DockerParse.inspect(inspect.out)))
+            let containers = DockerParse.inspect(inspect.out)
+            if containers.isEmpty, inspect.code == 0 { return .failure(.init(.noAnswer)) }
+            return .success((socket, containers))
         }
         return .failure(.init(.notRunning))
     }
