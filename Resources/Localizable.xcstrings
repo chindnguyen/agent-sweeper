@@ -1,6 +1,105 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "process"
+          }
+        }
+      }
+    },
+    "processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "process"
+          }
+        }
+      }
+    },
+    "stopping one deletes nothing on disk": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "dừng process không xoá gì trên ổ đĩa"
+          }
+        }
+      }
+    },
+    "1 process left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 process còn chạy"
+          }
+        }
+      }
+    },
+    "%@ processes left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ process còn chạy"
+          }
+        }
+      }
+    },
+    "Nothing on disk is deleted; the agent or tool can start it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xoá gì trên ổ đĩa; agent hoặc công cụ có thể chạy lại khi cần."
+          }
+        }
+      }
+    },
+    "Stop what agents left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng những gì agent để chạy"
+          }
+        }
+      }
+    },
+    "Nothing is stopped automatically; every stop asks first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có gì bị dừng tự động; mỗi lần dừng đều hỏi trước."
+          }
+        }
+      }
+    },
+    "Docker did not answer": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker không phản hồi"
+          }
+        }
+      }
+    },
     "1 simulator takes %@": {
       "extractionState": "manual",
       "localizations": {

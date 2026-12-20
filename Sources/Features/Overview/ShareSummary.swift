@@ -43,7 +43,8 @@ struct ShareSummary: Equatable {
                      before: DiskStatus?, after: DiskStatus?, history: [HistoryEntry],
                      now: Date = Date()) -> ShareSummary? {
         guard trigger == .manual else { return nil }
-        let done = outcomes.filter { $0.result == .done && $0.item.action?.kind != .simctlShutdown }
+        // Stopping a process (SPEC §15) frees memory, not disk: never part of what was reclaimed.
+        let done = outcomes.filter { $0.result == .done && $0.item.action?.kind != .simctlShutdown && !$0.item.category.isRunning }
         let bytes = done.reduce(Int64(0)) { $0 + max(0, $1.item.bytes ?? 0) }
         guard bytes >= threshold else { return nil }
         var byCategory: [Category: Int64] = [:]
@@ -75,7 +76,7 @@ struct ShareSummary: Equatable {
     /// Total of `done` lines in `history.jsonl` and the number of cleanups they belong to (one
     /// run = the lines of one minute, as in the history sheet). Simulator shutdowns free nothing.
     static func lifetime(_ history: [HistoryEntry]) -> (bytes: Int64, runs: Int) {
-        let done = history.filter { $0.result == .done && $0.action != .simctlShutdown }
+        let done = history.filter { $0.result == .done && $0.action != .simctlShutdown && !$0.category.isRunning }
         let bytes = done.reduce(Int64(0)) { $0 + max(0, $1.bytes ?? 0) }
         let runs = Set(done.map { CleanupRun.minute(of: $0.date) }).count
         return (bytes, runs)
@@ -117,6 +118,8 @@ struct ShareSummary: Equatable {
         case .agentData: return L("\(size) of unused agent data")
         case .installers: return L("\(size) of old installers")
         case .screenshots: return L("\(size) of old screenshots")
+        // Never shared: stopping a process frees no disk space (`make` leaves them out).
+        case .processes: return size
         }
     }
 

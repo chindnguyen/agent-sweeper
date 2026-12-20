@@ -11,6 +11,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Each category page opens with a three-column summary: the problem, what you get back, and what to do, with a button that selects the safe items (never a kept one) or switches to the items to review.
 - After a manual clean that reclaims 5 GB or more, the Overview shows a "Reclaimed X GB" card with **Copy**, **Save Image…** and **Share…** (the macOS share menu). The image and text hold only the numbers and category names, never paths or names, and nothing is sent unless you click. Turn it off on the card or with "Suggest sharing after a clean" in Settings › General.
 - An appearance switch (follow macOS, light, dark) next to **Settings** at the bottom of the sidebar.
+- `--scan-json --categories processes` lists what agents left running (sessions, tasks, MCP servers, dev servers, Docker stacks), read-only, with command lines masked. `--no-docker` leaves Docker out.
 
 ### Changed
 

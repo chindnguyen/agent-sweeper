@@ -13,6 +13,7 @@ enum GrowthCopy {
         case .agentData: return L("agent folder")
         case .installers: return L("installer")
         case .screenshots: return L("screenshot")
+        case .processes: return L("process")
         case nil: return ""
         }
     }

@@ -182,6 +182,32 @@ struct DockerStack: Equatable {
     }
 }
 
+/// What a `.processes` item keeps of a Docker stack (SPEC §15.2 e): enough to show it, to re-check it
+/// and to stop exactly these containers through the socket that listed them. Never the containers'
+/// environment or mounts.
+struct DockerStackInfo: Codable, Hashable {
+    enum Kind: String, Codable { case compose, supabase }
+    var kind: Kind
+    var project: String
+    var containerIDs: [String]
+    var containerNames: [String]
+    var workingDir: String?
+    var startedAt: Date?
+    var socket: String?
+
+    init(_ s: DockerStack) {
+        switch s.project {
+        case .compose(let n): kind = .compose; project = n
+        case .supabase(let n): kind = .supabase; project = n
+        }
+        containerIDs = s.containerIDs
+        containerNames = s.containers.map(\.name)
+        workingDir = s.workingDir
+        startedAt = s.startedAt
+        socket = s.socket
+    }
+}
+
 enum DockerState: Equatable {
     /// No socket, no CLI, or the daemon refused the connection: "Docker is not running" (good news).
     case notRunning

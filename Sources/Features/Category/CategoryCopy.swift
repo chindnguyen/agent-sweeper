@@ -21,6 +21,7 @@ enum CategoryCopy {
         case .agentData: return L("Agent data")
         case .installers: return L("Installers")
         case .screenshots: return L("Screenshots")
+        case .processes: return "Process"
         }
     }
 
@@ -31,6 +32,7 @@ enum CategoryCopy {
         case .worktrees: return n == 1 ? L("worktree") : L("worktrees")
         case .sessions: return n == 1 ? L("folder") : L("folders")
         case .installers, .screenshots: return n == 1 ? L("file") : L("files")
+        case .processes: return n == 1 ? L("process") : L("processes")
         default: return n == 1 ? L("item") : L("items")
         }
     }
@@ -62,6 +64,8 @@ enum CategoryCopy {
             let days = AppSettings().screenshotsMinAgeDays
             return (folders.isEmpty ? "~/Desktop" : folders.joined(separator: " · ")) + " · \(n) \(unit(c, n)) · \(bytes) · "
                 + L("newer than \(days) days not shown")
+        case .processes:
+            return "\(n) \(unit(c, n)) · " + L("stopping one deletes nothing on disk")
         }
     }
 
@@ -114,6 +118,7 @@ enum CategoryCopy {
             case .build: return "DerivedData"
             case .agentData: return L("Folder")
             case .installers, .screenshots: return L("File")
+            case .processes: return "Process"
             }
         case .reason: return L("Status")
         case .size: return L("Size")

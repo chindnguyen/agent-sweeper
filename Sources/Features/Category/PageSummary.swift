@@ -97,6 +97,8 @@ enum PageSummaryBuilder {
             title = n == 1 ? L("1 installer in Downloads takes \(size)") : L("\(n) installers in Downloads take \(size)")
         case .screenshots:
             title = n == 1 ? L("1 screenshot or recording takes \(size)") : L("\(n) screenshots and recordings take \(size)")
+        case .processes:
+            title = n == 1 ? L("1 process left running") : L("\(n) processes left running")
         }
         return .init(title: title, detail: mainReason(items).map { L("Most common: \($0.reason) (\($0.count))") })
     }
@@ -156,6 +158,7 @@ enum PageSummaryBuilder {
         case .agentData: return L("Folders go to the Trash; restore any you still need.")
         case .installers: return L("Installers go to the Trash; you can download any again.")
         case .screenshots: return L("They go to the Trash; recent, tagged and renamed ones are kept.")
+        case .processes: return L("Nothing on disk is deleted; the agent or tool can start it again.")
         }
     }
 
@@ -204,6 +207,7 @@ enum PageSummaryBuilder {
         case .agentData: return L("Trash the unused folders")
         case .installers: return L("Trash installers of installed apps")
         case .screenshots: return L("Trash the ones you never opened")
+        case .processes: return L("Stop what agents left running")
         }
     }
 
@@ -218,6 +222,7 @@ enum PageSummaryBuilder {
         case .agentData: return L("Agent folders can hold settings, models and sign-ins. They only go to the Trash.")
         case .installers: return L("Mounted images and new downloads are kept; every .pkg waits for your review.")
         case .screenshots: return L("Click a row to preview it first.")
+        case .processes: return L("Nothing is stopped automatically; every stop asks first.")
         }
     }
 

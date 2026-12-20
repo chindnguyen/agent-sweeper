@@ -10,12 +10,21 @@ enum Category: String, Codable, CaseIterable, Identifiable {
     /// "Your files": off by default, trash only; installers are never cleaned automatically,
     /// screenshots only with `screenshots.autoTrash`.
     case installers, screenshots
+    /// Processes and Docker stacks agents left running (SPEC §15). Not a disk category: never in
+    /// `enabledCategories`, onboarding or automatic cleaning, and not scanned by `ScanEngine` (its
+    /// snapshots have their own rhythm, §15.6). Every action on it is manual.
+    case processes
     var id: String { rawValue }
 
     /// The six categories of data left behind by coding agents (on by default).
     static let agentCategories: [Category] = [.worktrees, .simulators, .caches, .build, .sessions, .agentData]
     /// The user's own files (SPEC §5.7, §5.8): off until the user turns them on.
     static let fileCategories: [Category] = [.installers, .screenshots]
+    /// Every category that cleans files on disk: the ones the scan engine, the settings and onboarding know.
+    static let diskCategories: [Category] = agentCategories + fileCategories
+
+    /// Running processes (SPEC §15): read by `RunningScanner`, never by the disk scan.
+    var isRunning: Bool { self == .processes }
 
     /// Installers and screenshots: the user's files, not agent data.
     var isUserFiles: Bool { Self.fileCategories.contains(self) }
@@ -30,6 +39,7 @@ enum Category: String, Codable, CaseIterable, Identifiable {
         case .agentData: return L("Unused agent data")
         case .installers: return L("Installers")
         case .screenshots: return L("Screenshots")
+        case .processes: return L("Running processes")
         }
     }
 }
@@ -124,6 +134,10 @@ struct CleanItem: Identifiable, Hashable, Codable {
     /// A short state drawn as a tag next to the title ("Deleted"); it stands in for the first part
     /// of the reason in the row, so the row does not say it twice.
     var tag: String? = nil
+    /// Running processes only: the process row as classified (SPEC §15.2 a–d, f).
+    var process: RunningItem? = nil
+    /// Running processes only: a Docker stack (SPEC §15.2 e).
+    var docker: DockerStackInfo? = nil
 
     /// Selectable for a clean. A shutdown is not a clean: it never goes through the selection.
     var isSelectable: Bool { safety.isSelectable && action != nil && action?.kind != .simctlShutdown }

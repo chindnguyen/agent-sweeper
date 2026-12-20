@@ -132,6 +132,8 @@ enum WatchRoots {
         case .agentData: paths = []
         // Not watched: watching Downloads or the Desktop must not happen before the user turns them on.
         case .installers, .screenshots: paths = []
+        // Processes are read by snapshots (SPEC §15.6), not by watching folders.
+        case .processes: paths = []
         }
         return paths.filter { FileManager.default.fileExists(atPath: $0) }
     }

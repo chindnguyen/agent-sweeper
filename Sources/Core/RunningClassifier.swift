@@ -20,7 +20,7 @@ enum OrphanPlace: String, Codable {
 }
 
 /// Why a row is listed, and so its safety. `text` is the English sentence; the UI localizes later.
-enum RunningReason: Equatable, Codable {
+enum RunningReason: Hashable, Codable {
     // Sessions
     case activeRecently(ago: TimeInterval)
     case startedRecently(age: TimeInterval)
@@ -71,7 +71,7 @@ enum RunningReason: Equatable, Codable {
 }
 
 /// One row of the Running pages.
-struct RunningItem: Equatable, Codable, Identifiable {
+struct RunningItem: Hashable, Codable, Identifiable {
     var id: String
     var group: RunningGroup
     var safety: Safety
