@@ -6,6 +6,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- An appearance switch (follow macOS, light, dark) next to **Settings** at the bottom of the sidebar.
+
+### Changed
+
+- Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.
+
+### Fixed
+
+- Going back to **Match system** after choosing Light or Dark now follows macOS again (it stayed on the last forced appearance).
+
 ## [1.0.1] - 2026-12-20
 
 Full release notes: [docs/release-notes/1.0.1.md](docs/release-notes/1.0.1.md).
