@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
+
 ## [1.0.1] - 2026-12-20
 
 Full release notes: [docs/release-notes/1.0.1.md](docs/release-notes/1.0.1.md).

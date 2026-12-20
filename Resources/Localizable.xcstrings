@@ -1,6 +1,50 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Free up disk": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giải phóng ổ đĩa"
+          }
+        }
+      }
+    },
+    "Files agents left on your SSD": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp agent để lại trên SSD"
+          }
+        }
+      }
+    },
+    "Your own files": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tệp của bạn"
+          }
+        }
+      }
+    },
+    "not from agents": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "không do agent tạo"
+          }
+        }
+      }
+    },
     "Not shown here: %@": {
       "extractionState": "manual",
       "localizations": {

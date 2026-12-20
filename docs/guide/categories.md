@@ -5,7 +5,7 @@ description: Every category Agent Sweeper scans, what it finds and how it decide
 
 # What it cleans
 
-Items are grouped by repo or folder, and every row says why it is listed. The thresholds below are the defaults; you can change them in Settings.
+In the sidebar, the categories sit under **Free up disk**, which shows how much space they could free (safe and to-review items; kept items never count), with your own files as a subgroup. Items are grouped by repo or folder, and every row says why it is listed. The thresholds below are the defaults; you can change them in Settings.
 
 ## Git worktrees
 
