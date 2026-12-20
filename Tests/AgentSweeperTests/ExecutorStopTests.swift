@@ -526,7 +526,11 @@ final class ExecutorStopTests: XCTestCase {
         defer { if sleeper.isRunning { sleeper.terminate() } }
         let pid = sleeper.processIdentifier
         let start = try XCTUnwrap(DarwinProcessDetails().startTime(pid))
-        let p = RunningProcess(pid: pid, ppid: getpid(), pgid: getpgrp(), uid: me, start: start, stat: "S", cpuTime: 0,
+        // Its real group: Foundation starts a child in a group of its own, and the last look before
+        // the signal checks the group too.
+        let pgid = getpgid(pid)
+        XCTAssertGreaterThan(pgid, 1)
+        let p = RunningProcess(pid: pid, ppid: getpid(), pgid: pgid, uid: me, start: start, stat: "S", cpuTime: 0,
                                rssBytes: mb, args: "/bin/sleep 60", cwd: nil)
         let row = RunningItem(id: RunningItem.id(p.identity), group: .task, safety: .review, reason: .noProgress(duration: h),
                               identity: p.identity, pgid: p.pgid, title: "sleep", command: "/bin/sleep 60", cwd: nil, ports: [],
