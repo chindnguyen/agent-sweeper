@@ -28,8 +28,11 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate
       - name: Test
-        # The snapshot tests render every screen (dark/light, EN/VI) into this folder.
-        run: xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper CODE_SIGNING_ALLOWED=NO TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots"
+        # The snapshot tests render every screen (dark/light, EN/VI) into SNAPSHOT_DIR; xcodebuild
+        # hands TEST_RUNNER_-prefixed environment variables to the test process without the prefix.
+        env:
+          TEST_RUNNER_SNAPSHOT_DIR: ${{ runner.temp }}/snapshots
+        run: xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper CODE_SIGNING_ALLOWED=NO
       - name: Upload the snapshots
         if: always()
         uses: actions/upload-artifact@v4
