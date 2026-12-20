@@ -124,6 +124,7 @@ Built without an artboard (read the views for their layout):
 - **Updates**: the two rows in Settings › General (§6) and the two update notifications ("Agent Sweeper X is available" with "View Update", "Agent Sweeper X is ready to install" with "Install Update").
 - **Menu bar banners** for automatic cleaning: the countdown "Cleaning X automatically · in N seconds" with "Cancel this time", and "Cleaning automatically…".
 - **Dev banner** (§4).
+- **Settings › Running** (SPEC §15.7): two groups, Running processes (switch, session idle hours, stuck-task minutes) and Battery (switch, recheck minutes), plus the shield note, in the layout of Settings › Your files (`RunningSettingsPage` in `SettingsView.swift`, snapshot `28-settings-running`). Hidden until the Running pages ship.
 
 ## 6. Logo & icon (chosen: option A, "Prompt sweeping dust")
 

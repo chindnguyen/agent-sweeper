@@ -12403,7 +12403,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tìm những gì agent để chạy lại"
+            "value": "Tìm những gì agent bỏ lại vẫn đang chạy"
           }
         }
       }
@@ -12425,7 +12425,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phiên coi là không hoạt động sau"
+            "value": "Phiên được coi là không hoạt động sau"
           }
         }
       }
@@ -12436,7 +12436,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Lâu hơn mà không hoạt động → cần xem lại. Không bao giờ tự dừng."
+            "value": "Không hoạt động lâu hơn mức này → cần xem. Không bao giờ tự dừng."
           }
         }
       }
@@ -12469,7 +12469,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tác vụ coi là bị treo khi không tiến triển trong"
+            "value": "Tác vụ được coi là bị treo khi không tiến triển trong"
           }
         }
       }
@@ -12513,7 +12513,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Một thông báo mỗi lần rút sạc, nhiều nhất 2 giờ một lần · không bao giờ dừng gì"
+            "value": "Một thông báo mỗi lần rút sạc, tối đa một lần mỗi 2 giờ · không bao giờ dừng gì"
           }
         }
       }
