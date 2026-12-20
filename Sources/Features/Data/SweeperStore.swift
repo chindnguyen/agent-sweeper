@@ -500,6 +500,7 @@ final class SweeperStore: ObservableObject {
         let before = provider.diskStatus()
         let executor = provider.makeExecutor()
         let start = CleanProgress(items: items)
+        let startedAt = Date()
         Task.detached(priority: .userInitiated) { [weak self] in
             // The Executor runs items one by one on this thread; each step sends a copy of the
             // running totals to the main actor, which keeps only the newest one.
@@ -509,9 +510,15 @@ final class SweeperStore: ObservableObject {
                 let snapshot = running
                 Task { @MainActor in self?.showProgress(snapshot) }
             }
+            // The progress card stays at least this long, so a quick clean (or a dry run) does not
+            // just flash it.
+            let left = Self.minimumProgressTime - Date().timeIntervalSince(startedAt)
+            if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
             await self?.finishClean(outcomes, freeBefore: before)
         }
     }
+
+    static let minimumProgressTime: TimeInterval = 1.2
 
     private func showProgress(_ p: CleanProgress) {
         guard isCleaning, let current = cleanProgress else { return }

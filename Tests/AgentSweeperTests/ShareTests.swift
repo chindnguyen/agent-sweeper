@@ -86,7 +86,10 @@ final class ShareTests: XCTestCase {
         XCTAssertEqual(s.shareText,
                        "Mình vừa lấy lại 63 GB ổ đĩa mà các AI coding agent bỏ lại: 41 GB git worktree cũ, 12 GB simulator iOS, "
                        + "8 GB cache. Dọn bằng Agent Sweeper → https://sweeper.chind.app/?ref=share")
-        for text in [s.shareText, ShareSummary.imageLabel(.worktrees, 41 * gb)] {
+        // The link is fixed text (its domain can contain the account name of the maintainer's Mac):
+        // check everything around it.
+        for text in [s.shareText.replacingOccurrences(of: ShareSummary.link, with: ""),
+                     ShareSummary.imageLabel(.worktrees, 41 * gb)] {
             for secret in ["secret-name", "private-repo", "/Users", "Macintosh HD", NSUserName(), Host.current().localizedName ?? "∅"] {
                 XCTAssertFalse(text.contains(secret), "\(secret) leaked into \(text)")
             }
