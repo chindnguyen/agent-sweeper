@@ -12,7 +12,7 @@ struct Palette: Equatable {
     var outer: Color
     var bg: Color
     var panel: Color
-    /// Sidebar fill. The markup paints the sidebar with the `line` value (#161922) rather than `panel`.
+    /// Sidebar fill (a step above `bg`, so the sidebar reads as its own column).
     var sidebar: Color
     var surface: Color
     var line: Color
@@ -68,7 +68,7 @@ struct Palette: Equatable {
     /// shows on selected rows).
     var hover: Color
     /// Background of the selected sidebar item: a soft accent tint, never a solid fill (DESIGN §1).
-    var accentSoft: Color = Color(hex: 0x352D22)
+    var accentSoft: Color = Color(hex: 0x3A3022)
     /// One color per category in charts (the hero's stacked bar and its legend). They avoid
     /// yellow, green and red so they are never read as the accent, safe or danger.
     var catSimulators: Color = Color(hex: 0xA78BFA)
@@ -80,21 +80,22 @@ struct Palette: Equatable {
 
     static let dark = Palette(
         isDark: true,
-        outer: Color(hex: 0x05060A), bg: Color(hex: 0x0B0C10), panel: Color(hex: 0x0E1016),
-        sidebar: Color(hex: 0x161922), surface: Color(hex: 0x101218), line: Color(hex: 0x161922),
-        border: Color(hex: 0x1E212B), control: Color(hex: 0x2A2E3A), faint: Color(hex: 0x4A4F5C),
-        text: Color(hex: 0xE4E2DA), body: Color(hex: 0xC9C7BE), secondary: Color(hex: 0x9A9890), muted: Color(hex: 0x85837B),
+        outer: Color(hex: 0x05060A), bg: Color(hex: 0x0B0C10), panel: Color(hex: 0x12141B),
+        sidebar: Color(hex: 0x161922), surface: Color(hex: 0x14161D), line: Color(hex: 0x22252F),
+        border: Color(hex: 0x2C303B), control: Color(hex: 0x474C59), faint: Color(hex: 0x666C7A),
+        text: Color(hex: 0xE8E6DE), body: Color(hex: 0xD2D0C7), secondary: Color(hex: 0xAEACA4), muted: Color(hex: 0x9C9A92),
         accent: Color(hex: 0xF5A524), accentFill: Color(hex: 0xF5A524), accentHover: Color(hex: 0xFFC765),
-        accentBg: Color(hex: 0x17140C), accentBorder: Color(hex: 0x3A3320), onAccent: Color(hex: 0x0B0C10),
-        safe: Color(hex: 0x7BD88F), safeBg: Color(hex: 0x0F1F14),
-        review: Color(hex: 0xE6C84F), reviewBg: Color(hex: 0x1F1B0C),
-        keep: Color(hex: 0x9A9890), keepBg: Color(hex: 0x161922),
-        danger: Color(hex: 0xFF6B6B), dangerFill: Color(hex: 0xFF6B6B), dangerFillDisabled: Color(hex: 0x3A2326),
-        dangerSheetBg: Color(hex: 0x140D0E), dangerSheetBorder: Color(hex: 0x4A2326), dangerSheetLine: Color(hex: 0x2A1C1E),
-        warnBannerBg: Color(hex: 0x17150C), infoBannerBg: Color(hex: 0x0D1710), infoBannerBorder: Color(hex: 0x1E3324),
-        accentFillDisabled: Color(hex: 0x2A2618),
+        accentBg: Color(hex: 0x211B10), accentBorder: Color(hex: 0x5A4A28), onAccent: Color(hex: 0x0B0C10),
+        safe: Color(hex: 0x7BD88F), safeBg: Color(hex: 0x132A1B),
+        review: Color(hex: 0xE6C84F), reviewBg: Color(hex: 0x2A2411),
+        keep: Color(hex: 0xAEACA4), keepBg: Color(hex: 0x252833),
+        danger: Color(hex: 0xFF6B6B), dangerFill: Color(hex: 0xFF6B6B), dangerFillDisabled: Color(hex: 0x45282B),
+        dangerSheetBg: Color(hex: 0x1A1012), dangerSheetBorder: Color(hex: 0x6A3034), dangerSheetLine: Color(hex: 0x3A2427),
+        warnBannerBg: Color(hex: 0x1F1B0E), infoBannerBg: Color(hex: 0x112016), infoBannerBorder: Color(hex: 0x2C4E36),
+        accentFillDisabled: Color(hex: 0x332D1C),
         scrim: Color(hex: 0x000000, alpha: 0.6), shadow: Color(hex: 0x000000, alpha: 0.6),
-        hover: Color(hex: 0xFFFFFF, alpha: 0.04))
+        hover: Color(hex: 0xFFFFFF, alpha: 0.06),
+        accentSoft: Color(hex: 0x3A3022))
 
     static let light = Palette(
         isDark: false,
@@ -178,8 +179,23 @@ enum Theme {
         }
     }
 
-    static var systemIsDark: Bool {
-        NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+    /// Forces the whole app (every window, the menu bar panel, sheets, menus) into the chosen
+    /// appearance, or lets it follow macOS again for `.system`.
+    ///
+    /// Done on `NSApp` rather than with SwiftUI's `preferredColorScheme`: on macOS,
+    /// `preferredColorScheme(nil)` does not give a window back to the system appearance once it was
+    /// forced, so going Light → Match system stayed light while macOS was dark.
+    @MainActor
+    static func apply(_ appearance: AppAppearance) {
+        guard let app = NSApp else { return }
+        let wanted: NSAppearance? = {
+            switch appearance {
+            case .system: return nil
+            case .dark: return NSAppearance(named: .darkAqua)
+            case .light: return NSAppearance(named: .aqua)
+            }
+        }()
+        if app.appearance?.name != wanted?.name { app.appearance = wanted }
     }
 
     /// What macOS itself is set to, independent of the appearance this app forces on its windows
@@ -212,6 +228,7 @@ struct ThemedRoot<Content: View>: View {
             .id(L10n.override?.rawValue ?? language)
             .environment(\.palette, palette)
             .environment(\.locale, L10n.locale(L10n.override ?? lang))
-            .preferredColorScheme(mode == .system ? nil : (mode == .dark ? .dark : .light))
+            .onAppear { Theme.apply(mode) }
+            .onChange(of: appearance) { _ in Theme.apply(AppAppearance(rawValue: appearance) ?? .system) }
     }
 }

@@ -36,7 +36,7 @@ Every scanned item gets exactly **one** tier, with a **reason** in plain words s
 
 The Vietnamese labels live in `Resources/Localizable.xcstrings`, like every other UI string.
 
-A category page opens with **nothing selected**: the user ticks items or a group checkbox. The Overview's "Clean N safe items" button (and the menu bar's "Clean N safe items…", which uses the same list) cleans the `safe` items of **Caches & downloads, Xcode build cache, Git worktrees and Session history** (through the confirmation sheet), whatever is selected on the category pages. It never includes simulators (deleting one cannot be undone and has its own sheet, §8), unused agent data (always `review` anyway) or Your files (always cleaned from their own page): those are only cleaned by selecting them on their page.
+A category page opens with **nothing selected**: the user ticks items or a group checkbox. The Overview's "Clean N safe items" button (and the menu bar's "Clean N safe items…", which uses the same list) cleans the `safe` items of **Caches & downloads, Xcode build cache, Git worktrees and Session history** (through the confirmation sheet), whatever is selected on the category pages. It never includes simulators (deleting one cannot be undone and has its own sheet, §8), unused agent data (always `review` anyway), Your files (always cleaned from their own page) or the running processes and Docker stacks of §15 (stopped only from their own page): those are only cleaned by selecting them on their page. For §15 items, `safe` means stopping it loses no work (nothing on disk is removed).
 
 Items used recently (below the idle threshold) are usually **not listed** in the default filter, only in the "All" tab.
 
@@ -73,8 +73,8 @@ Invariants 14–21 apply to the process and Docker actions of §15.3 (`processTe
 
 14. **Identity re-check** right before acting: same pid **and** start time **and** command line as at scan time; otherwise skip "Process changed since the scan". For Docker: same container id and still running.
 15. Only the current user's processes; never root or system processes, never pid 1, never Agent Sweeper itself or its ancestors, never an agent **app's** main process (Claude.app, Cursor, Codex app…) — only what it started. Never the user's own interactive shell or terminal app.
-16. Only processes with agent ancestry or an orphan matching §15.1; anything else is not listed and is refused by the Executor.
-17. Group scope only for a session's own process group (`disclaimer --pgroup` gives each session one) and never when that group is the agent app's group.
+16. Only processes with agent ancestry or an orphan matching §15.1 (own ppid 1, not a launchd job, not inside an app bundle or a system folder, plus an agent pattern or the spinning-orphan conditions); anything else is not listed and is refused by the Executor. Invariants 1–3, 6 and 10–11 are about paths on disk and do not apply to process items; 4, 5, 12 and 13 do.
+17. Group scope only for a session's own process group: one an agent app made for it (`disclaimer --pgroup` gives each session one), or, for a session started in a terminal, a group whose pgid is the agent CLI's own pid and differs from the shell's pgid. Never when that group is the agent app's or the shell's group. The confirmation sheet lists the members of that group as read at scan time (children that left the group are listed apart, and are not stopped with it).
 18. **Never automatic**: the `auto` trigger is always refused; there is no automatic-cleaning category for this group; battery alerts (§15.5) only suggest.
 19. The `Shell` layer refuses `kill -1`/`kill -9 -1`, `pkill`, `killall`, and `docker rm|rmi|down|kill|prune|volume|system|compose down`.
 20. History: category `processes`, the action, pid, masked command, result; `bytes` is the RSS at stop time, shown as "Freed ≈ X MB RAM" (never added to disk totals).
@@ -342,7 +342,7 @@ Purpose: turn each big cleanup into a potential post. Nothing is sent unless the
 
 - Languages: `en`, `vi`. The default follows `Locale.preferredLanguages` (development Mac: `en-VN` → English). The user's choice overrides it; switching **needs no restart** (strings are looked up in the chosen language at render time). Every string is in the String Catalog `Localizable.xcstrings`.
 - Numbers/sizes are formatted for the language in use (VI: `30,2 GB`; EN: `30.2 GB`) — with `ByteCountFormatter`/`FormatStyle` and the matching `Locale`.
-- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`). Match system follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once.
+- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`), in Settings and in the switch beside "Settings" at the bottom of the sidebar. The choice is applied to the whole app through `NSApp.appearance` (`nil` for Match system, never SwiftUI's `preferredColorScheme`, which does not hand a window back to the system once forced); Match system then follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once, also after switching back from Light or Dark.
 
 ## 13. Settings (UserDefaults keys)
 
@@ -410,10 +410,13 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` (current user's processes only); working directory through `proc_pidinfo(PROC_PIDVNODEPATHINFO)`; CPU time and RSS through `proc_pid_rusage`.
 - Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
 - Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
-- Docker: only when the Docker socket exists and `docker ps --format json --no-trunc` answers within 5 s; the app **never starts** Docker Desktop or the daemon. Not running → the page shows "Docker is not running" (that is good news, not an error).
+- launchd jobs: `launchctl list` (pids only), so that apps and launchd jobs, which also have ppid 1, are never taken for orphans.
+- Docker: only when the Docker socket exists and `docker -H unix://<that socket> ps --format json --no-trunc` answers within 5 s (the socket found is always named, so a remote `DOCKER_HOST` or context is never used; `inspect` has the same timeout); the app **never starts** Docker Desktop or the daemon. Not running → the page shows "Docker is not running" (that is good news, not an error).
 - Power source: `IOPSCopyPowerSourcesInfo` and `IOPSNotificationCreateRunLoopSource` (§15.5).
 - **Process identity** is `(pid, start time)`, never the pid alone (pids are reused). Progress is judged from the **CPU time delta** between two snapshots kept in memory (not written to disk).
-- **Agent ancestry**: follow `ppid` up to a recognized agent, with the same recognizer as simulator clients (§5.2): Claude desktop app (including `Claude.app/Contents/Helpers/disclaimer` children), Claude Code CLI (`claude`, including `~/Library/Application Support/Claude/claude-code*/…/claude`), Codex, Cursor, VS Code, Windsurf. **Orphan**: a process whose chain ends at `launchd` (ppid 1) but which matches an agent pattern (an MCP command, a dev server whose cwd is in a project folder, a worktree or `/private/tmp/claude-*`). A process with neither is **not listed at all**.
+- **Agent ancestry**: follow `ppid` up to a recognized agent, with the same recognizer as simulator clients (§5.2): Claude desktop app (including `Claude.app/Contents/Helpers/disclaimer` children), Claude Code CLI (`claude`, including `~/Library/Application Support/Claude/claude-code*/…/claude`), Codex, Cursor, VS Code, Windsurf. Editors (Cursor, VS Code, Windsurf) count as agents only through their agent processes (an agent CLI or the agent extension's process); what the user runs in an editor's built-in terminal, below the terminal's shell, has **no** agent ancestry, and neither do the editor's own helpers (language servers, extension host).
+- **Orphan**: a process whose **own** parent is `launchd` (ppid 1) and which is not a launchd job (its pid is not in `launchctl list`), not inside an `.app`/`.appex`/`.framework` bundle and not under `/System`, `/usr/libexec`, `/usr/sbin` or `/Library/Apple` (every app and launchd job also has ppid 1); and which matches an agent pattern (an MCP command, a dev server whose cwd is in a project folder, a worktree or `/private/tmp/claude-*`), or is a **spinning orphan**. A process with neither agent ancestry nor this orphan match is **not listed at all**.
+- **Spinning orphan**: an orphan as above (own ppid 1, not a launchd job, not in a bundle or a system folder) for which **all** of these also hold: current user; no controlling terminal; a command-line tool whose cwd, executable or an argument is in a temporary folder (`$TMPDIR`, `/private/var/folders/*/T`, `/tmp`, `/private/tmp`), a project folder or a worktree; and it has used ≥ 80 % of one core on average for ≥ 30 minutes (measured across snapshots of this run, never guessed from the start time alone). Typical case: an `ffmpeg`, compiler or test runner an agent started that kept running after its session ended.
 - **Secrets**: command lines are shown with values masked after `--header`, `Authorization`, `Bearer`, `token=`, `key=`, `--password` and similar; the environment of other processes is never read. The history masks the same way.
 
 ### 15.2 Groups & classification
@@ -427,6 +430,7 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - **Waiting for input**: a pager or editor (`less`, `more`, `vim`, `nano`, `vi`), a password prompt (`ssh`, `sudo`, `gpg`), an `npx` install prompt, or a process blocked reading a terminal → `review` ("Waiting for input · less").
 - **No progress**: CPU time unchanged for ≥ `processes.stuckMinutes` (default 30) and not a known long runner (watch mode, dev server) → `review` ("No progress for 2 h").
 - **Spinning**: ≥ 80 % of one core on average over ≥ 10 minutes → `review` ("Using a full CPU core for 25 min"), with a banner; on battery also a notification (§15.5).
+- **Spinning orphan** (§15.1): listed with the stuck tasks → always `review`, never `safe` (the app cannot tell a leftover from a long job the user started on purpose): "Using a full CPU core for 2 h · its parent has exited · started in a temporary folder". It stops being listed as soon as its CPU use drops under the threshold. Same banner and battery notification as a spinning task. Stopping it is `processTerminate` with process scope only (never its group), behind the confirmation sheet; the identity re-check (invariant 14) also requires that it still matches every condition above.
 
 **c) MCP servers** — matched by command (`mcp-remote`, `*-mcp`, `@modelcontextprotocol/*`, `mcp-proxy*`, `uvx …mcp…`) or as a stdio child of an agent; grouped by normalized command (package + server URL, secrets masked), with the count ("example-mcp · 12 copies · 300 MB").
 - Agent ancestor gone (orphan) → `safe` ("Its agent session has ended").
@@ -438,9 +442,9 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - Orphan or under a `review` session → `review` ("Left running by Claude Code · port 3000 · 21 h").
 - Under an active session → `keep`.
 
-**e) Docker stacks** — running containers grouped by `com.docker.compose.project` (or the Supabase CLI project label), tied to a repo/worktree by `com.docker.compose.project.working_dir` when present.
-- Working directory gone → `safe` ("Project folder is gone · 9 containers").
-- Otherwise → `review` ("Running 46 h · tied to my-app"). Containers that belong to no recognizable project are not listed. Stopped containers, images and volumes are never listed (§14).
+**e) Docker stacks** — running containers grouped by `com.docker.compose.project` (or the Supabase CLI project label), tied to a repo/worktree by `com.docker.compose.project.working_dir` when present, or by `project_id` in `supabase/config.toml`. Only stacks tied to a project folder (§7) or a worktree are listed, or whose working directory is gone and was inside one; a stack the user runs from anywhere else is not listed.
+- Working directory gone → `safe` ("Project folder is gone · 8 containers").
+- Otherwise → `review` ("Running 2 days · tied to my-app"). Containers that belong to no recognizable project are not listed. Stopped containers, images and volumes are never listed (§14).
 
 **f) Sleep blockers** — read-only list from `pmset -g assertions` (`PreventUserIdleSystemSleep`, `NoIdleSleepAssertion`, `PreventSystemSleep`) held by agent apps and their children, with how long they have been held; simulator audio assertions are attributed to the running simulator. No action: a hint such as "Claude has kept the Mac awake for 22 h · quit Claude to release it".
 

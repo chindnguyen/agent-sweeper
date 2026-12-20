@@ -2,14 +2,18 @@
 # Read-only probe for SPEC §15 (Running processes & battery): prints what the app would read, so the
 # open points of §15.8 can be checked on a real Mac before the feature is built.
 #
-#   tools/probe-running.sh [--docker] > probe.txt
+#   tools/probe-running.sh [--docker] > "$TMPDIR/probe-running.txt"
+#
+# Keep the output out of the repository (it holds your process list); `probe*.txt` is git-ignored.
 #
 # It only reads: ps, lsof, pmset -g assertions, and with --docker `docker ps` / `docker inspect`
-# (only when the Docker socket exists; Docker is never started). It never sends a signal, never
-# stops a container and never writes outside stdout.
+# (only when a Docker socket exists, always through that socket with -H; Docker is never started).
+# It sends no signal to anything but the docker command it started itself (to time it out after
+# 5 s), stops no container, and writes only a temporary file it removes at once.
 #
-# Masking: command lines have values after --header, Authorization, Bearer, token=, key=, secret=,
-# password and similar replaced by ***; the user's home folder is shown as ~; the environment of
+# Masking: header values (--header, -H), Authorization/Bearer/Basic credentials, token=, key=,
+# secret=, password=, --*-token/--*-secret/--*-key/--password values, user:password@ in URLs and
+# common token prefixes (sk-, ghp_, gho_, github_pat_, xox?-, AKIA) are replaced by ***; the user's home folder is shown as ~; the environment of
 # processes is never read. Check the output before you share it anyway: paths and project names
 # from your own machine are still in it.
 #
@@ -28,16 +32,33 @@ HOME_DIR="$HOME"
 UID_NUM="$(id -u)"
 
 mask() {
-  sed -E \
-    -e 's#(--header[= ]+)("[^"]*"|'"'"'[^'"'"']*'"'"'|[^ ]+)#\1***#Ig' \
-    -e 's#(Authorization:?[ =]*)(Bearer +)?[^ "'"'"']+#\1***#Ig' \
-    -e 's#(Bearer +)[^ "'"'"']+#\1***#Ig' \
-    -e 's#((api[_-]?)?(token|key|secret|password|passwd|pwd|auth)[_-]?[a-z]*[=:])[^ &"'"'"']+#\1***#Ig' \
-    -e 's#(--(password|token|api-key|secret|key)[= ]+)[^ ]+#\1***#Ig' \
-    -e "s#${HOME_DIR}#~#g"
+  # perl: case-insensitive, and the home folder is matched literally (\Q…\E), whatever it contains.
+  HOME_DIR="$HOME_DIR" perl -pe '
+    s{((?:--header|-H)[= ]+)\S+(?:\s+(?!-)\S+)*}{$1***}gi;
+    s{(Authorization:?[ =]*)(?:(?:Bearer|Basic|Token)\s+)?\S+}{$1***}gi;
+    s{\b(Bearer|Basic)\s+(?!\*)\S+}{$1 ***}gi;
+    s{((?:api[_-]?)?(?:token|key|secret|password|passwd|pwd|auth)[_-]?[a-z]*[=:])[^\s&]+}{$1***}gi;
+    s{(--[a-z0-9-]*(?:token|secret|key|password|passwd)[a-z0-9-]*[= ]+)\S+}{$1***}gi;
+    s{(://)[^/@\s]+@}{$1***@}g;
+    s{\b(?:sk-[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|github_pat_[A-Za-z0-9_]{8,}|xox[abprs]-[A-Za-z0-9-]{8,}|AKIA[A-Z0-9]{12,})}{***}g;
+    s{(^|[\s=:"])\Q$ENV{HOME_DIR}\E(?=/|\s|$)}{$1~}g;
+  '
 }
 
 section() { printf '\n=== %s\n' "$1"; }
+
+# Runs a command with a 5-second limit (macOS has no `timeout`): prints its output, or nothing.
+timed5() {
+  local out p
+  out="$(mktemp -t probe-running)"
+  "$@" > "$out" 2>/dev/null &
+  p=$!
+  for _ in $(seq 50); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
+  kill "$p" 2>/dev/null
+  wait "$p" 2>/dev/null
+  cat "$out"
+  rm -f "$out"
+}
 
 section "Processes of uid $UID_NUM (pid ppid pgid lstart stat time rss args)"
 ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args= \
@@ -50,7 +71,7 @@ ps -axww -o pid=,uid=,args= | awk -v u="$UID_NUM" '$2 == u' \
       files="$(lsof -nP -p "$pid" -Fn 2>/dev/null | sed -n 's/^n//p' | grep -E '/\.claude/.*\.jsonl$' | mask)"
       cwd="$(lsof -nP -a -p "$pid" -d cwd -Fn 2>/dev/null | sed -n 's/^n//p' | mask)"
       printf 'pid %s  cwd %s\n' "$pid" "${cwd:--}"
-      [ -n "$files" ] && printf '  open: %s\n' $files
+      [ -n "$files" ] && printf '%s\n' "$files" | sed 's/^/  open: /'
     done
 
 section "Listening TCP ports (pid, port)"
@@ -68,18 +89,12 @@ if [ "$DOCKER" = 1 ]; then
   if [ -z "$found" ] || ! command -v docker >/dev/null 2>&1; then
     echo "Docker is not running (no socket or no docker command)."
   else
-    out="$(mktemp -t probe-running)"
-    docker ps -q --no-trunc > "$out" 2>/dev/null &
-    p=$!
-    for _ in $(seq 50); do kill -0 "$p" 2>/dev/null || break; sleep 0.1; done
-    kill "$p" 2>/dev/null
-    ids="$(cat "$out")"
-    rm -f "$out"
+    ids="$(timed5 docker -H "unix://$found" ps -q --no-trunc)"
     if [ -z "$ids" ]; then
       echo "No running containers (or docker did not answer within 5 s)."
     else
       # Labels and status only: no environment, no mounts.
-      docker inspect --format '{{.Id}} {{.Name}} {{.State.Status}} started={{.State.StartedAt}}{{range $k, $v := .Config.Labels}}{{"\n  "}}{{$k}}={{$v}}{{end}}' $ids 2>/dev/null | mask
+      timed5 docker -H "unix://$found" inspect --format '{{.Id}} {{.Name}} {{.State.Status}} started={{.State.StartedAt}}{{range $k, $v := .Config.Labels}}{{"\n  "}}{{$k}}={{$v}}{{end}}' $ids | mask
     fi
   fi
 fi
