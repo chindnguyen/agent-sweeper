@@ -104,9 +104,9 @@ struct PageSummaryView: View {
 
     private var placeholder: some View {
         VStack(alignment: .leading, spacing: 8) {
-            RoundedRectangle(cornerRadius: 3).fill(p.control).frame(width: 180, height: 14)
+            RoundedRectangle(cornerRadius: 3).fill(p.control).frame(maxWidth: 180).frame(height: 14)
             RoundedRectangle(cornerRadius: 3).fill(p.line).frame(height: 10)
-            RoundedRectangle(cornerRadius: 3).fill(p.line).frame(width: 120, height: 10)
+            RoundedRectangle(cornerRadius: 3).fill(p.line).frame(maxWidth: 120).frame(height: 10)
         }
         .padding(.top, 2)
     }

@@ -83,19 +83,20 @@ enum PageSummaryBuilder {
             title = repos > 1 ? L("\(n) agent worktrees across \(repos) repos")
                 : (n == 1 ? L("1 agent worktree") : L("\(n) agent worktrees"))
         case .simulators:
-            title = bytes > 0 ? L("\(n) simulators take \(size)") : L("\(n) simulators")
+            title = n == 1 ? (bytes > 0 ? L("1 simulator takes \(size)") : L("1 simulator"))
+                : (bytes > 0 ? L("\(n) simulators take \(size)") : L("\(n) simulators"))
         case .caches:
             title = L("Agent tools filled \(size) of cache")
         case .build:
             title = L("Xcode build data takes \(size)")
         case .sessions:
-            title = L("\(n) transcript folders take \(size)")
+            title = n == 1 ? L("1 transcript folder takes \(size)") : L("\(n) transcript folders take \(size)")
         case .agentData:
-            title = L("\(n) agent folders take \(size)")
+            title = n == 1 ? L("1 agent folder takes \(size)") : L("\(n) agent folders take \(size)")
         case .installers:
-            title = L("\(n) installers in Downloads take \(size)")
+            title = n == 1 ? L("1 installer in Downloads takes \(size)") : L("\(n) installers in Downloads take \(size)")
         case .screenshots:
-            title = L("\(n) screenshots and recordings take \(size)")
+            title = n == 1 ? L("1 screenshot or recording takes \(size)") : L("\(n) screenshots and recordings take \(size)")
         }
         return .init(title: title, detail: mainReason(items).map { L("Most common: \($0.reason) (\($0.count))") })
     }
@@ -161,10 +162,11 @@ enum PageSummaryBuilder {
     /// "Last cleanup Today, 08:20: 38 items, 52 GB." from the newest run of this category in the
     /// history (lines up to `runGap` apart are one run); nil when it was never cleaned.
     static func lastCleanup(_ c: Category, history: [HistoryEntry], now: Date) -> String? {
-        let done = history.filter { $0.category == c && $0.result == .done }.sorted { $0.date > $1.date }
+        // Dry runs (dev build) cleaned nothing; a manual and an automatic run close together stay apart.
+        let done = history.filter { $0.category == c && $0.result == .done && $0.dryRun != true }.sorted { $0.date > $1.date }
         guard let newest = done.first else { return nil }
         var run: [HistoryEntry] = [newest]
-        for e in done.dropFirst() {
+        for e in done.dropFirst() where e.trigger == newest.trigger {
             guard run.last!.date.timeIntervalSince(e.date) <= runGap else { break }
             run.append(e)
         }
@@ -194,7 +196,7 @@ enum PageSummaryBuilder {
 
     static func safeAction(_ c: Category) -> String {
         switch c {
-        case .worktrees: return L("Remove the merged worktrees")
+        case .worktrees: return L("Remove the finished worktrees")
         case .simulators: return L("Delete the unused simulators")
         case .caches: return L("Clean the safe caches")
         case .build: return L("Delete the stale build data")
@@ -209,13 +211,13 @@ enum PageSummaryBuilder {
     static func safetyNote(_ c: Category) -> String {
         switch c {
         case .worktrees: return L("Worktrees with changes are never removed for you.")
-        case .simulators: return L("Deleting cannot be undone. Running simulators and Xcode defaults are kept.")
+        case .simulators: return L("Deleting cannot be undone. Running simulators are always kept.")
         case .caches: return L("Caches of apps that are open right now are kept.")
-        case .build: return L("Projects built recently are kept.")
+        case .build: return L("Projects built in the last \(AppSettings().staleDays) days are kept.")
         case .sessions: return L("Folders with auto-memory always wait for your review.")
         case .agentData: return L("Agent folders can hold settings, models and sign-ins. They only go to the Trash.")
-        case .installers: return L("Mounted images, new downloads and every .pkg wait for your review.")
-        case .screenshots: return L("Check a row to preview it first.")
+        case .installers: return L("Mounted images and new downloads are kept; every .pkg waits for your review.")
+        case .screenshots: return L("Click a row to preview it first.")
         }
     }
 

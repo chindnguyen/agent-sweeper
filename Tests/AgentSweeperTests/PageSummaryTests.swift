@@ -89,6 +89,23 @@ final class PageSummaryTests: XCTestCase {
         XCTAssertEqual(s.action?.title, "Finish or discard the kept work")
     }
 
+    /// Dry runs (dev build) cleaned nothing; an automatic run next to a manual one is not merged into it.
+    func testLastCleanupIgnoresDryRunsAndKeepsTriggersApart() {
+        let t = now.addingTimeInterval(-600)
+        var dry = HistoryEntry(date: now, category: .caches, path: "/a", action: .delete, bytes: 5, result: .done, reason: "", trigger: .manual)
+        dry.dryRun = true
+        let history = [dry,
+                       HistoryEntry(date: t, category: .caches, path: "/b", action: .delete, bytes: 1_000, result: .done, reason: "", trigger: .manual),
+                       HistoryEntry(date: t.addingTimeInterval(-60), category: .caches, path: "/c", action: .delete, bytes: 9_000, result: .done, reason: "", trigger: .auto)]
+        XCTAssertEqual(PageSummaryBuilder.lastCleanup(.caches, history: history, now: now),
+                       "Last cleanup \(Fmt.dayTime(t, now: now)): 1 item, \(Fmt.bytes(1_000)).")
+    }
+
+    func testOneItemReadsSingular() throws {
+        let s = try ready(PageSummaryBuilder.build(category: .sessions, items: [item("a", .safe, .sessions)], scanning: false))
+        XCTAssertEqual(s.problem.title, "1 transcript folder takes \(Fmt.bytes(1_000_000_000))")
+    }
+
     func testNoHistoryMeansNoLastCleanupLine() throws {
         let s = try ready(PageSummaryBuilder.build(category: .caches, items: [item("k", .keep)], scanning: false))
         XCTAssertNil(s.gain?.detail)
@@ -157,6 +174,24 @@ final class PageSummaryTests: XCTestCase {
             XCTAssertFalse(selected.contains { $0.safety != .safe }, "\(c): never a kept or to-review item")
             XCTAssertEqual(store.page(c).filter, .safe)
         }
+    }
+
+    /// "Select N safe" replaces the selection: a to-review item picked before is dropped, so the
+    /// footer never acts on something the Safe filter hides.
+    func testSelectSafeReplacesAnEarlierSelection() {
+        let provider = SampleScanProvider(stepDelay: 0)
+        let store = SweeperStore(provider: provider)
+        store.load(provider.allScans(), at: now)
+        guard let c = Category.agentCategories.first(where: { c in
+            let items = store.scan(c).items
+            return items.contains { $0.safety == .review && $0.isSelectable } && items.contains { $0.safety == .safe && $0.isSelectable }
+        }) else { return XCTFail("sample data has a page with safe and to-review items") }
+        let review = store.scan(c).items.first { $0.safety == .review && $0.isSelectable }!
+        store.update(c) { $0.selection.toggle(review) }
+        XCTAssertTrue(store.selectedItems(c).contains { $0.id == review.id })
+        store.applySummaryAction(.selectSafe(1), in: c)
+        XCTAssertFalse(store.selectedItems(c).contains { $0.id == review.id })
+        XCTAssertTrue(store.selectedItems(c).allSatisfy { $0.safety == .safe })
     }
 
     func testReviewAndShowKeptOnlyChangeTheFilter() {

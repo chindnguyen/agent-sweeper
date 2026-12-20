@@ -1,6 +1,138 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 simulator takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 simulator chiếm %@"
+          }
+        }
+      }
+    },
+    "1 simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 simulator"
+          }
+        }
+      }
+    },
+    "1 transcript folder takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 thư mục transcript chiếm %@"
+          }
+        }
+      }
+    },
+    "1 agent folder takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 thư mục agent chiếm %@"
+          }
+        }
+      }
+    },
+    "1 installer in Downloads takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 bộ cài trong Downloads chiếm %@"
+          }
+        }
+      }
+    },
+    "1 screenshot or recording takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 ảnh chụp hoặc bản ghi màn hình chiếm %@"
+          }
+        }
+      }
+    },
+    "Remove the finished worktrees": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gỡ các worktree đã xong việc"
+          }
+        }
+      }
+    },
+    "Deleting cannot be undone. Running simulators are always kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá không hoàn tác được. Simulator đang chạy luôn được giữ lại."
+          }
+        }
+      }
+    },
+    "Projects built in the last %@ days are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project build trong %@ ngày gần đây được giữ lại."
+          }
+        }
+      }
+    },
+    "Mounted images and new downloads are kept; every .pkg waits for your review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh đĩa đang mount và tệp mới tải được giữ lại; mọi .pkg chờ bạn xem."
+          }
+        }
+      }
+    },
+    "Click a row to preview it first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm vào một dòng để xem trước."
+          }
+        }
+      }
+    },
+    "Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices you used recently are always kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá simulator sẽ mất app và dữ liệu đã cài trong đó, và không hoàn tác được. Simulator đang chạy và thiết bị mặc định của Xcode bạn dùng gần đây luôn được giữ lại."
+          }
+        }
+      }
+    },
     "Select %@ safe": {
       "extractionState": "manual",
       "localizations": {
@@ -408,17 +540,6 @@
         }
       }
     },
-    "Remove the merged worktrees": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gỡ các worktree đã merge"
-          }
-        }
-      }
-    },
     "Delete the unused simulators": {
       "extractionState": "manual",
       "localizations": {
@@ -507,17 +628,6 @@
         }
       }
     },
-    "Deleting cannot be undone. Running simulators and Xcode defaults are kept.": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Xoá không hoàn tác được. Simulator đang chạy và thiết bị mặc định của Xcode được giữ lại."
-          }
-        }
-      }
-    },
     "Caches of apps that are open right now are kept.": {
       "extractionState": "manual",
       "localizations": {
@@ -525,17 +635,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Cache của app đang mở được giữ lại."
-          }
-        }
-      }
-    },
-    "Projects built recently are kept.": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Project build gần đây được giữ lại."
           }
         }
       }
@@ -558,28 +657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Thư mục agent có thể chứa cài đặt, model và thông tin đăng nhập. Chúng chỉ vào Thùng rác."
-          }
-        }
-      }
-    },
-    "Mounted images, new downloads and every .pkg wait for your review.": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ảnh đĩa đang mount, tệp mới tải và mọi .pkg chờ bạn xem."
-          }
-        }
-      }
-    },
-    "Check a row to preview it first.": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Bấm vào một dòng để xem trước."
           }
         }
       }
@@ -6530,23 +6607,6 @@
         }
       }
     },
-    "Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices are always kept.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices are always kept."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Xoá simulator sẽ mất app và dữ liệu cài trong máy đó, không khôi phục được. Máy đang chạy và máy mặc định của Xcode luôn được giữ lại."
-          }
-        }
-      }
-    },
     "DerivedData of deleted projects, or not built for %@ days, is safe. Recently built projects are kept.": {
       "extractionState": "manual",
       "localizations": {
@@ -10861,23 +10921,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Số liệu cập nhật khi từng hạng mục quét xong"
-          }
-        }
-      }
-    },
-    "Transcripts of deleted worktrees go to the Trash, so you can restore them.": {
-      "extractionState": "manual",
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcripts of deleted worktrees go to the Trash, so you can restore them."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Transcript của worktree đã xoá được chuyển vào Thùng rác, khôi phục được."
           }
         }
       }
