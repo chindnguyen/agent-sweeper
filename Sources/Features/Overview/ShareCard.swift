@@ -16,6 +16,12 @@ struct ShareCard: View {
 
     @State private var anchor = ShareAnchor()
     @State private var copied = false
+    @State private var hovering = false
+    @Environment(\.isSnapshot) private var isSnapshot
+
+    /// The card closes on its own this long after it is on screen; the wait starts over each time
+    /// the mouse leaves it, and never runs out while the mouse is over it (SPEC §9.3).
+    static let autoHideSeconds: UInt64 = 120
 
     var body: some View {
         // A result panel, not another overview card: tinted `infoBannerBg` with its border, a mono
@@ -37,6 +43,14 @@ struct ShareCard: View {
         }
         .background(RoundedRectangle(cornerRadius: 4).fill(p.infoBannerBg))
         .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(p.infoBannerBorder, lineWidth: 1))
+        .onHover { hovering = $0 }
+        // Runs only while the card is on screen (window open, on the Overview), and starts again when
+        // the mouse leaves it.
+        .task(id: hovering) {
+            guard !hovering, !isSnapshot else { return }
+            try? await Task.sleep(nanoseconds: Self.autoHideSeconds * 1_000_000_000)
+            if !Task.isCancelled { onClose() }
+        }
         .padding(.bottom, 8)
     }
 

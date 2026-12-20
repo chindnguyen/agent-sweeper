@@ -27,7 +27,7 @@ Sizes from 10 GB are rounded to whole gigabytes; smaller ones keep one decimal.
 
 ## How long it stays
 
-Until you close it, the next scan finishes or you quit the app. While it is there, the menu bar menu has a **Reclaimed … · share** line that opens it.
+It closes on its own 2 minutes after you see it, unless the mouse is over it. It also goes when you close it, the next scan finishes or you quit the app. While it is there, the menu bar menu has a **Reclaimed … · share** line that opens it.
 
 ## Turning it off
 
