@@ -243,7 +243,7 @@ struct GroupSection: View {
         .overlay(alignment: .trailing) {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundColor(open ? p.accent : p.faint)
+                .foregroundColor(open ? p.accent : p.muted)
                 .rotationEffect(.degrees(open ? 0 : -90))
                 .padding(.trailing, 14)
                 .accessibilityHidden(true)

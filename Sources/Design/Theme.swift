@@ -198,10 +198,6 @@ enum Theme {
         if app.appearance?.name != wanted?.name { app.appearance = wanted }
     }
 
-    static var systemIsDark: Bool {
-        NSApp?.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-    }
-
     /// What macOS itself is set to, independent of the appearance this app forces on its windows
     /// (the global `AppleInterfaceStyle` is "Dark" in dark mode and absent in light mode).
     static var systemPrefersDark: Bool {

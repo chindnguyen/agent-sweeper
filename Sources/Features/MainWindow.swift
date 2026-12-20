@@ -90,7 +90,7 @@ struct MainContent: View {
 struct Sidebar: View {
     @ObservedObject var store: SweeperStore
     /// The Settings popup's model: the appearance switch writes through it, so the popup shows the
-    /// same choice. Nil in snapshots.
+    /// same choice. Nil when there is none: the switch then writes the defaults directly.
     var settings: SettingsModel? = nil
     var width: CGFloat = SidebarWidth.standard
     @Environment(\.palette) private var p
@@ -145,7 +145,7 @@ struct Sidebar: View {
 
             Spacer(minLength: 12)
             Rule(color: p.line).padding(.horizontal, 10).padding(.bottom, 4)
-            HStack(spacing: 6) {
+            HStack(spacing: 4) {
                 settingsItem
                 AppearanceSwitch(settings: settings)
             }
@@ -208,7 +208,8 @@ struct Sidebar: View {
             HStack(spacing: 10) {
                 Image(systemName: Icons.settings).font(.system(size: 13)).foregroundColor(p.accent).frame(width: 16)
                 Text(L("Settings")).font(Typo.body).foregroundColor(p.text).lineLimit(1)
-                Spacer(minLength: 4)
+                    .layoutPriority(1)   // keeps the whole word at the narrowest sidebar width
+                Spacer(minLength: 0)
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
@@ -370,9 +371,11 @@ struct AppearanceSwitch: View {
                 Button { choose(a) } label: {
                     Image(systemName: Self.icon(a))
                         .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(on ? p.text : p.muted)
+                        // Same language as the selected sidebar item: accent icon on accentSoft, so the
+                        // choice reads by colour, not only by a faint fill.
+                        .foregroundColor(on ? p.accent : p.muted)
                         .frame(width: 20, height: 20)
-                        .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.control : .clear))
+                        .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.accentSoft : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
