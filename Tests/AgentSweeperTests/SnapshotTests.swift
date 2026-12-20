@@ -191,6 +191,31 @@ final class SnapshotTests: XCTestCase {
             _ = try render(SnapshotFrame(store: s, size: size).environment(\.palette, .dark), to: url, size: size)
             written.append(url.path)
         }
+        // Running pages (SPEC §15.4) with made-up rows, and the stop confirmations.
+        for (lang, palette) in [("en", Palette.dark), ("vi", Palette.light), ("en", Palette.light), ("vi", Palette.dark)] {
+            L10n.override = lang == "vi" ? .vi : .en
+            let theme = palette.isDark ? "dark" : "light"
+            for page in RunningPage.allCases {
+                let s = store()
+                s.applyRunning(SampleScanProvider.sampleRunning(now: Date()))
+                s.route = .running(page)
+                let url = outputDir.appendingPathComponent("22-running-\(page.rawValue)-\(theme)-\(lang).png")
+                _ = try render(SnapshotFrame(store: s).environment(\.palette, palette), to: url)
+                written.append(url.path)
+            }
+            for (name, page, force) in [("23-stop-sessions", RunningPage.sessions, false), ("23b-stop-docker", .docker, false),
+                                        ("23c-force-stop", .mcp, true)] {
+                let s = store()
+                s.applyRunning(SampleScanProvider.sampleRunning(now: Date()))
+                s.route = .running(page)
+                let rows = s.runningItems(page).filter(\.isSelectable)
+                s.stop = StopModel(items: force ? Array(rows.prefix(1)) : rows, force: force)
+                XCTAssertNotNil(s.stop, name)
+                let url = outputDir.appendingPathComponent("\(name)-\(theme)-\(lang).png")
+                _ = try render(SnapshotFrame(store: s).environment(\.palette, palette), to: url)
+                written.append(url.path)
+            }
+        }
         print("SNAPSHOTS:\n" + written.joined(separator: "\n"))
     }
 
@@ -259,6 +284,12 @@ private struct SnapshotFrame: View {
             if let model = store.confirm {
                 p.scrim
                 ConfirmSheet(model: model, home: store.provider.displayHome, scans: store.scans, onCancel: {}, onConfirm: { _ in })
+                    .shadow(color: p.shadow, radius: 30, y: 12)
+                    .padding(.top, 40)
+            }
+            if let model = store.stop {
+                p.scrim
+                StopSheet(model: model, all: store.running?.items ?? [], onCancel: {}, onConfirm: { _ in })
                     .shadow(color: p.shadow, radius: 30, y: 12)
                     .padding(.top, 40)
             }

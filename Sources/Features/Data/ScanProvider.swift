@@ -95,6 +95,12 @@ protocol ScanProvider: AnyObject {
     /// Categories that are scanned; the others show as off (the user's files start off).
     var enabledCategories: Set<Category> { get }
     func setEnabled(_ c: Category, _ on: Bool)
+    /// SPEC §15: the Running group is shown and read (`processes.enabled`).
+    var processesEnabled: Bool { get }
+    /// One read of what runs; Docker only when `docker` (it is read only on the Docker page until it
+    /// is known whether asking Docker wakes a resting VM, SPEC §15.8). Slow (ps, lsof, pmset): call it
+    /// off the main thread. nil when the group is off.
+    func readRunning(docker: Bool) -> RunningState?
 }
 
 extension ScanProvider {
@@ -108,6 +114,9 @@ extension ScanProvider {
     var ledger: SizeLedger? { nil }
 
     var enabledCategories: Set<Category> { AppSettings().enabledCategories }
+
+    var processesEnabled: Bool { RunningProcesses.isBuilt && AppSettings().processesEnabled }
+    func readRunning(docker: Bool) -> RunningState? { nil }
 
     func setEnabled(_ c: Category, _ on: Bool) {
         let s = AppSettings()
