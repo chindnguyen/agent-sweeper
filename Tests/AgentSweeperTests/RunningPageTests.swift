@@ -33,7 +33,7 @@ final class RunningPageTests: XCTestCase {
         for i in s.items where i.process?.group != .sleepBlocker {
             XCTAssertEqual(RunningPage.allCases.filter { $0.contains(i) }.count, 1, i.title)
         }
-        XCTAssertFalse(s.items.contains { $0.process?.group == .sleepBlocker && RunningPage.allCases.contains(where: { p in p.contains($0) }) },
+        XCTAssertFalse(s.items.contains { i in i.process?.group == .sleepBlocker && RunningPage.allCases.contains { $0.contains(i) } },
                        "sleep blockers sit in the Overview card only")
         XCTAssertEqual(s.dockerStacks, 1)
         XCTAssertEqual(RunningPage.docker.groupOptions, [.repo, .none])
