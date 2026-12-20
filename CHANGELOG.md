@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Each category page opens with a three-column summary: the problem, what you get back, and what to do, with a button that selects the safe items (never a kept one) or switches to the items to review.
+
 ## [1.0.1] - 2026-12-20
 
 Full release notes: [docs/release-notes/1.0.1.md](docs/release-notes/1.0.1.md).

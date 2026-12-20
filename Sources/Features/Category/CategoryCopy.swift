@@ -65,34 +65,12 @@ enum CategoryCopy {
         }
     }
 
-    /// Banner above the groups.
+    /// Warning above the groups, for what the page summary cannot say in a line: a Desktop synced by
+    /// iCloud, where a screenshot moved to the Trash goes from every device. The safety rules the
+    /// other banners used to carry are in the summary's "What to do" column.
     static func banner(_ c: Category, items: [CleanItem]) -> (BannerKind, String)? {
-        switch c {
-        case .simulators:
-            return (.warning, L("Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices are always kept."))
-        case .worktrees:
-            if !items.contains(where: \.isSelectable) {
-                return (.info, L("No worktree needs cleaning."))
-            }
-            return (.warning, L("Removing a worktree keeps its branch but deletes git-ignored files such as .env and node_modules. Worktrees with changes are always kept."))
-        case .sessions:
-            return (.info, L("Transcripts of deleted worktrees go to the Trash, so you can restore them."))
-        case .caches:
-            return nil
-        case .build:
-            let days = AppSettings().staleDays
-            return (.info, L("DerivedData of deleted projects, or not built for \(days) days, is safe. Recently built projects are kept."))
-        case .agentData:
-            return (.warning, L("Agent folders can hold settings, models and sign-ins. Everything here needs your review and only goes to the Trash."))
-        case .installers:
-            return (.info, L("Installers only go to the Trash, so you can restore them. Mounted disk images, files downloaded in the last 24 hours and every .pkg always wait for your review. Never cleaned automatically."))
-        case .screenshots:
-            if UserFileCopy.cloudSynced(items) > 0 {
-                return (.warning, L("Your Desktop is synced by iCloud (Desktop & Documents). Moving a screenshot to the Trash removes it on every device with the same Apple ID, so screenshots there need your review."))
-            }
-            let days = AppSettings().screenshotsMinAgeDays
-            return (.info, L("Screenshots and recordings only go to the Trash, so you can restore them. Those newer than \(days) days are not shown; tagged or renamed ones are always kept."))
-        }
+        guard c == .screenshots, UserFileCopy.cloudSynced(items) > 0 else { return nil }
+        return (.warning, L("Your Desktop is synced by iCloud (Desktop & Documents). Moving a screenshot to the Trash removes it on every device with the same Apple ID, so screenshots there need your review."))
     }
 
     /// Simulators running with no tool holding them (shown under the main banner).
