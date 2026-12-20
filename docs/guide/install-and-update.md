@@ -31,7 +31,7 @@ Later versions install through the app's built-in updates; see [Updating](#updat
 
 The first run has three steps:
 
-1. **Language and appearance.** English or Vietnamese, light or dark, or follow macOS.
+1. **Language and appearance.** English or Vietnamese, light or dark, or follow macOS. You can change the appearance later with the three small buttons next to **Settings** at the bottom of the sidebar (follow macOS, light, dark), or in Settings.
 2. **Project folders.** Agent Sweeper suggests the folders that hold your repos, based on your agents' history (Claude Code, Cursor, VS Code, Windsurf). You can pick several or add your own. It never scans your whole home folder by itself. Here you also choose the categories to scan. **Your files** (installers and screenshots) are off unless you tick them; macOS asks for access to Downloads and the Desktop when they are first scanned.
 3. **Safety.** A summary of what the app will and will not do, plus two options: open at login and show the menu bar icon. Automatic cleaning is not offered here; you can only turn it on later in Settings.
 
