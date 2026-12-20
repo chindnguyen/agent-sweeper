@@ -39,6 +39,9 @@ struct MenuBarSnapshot {
     var updateReady = false
     /// Unseen growth findings, as one line under the hero (SPEC §9.2).
     var growthLine: String? = nil
+    /// A manual clean just reclaimed this much (≥ 5 GB, SPEC §9.3): the "Reclaimed X · share" row,
+    /// until the next scan.
+    var shareBytes: Int64? = nil
 
     /// The label next to the icon: safe size in whole GB ("30 GB"), or nothing before the first scan.
     var label: String? {
@@ -77,6 +80,7 @@ struct MenuBarActions {
     var openSettings: () -> Void = {}
     var openUpdate: () -> Void = {}
     var openGrowth: () -> Void = {}
+    var openShare: () -> Void = {}
     var quit: () -> Void = {}
 }
 
@@ -212,6 +216,9 @@ struct MenuBarPanel: View {
             }
             if let line = state.growthLine {
                 GrowthMenuLine(text: line, action: actions.openGrowth).padding(.top, 6)
+            }
+            if let bytes = state.shareBytes {
+                ShareMenuLine(bytes: bytes, action: actions.openShare).padding(.top, 6)
             }
         }
         .padding(.horizontal, 10)

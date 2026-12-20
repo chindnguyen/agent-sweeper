@@ -161,9 +161,13 @@ final class Executor {
 
     /// Runs the items one by one, never in parallel. Every item yields exactly one outcome and one history line.
     /// `skipAll`: touch nothing and skip every item with that reason (still one history line each).
-    func execute(_ items: [CleanItem], trigger: Trigger, skipAll: String? = nil) -> [ExecutionOutcome] {
+    /// `progress`: told about each item before it runs (outcome nil) and after (its outcome), on the
+    /// caller's thread; it only observes, it cannot change or stop the run.
+    func execute(_ items: [CleanItem], trigger: Trigger, skipAll: String? = nil,
+                 progress: ((_ index: Int, _ item: CleanItem, _ outcome: ExecutionOutcome?) -> Void)? = nil) -> [ExecutionOutcome] {
         var prunedRepos = Set<String>()
-        return items.map { item in
+        return items.enumerated().map { index, item in
+            progress?(index, item, nil)
             var outcome = skipAll.map { skip(item, $0) } ?? run(item, trigger: trigger, prunedRepos: &prunedRepos)
             if gate.isDryRun {
                 outcome.dryRun = true
@@ -173,6 +177,7 @@ final class Executor {
                                          action: item.action?.kind, bytes: item.bytes, result: outcome.result,
                                          reason: outcome.reason, trigger: trigger,
                                          dryRun: outcome.dryRun ? true : nil))
+            progress?(index, item, outcome)
             return outcome
         }
     }
