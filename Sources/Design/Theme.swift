@@ -67,6 +67,16 @@ struct Palette: Equatable {
     /// Wash laid over a row or group header under the mouse (on top of its own fill, so it also
     /// shows on selected rows).
     var hover: Color
+    /// Background of the selected sidebar item: a soft accent tint, never a solid fill (DESIGN §1).
+    var accentSoft: Color = Color(hex: 0x352D22)
+    /// One color per category in charts (the hero's stacked bar and its legend). They avoid
+    /// yellow, green and red so they are never read as the accent, safe or danger.
+    var catSimulators: Color = Color(hex: 0xA78BFA)
+    var catCaches: Color = Color(hex: 0x3CC6B8)
+    var catSessions: Color = Color(hex: 0xF47CC0)
+    var catBuild: Color = Color(hex: 0x5B9CF6)
+    var catWorktrees: Color = Color(hex: 0xC3D46A)
+    var catAgentData: Color = Color(hex: 0x94A3B8)
 
     static let dark = Palette(
         isDark: true,
@@ -103,7 +113,23 @@ struct Palette: Equatable {
         accentFillDisabled: Color(hex: 0xEFE6D4),
         scrim: Color(hex: 0x1C1B18, alpha: 0.35), shadow: Color(hex: 0x000000, alpha: 0.18),
         knob: Color(hex: 0xFFFFFF),
-        hover: Color(hex: 0x1C1B18, alpha: 0.04))
+        hover: Color(hex: 0x1C1B18, alpha: 0.04),
+        accentSoft: Color(hex: 0xF1E1C5),
+        catSimulators: Color(hex: 0x6D4FD6), catCaches: Color(hex: 0x14897D), catSessions: Color(hex: 0xC2458C),
+        catBuild: Color(hex: 0x2F6FD6), catWorktrees: Color(hex: 0x6E7D12), catAgentData: Color(hex: 0x5E6B7E))
+
+    /// A category's chart color. The user's files never appear in the hero's bar; they get the
+    /// neutral one.
+    func color(for category: Category) -> Color {
+        switch category {
+        case .simulators: return catSimulators
+        case .caches: return catCaches
+        case .sessions: return catSessions
+        case .build: return catBuild
+        case .worktrees: return catWorktrees
+        case .agentData, .installers, .screenshots: return catAgentData
+        }
+    }
 
     func color(for safety: Safety) -> (fg: Color, bg: Color) {
         switch safety {

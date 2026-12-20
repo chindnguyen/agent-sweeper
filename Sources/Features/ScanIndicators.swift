@@ -29,7 +29,7 @@ struct RescanButton: View {
                 Text(busy ? L("Scanning…") : L("Rescan"))
             }
         }
-        .buttonStyle(.sweep(.secondary))
+        .buttonStyle(.sweep(busy ? .secondary : .outline))
         .fixedSize()
         .allowsHitTesting(!busy)
         .accessibilityHint(busy ? L("A scan is running") : "")

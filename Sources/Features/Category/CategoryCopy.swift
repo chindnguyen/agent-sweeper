@@ -135,15 +135,38 @@ enum CategoryCopy {
         }
     }
 
-    /// Right side of a group header: count + total size for simulators and worktrees
-    /// ("45 worktrees · 52 GB", the size once it is measured), a size otherwise.
+    /// Right side of a group header: count + size of the rows shown under the current filter for
+    /// simulators and worktrees ("45 worktrees · 52 GB", the size once it is measured), a size
+    /// otherwise. Items the filter hides are counted on the line below the rows (`filteredOutLine`).
     static func groupAmount(_ c: Category, _ g: DisplayGroup) -> String {
         switch c {
         case .simulators, .worktrees:
-            let count = "\(g.allItems.count) \(unit(c, g.allItems.count))"
-            return g.allItems.contains { $0.bytes != nil } ? count + " · " + Fmt.groupBytes(g.totalBytes) : count
-        default: return Fmt.groupBytes(g.totalBytes)
+            let count = "\(g.rows.count) \(unit(c, g.rows.count))"
+            return g.rows.contains { $0.bytes != nil } ? count + " · " + Fmt.groupBytes(g.shownBytes) : count
+        default: return Fmt.groupBytes(g.shownBytes)
         }
+    }
+
+    /// Line under a group's rows naming what the filter hides: "Not shown here: 7 kept · 57.6 GB".
+    /// nil when nothing is hidden.
+    static func filteredOutLine(_ g: DisplayGroup) -> String? {
+        let hidden = g.filteredOut
+        guard !hidden.isEmpty else { return nil }
+        var parts: [String] = []
+        for s in [Safety.safe, .review, .keep] {
+            let n = hidden.filter { $0.safety == s }.count
+            guard n > 0 else { continue }
+            switch s {
+            case .safe: parts.append(L("\(n) safe"))
+            case .review: parts.append(L("\(n) to review"))
+            case .keep: parts.append(L("\(n) kept"))
+            }
+        }
+        var text = parts.joined(separator: ", ")
+        if hidden.contains(where: { $0.bytes != nil }) {
+            text += " · " + Fmt.groupBytes(hidden.reduce(0) { $0 + ($1.bytes ?? 0) })
+        }
+        return L("Not shown here: \(text)")
     }
 
     /// "+16 more simulators"

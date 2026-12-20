@@ -174,6 +174,19 @@ struct GroupSection: View {
                 .buttonStyle(.plain)
                 .pointer()
             }
+            if let line = CategoryCopy.filteredOutLine(group) {
+                Rule(color: p.line)
+                HStack(spacing: 10) {
+                    Text(line).font(Typo.small).foregroundColor(p.faint)
+                    Button { store.update(category) { $0.filter = .all } } label: {
+                        Text(L("Show all")).font(Typo.small).foregroundColor(p.accent)
+                    }
+                    .buttonStyle(.plain)
+                    .pointer()
+                    Spacer(minLength: 0)
+                }
+                .padding(.leading, ColumnsLayout.rowLeading).padding(.trailing, 14).padding(.top, 8).padding(.bottom, 10)
+            }
         }
     }
 
