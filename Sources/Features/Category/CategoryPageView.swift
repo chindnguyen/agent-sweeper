@@ -181,7 +181,7 @@ struct GroupSection: View {
             if let line = CategoryCopy.filteredOutLine(group) {
                 Rule(color: p.line)
                 HStack(spacing: 10) {
-                    Text(line).font(Typo.small).foregroundColor(p.faint)
+                    Text(line).font(Typo.small).foregroundColor(p.muted)
                     Button { store.update(category) { $0.filter = .all } } label: {
                         Text(L("Show all")).font(Typo.small).foregroundColor(p.accent)
                     }
@@ -247,7 +247,7 @@ struct GroupSection: View {
         .overlay(alignment: .trailing) {
             Image(systemName: "chevron.down")
                 .font(.system(size: 9, weight: .bold))
-                .foregroundColor(open ? p.accent : p.faint)
+                .foregroundColor(open ? p.accent : p.muted)
                 .rotationEffect(.degrees(open ? 0 : -90))
                 .padding(.trailing, 14)
                 .accessibilityHidden(true)
@@ -269,7 +269,7 @@ struct GroupSection: View {
                 VStack(alignment: .leading, spacing: 2) {
                     HStack(spacing: 8) {
                         Text(item.title).font(Typo.body).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
-                        if let tag = item.tag { Badge(text: tag, fg: p.secondary, bg: p.control).fixedSize() }
+                        if let tag = item.tag { Badge(text: tag, fg: p.body, bg: p.control).fixedSize() }
                         if let f = store.growth.finding(for: item.id) {
                             GrowthPill(text: GrowthCopy.label(f), flagged: true)
                                 .help(L("Grew \(Fmt.bytes(f.delta)) recently"))

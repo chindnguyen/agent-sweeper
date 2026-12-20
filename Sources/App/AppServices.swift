@@ -347,6 +347,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         UNUserNotificationCenter.current().delegate = self
+        // Before the first frame, so a forced Light/Dark does not flash the system appearance.
+        Theme.apply(AppSettings().appearance)
         if launchedAtLogin, AppSettings().onboardingCompleted, AppSettings().showMenuBarIcon {
             // SwiftUI opens the Window scene at launch: close it as soon as it exists.
             DispatchQueue.main.async {
