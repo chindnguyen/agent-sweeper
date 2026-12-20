@@ -10,7 +10,8 @@ The release notes window shows the English part of the notes file (above the `--
 import argparse, datetime, html, re, sys
 
 def notes_html(path):
-    text = open(path, encoding="utf-8").read().split("\n---", 1)[0]
+    # Same rule as release.sh: the English part ends at the first line of three or more dashes.
+    text = re.split(r"^-{3,}[ \t]*$", open(path, encoding="utf-8").read(), maxsplit=1, flags=re.M)[0]
     out, in_list = [], False
     def inline(s):
         s = html.escape(s, quote=False)

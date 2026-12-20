@@ -1,0 +1,74 @@
+---
+title: What it cleans
+description: Every category Agent Sweeper scans, what it finds and how it decides an item is safe.
+---
+
+# What it cleans
+
+Items are grouped by repo or folder, and every row says why it is listed. The thresholds below are the defaults; you can change them in Settings.
+
+## Git worktrees
+
+Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
+
+- **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
+- Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**.
+- A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
+- A worktree on a drive that is not connected is **Kept**, never treated as gone.
+- Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`.
+
+## iOS simulators
+
+- **Kept**: running simulators, and Xcode's default devices you used recently.
+- **Safe**: simulators whose iOS runtime was removed.
+- **To review**: simulators with a task-style name (a sign an agent made it), and default devices unused for **30 days**.
+- For a running simulator, the app shows which tool holds it (Claude, Claude Code, Codex, Cursor, Xcode, `xcodebuild test`…) and which app runs on it. You can shut one down by hand with **Shut down…**.
+- Deleting a simulator cannot be undone and always asks for an extra confirmation.
+
+## Caches and downloads
+
+Deleted, because they are rebuilt or downloaded again when needed:
+
+- npm cache and `npx` packages (one item per package, such as an MCP server).
+- Old Playwright browsers (the newest of each browser is kept), uv, pip, puppeteer.
+- Package manager caches: Yarn v1, pnpm cache, SwiftPM, Cargo, Homebrew, Go module and build caches.
+- Caches of Claude Desktop, Cursor, VS Code and Windsurf, while the app is closed.
+
+Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**.
+
+## Xcode build cache
+
+DerivedData folders of projects that no longer exist (**Safe**) or were not built for **30 days** (**Safe**), plus Xcode's shared module caches. Kept while Xcode is open.
+
+## Session history
+
+Moved to the Trash:
+
+- Claude Code transcripts in `~/.claude/projects` whose working folders are all gone (**Safe**; **To review** if the folder has saved memory), or unused for **30 days** (**To review**).
+- Cursor, VS Code and Windsurf workspace storage for folders that are gone, while the app is closed.
+
+## Unused agent data
+
+Folders of agents you no longer use, such as `~/.codeium`, `~/.windsurf` or `~/.agent-browser*`, unused for **30 days**. Always **To review**, and moved to the Trash. Folders such as `.claude`, `.cursor`, `.codex`, `.gemini`, `.config` and `.ssh` are never listed. Browser profiles get a warning: they may hold cookies, sign-ins and saved passwords.
+
+## Your files
+
+Off until you turn them on. macOS asks for access the first time.
+
+**Installers**: `.dmg` and `.pkg` files directly in `~/Downloads`.
+
+- A disk image is **Safe** when the app inside is installed at the same or a newer version and you have not opened the file for **7 days**.
+- Packages (`.pkg`) are always **To review**.
+- Kept: tagged files, mounted images, downloads less than a day old or still in progress.
+- Never cleaned automatically.
+
+**Screenshots**: screenshots and screen recordings directly on the Desktop and in the folder macOS saves them to, older than **14 days**.
+
+- **Safe** if you never opened them again, **To review** if you did.
+- Tagged or renamed screenshots are **Kept**.
+- If your Desktop syncs with iCloud, they are **To review**, because the Trash removes them on every device.
+- Moved to the Trash automatically only if you turn on **Move to Trash automatically**.
+
+## Not covered
+
+Large AI models, Docker images and volumes, Xcode archives and device support files, photos, subfolders of Downloads and the Desktop, and the Trash itself.

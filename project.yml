@@ -45,7 +45,7 @@ targets:
         LSApplicationCategoryType: public.app-category.developer-tools
         LSMinimumSystemVersion: $(MACOSX_DEPLOYMENT_TARGET)
         # Sparkle (SPEC §9.1). The private key is in the release Mac's login Keychain
-        # (generate_keys --account agent-sweeper); release-blob.sh signs each DMG and appcast.xml
+        # (generate_keys --account agent-sweeper); release.sh --publish signs each DMG and appcast.xml
         # with it and checks that the built app trusts that key. The key is a build setting only so
         # an end-to-end test of the dev build can use a throwaway key (see README, "Updates").
         SUFeedURL: https://sweeper.chind.app/appcast.xml

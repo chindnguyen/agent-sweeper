@@ -1,0 +1,17 @@
+{
+  "Getting started": {
+    "index": "Introduction",
+    "install-and-update": "Install and update"
+  },
+  "Using Agent Sweeper": {
+    "categories": "What it cleans",
+    "safety": "How safety works",
+    "automatic-cleaning": "Automatic cleaning",
+    "disk-and-growth": "Disk alerts and growth"
+  },
+  "Reference": {
+    "command-line": "Command line",
+    "privacy": "Privacy",
+    "faq": "FAQ"
+  }
+}

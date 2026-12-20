@@ -118,7 +118,7 @@ To try an update end to end on the dev build, without the release key: make a th
 
 ## Releases
 
-Releases are built, signed and notarized by the maintainer and published on the [Releases](../../releases) page and through Homebrew. `build.sh`, `release.sh` and `release-blob.sh` are the maintainer's tools; contributors only need [Build from source](#build-from-source).
+Releases are built, signed and notarized by the maintainer and published on the [Releases](../../releases) page and through Homebrew. `build.sh` and `release.sh` are the maintainer's tools, and only the maintainer publishes a release ([docs/RELEASING.md](docs/RELEASING.md)); contributors only need [Build from source](#build-from-source).
 
 ## Contributing and community
 

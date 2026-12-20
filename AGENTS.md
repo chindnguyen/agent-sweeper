@@ -28,6 +28,13 @@ xcodegen generate && xcodebuild test -project AgentSweeper.xcodeproj -scheme Age
 - `keep` items can never be selected.
 - Automatic cleaning only touches `safe` items with the `delete` action in enabled categories. Git worktrees and simulators are the only other permanent actions it may take (`git worktree remove`, `simctl delete`), and only when the user turned that category on for automatic cleaning, through its own confirmation. **Single exception for the user's files:** `safe` screenshots are moved to the Trash automatically (`trash`, never `delete`) when their own switch `screenshots.autoTrash` is on (off by default, with a confirmation); see SPEC §5.8 and §9. Installers, sessions and agent data are never cleaned automatically.
 
+## User documentation
+
+`docs/guide/` is the user guide, published at https://sweeper.chind.app/docs (the site builds it with Nextra from the latest release's tag). English only. Pages are Markdown read as MDX, so write `<`, `>`, `{` and `}` only inside code; `nav.json` sets the order and sidebar titles, and every page needs `title` and `description` front matter.
+
+- A change users can see (a category rule, a threshold, a setting, a confirmation, a CLI option) updates the matching page in the same pull request.
+- Describe what the released app does, in plain words; internal details stay in `docs/SPEC.md`.
+
 ## UI
 
 - Write everything in English. Every UI string goes in `Resources/Localizable.xcstrings`; keep existing Vietnamese translations, and add one for a new string when you can.
@@ -35,4 +42,8 @@ xcodegen generate && xcodebuild test -project AgentSweeper.xcodeproj -scheme Age
 
 ## Releases
 
-Never publish a release or push to the repository without the maintainer's explicit consent.
+Never publish a release or push to the repository without the maintainer's explicit consent. Read `docs/RELEASING.md` before touching anything release related:
+
+- Only the maintainer releases, and only when they ask for that exact version in their own words. Finishing a fix or a feature is never a reason to release; do not bump the version, edit a released CHANGELOG section or create tags on your own.
+- Never run `./release.sh <version> --publish`, `gh release create|edit|upload|delete-asset`, `git push` of a `v*` tag, or change the Homebrew tap unless the maintainer asked for it in this conversation. `--publish` stops unless it runs in the maintainer's own interactive terminal; do not try to get around that.
+- `./build.sh` and `./release.sh` (even without `--publish`) use the maintainer's Apple account: do not run them unless asked.

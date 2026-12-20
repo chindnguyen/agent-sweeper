@@ -1,4 +1,4 @@
-// Verifies a Sparkle EdDSA signature with the PUBLIC key only, so release-blob.sh never has to open
+// Verifies a Sparkle EdDSA signature with the PUBLIC key only, so release.sh never has to open
 // the Keychain to check what it just signed (each `sign_update --verify` reads the private key and
 // macOS asks for the password every time).
 //

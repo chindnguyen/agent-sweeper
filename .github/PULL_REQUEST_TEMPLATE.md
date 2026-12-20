@@ -13,3 +13,4 @@
 - [ ] Every new or changed UI string is in `Resources/Localizable.xcstrings`, in English
 - [ ] Every color comes from the Theme
 - [ ] `docs/SPEC.md` is updated if behavior changed
+- [ ] The user guide in `docs/guide/` is updated if users can see the change
