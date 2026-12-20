@@ -37,12 +37,24 @@ enum SettingsKey {
     static let growthWeekly = "growth.weekly"
     /// Not on the Settings draft: written at once from a notification or the list (item key → until).
     static let growthMuted = "growth.muted"
+    // Running processes & battery (SPEC §15.7)
+    static let processesEnabled = "processes.enabled"
+    static let processesIdleHours = "processes.idleHours"
+    static let processesStuckMinutes = "processes.stuckMinutes"
+    static let batteryAlerts = "battery.alerts"
+    static let batteryRecheckMinutes = "battery.recheckMinutes"
     static let updatesAutoCheck = "updates.autoCheck"
     static let updatesAutoInstall = "updates.autoInstall"
     /// The last version each update notification was posted for (one notice per version).
     static let updatesNotifiedAvailable = "updates.notifiedAvailable"
     static let updatesNotifiedReady = "updates.notifiedReady"
     static let updatesLastCheck = "updates.lastCheck"
+}
+
+/// Running processes & battery (SPEC §15) is being built in steps. Until the scanner and its pages
+/// ship, its Settings tab stays hidden; the stored settings already exist with their defaults.
+enum RunningProcesses {
+    static let isBuilt = false
 }
 
 enum AppLanguage: String, CaseIterable { case system, en, vi }
@@ -100,7 +112,17 @@ final class AppSettings {
         SettingsKey.growthWeekly: false,
         SettingsKey.updatesAutoCheck: true,
         SettingsKey.updatesAutoInstall: true,
+        SettingsKey.processesEnabled: true,
+        SettingsKey.processesIdleHours: 6,
+        SettingsKey.processesStuckMinutes: 30,
+        SettingsKey.batteryAlerts: true,
+        SettingsKey.batteryRecheckMinutes: 30,
     ]
+
+    /// Accepted ranges of the §15.7 numbers: a stored or typed value outside is clamped.
+    static let processesIdleHoursRange = 1...72
+    static let processesStuckMinutesRange = 5...240
+    static let batteryRecheckMinutesRange = 10...120
 
     /// Never cleaned automatically, whatever is stored (SPEC §9).
     static let neverAutoClean: Set<Category> = [.sessions, .agentData, .installers]
@@ -309,6 +331,39 @@ final class AppSettings {
         set { defaults.set(max(Self.minimumGraceSeconds, newValue), forKey: SettingsKey.autoCleanGraceSeconds) }
     }
 
+    // MARK: Running processes & battery (SPEC §15.7)
+
+    var processesEnabled: Bool {
+        get { defaults.bool(forKey: SettingsKey.processesEnabled) }
+        set { defaults.set(newValue, forKey: SettingsKey.processesEnabled) }
+    }
+
+    /// A session with no activity for longer is listed to review (§15.2a).
+    var processesIdleHours: Int {
+        get { Self.clamp(defaults.integer(forKey: SettingsKey.processesIdleHours), Self.processesIdleHoursRange) }
+        set { defaults.set(Self.clamp(newValue, Self.processesIdleHoursRange), forKey: SettingsKey.processesIdleHours) }
+    }
+
+    /// A task whose CPU time has not moved for this long is "No progress" (§15.2b).
+    var processesStuckMinutes: Int {
+        get { Self.clamp(defaults.integer(forKey: SettingsKey.processesStuckMinutes), Self.processesStuckMinutesRange) }
+        set { defaults.set(Self.clamp(newValue, Self.processesStuckMinutesRange), forKey: SettingsKey.processesStuckMinutes) }
+    }
+
+    /// One notification when on battery and something is left running (§15.5). Never stops anything.
+    var batteryAlerts: Bool {
+        get { defaults.bool(forKey: SettingsKey.batteryAlerts) }
+        set { defaults.set(newValue, forKey: SettingsKey.batteryAlerts) }
+    }
+
+    var batteryRecheckMinutes: Int {
+        get { Self.clamp(defaults.integer(forKey: SettingsKey.batteryRecheckMinutes), Self.batteryRecheckMinutesRange) }
+        set { defaults.set(Self.clamp(newValue, Self.batteryRecheckMinutesRange), forKey: SettingsKey.batteryRecheckMinutes) }
+    }
+
+    /// Battery alerts need the process snapshot: they do nothing while running processes are off.
+    var batteryAlertsActive: Bool { batteryAlerts && processesEnabled }
+
     // MARK: Alerts
 
     var alertsEnabled: Bool {
@@ -342,6 +397,8 @@ final class AppSettings {
     private func categories(_ key: String) -> Set<Category> {
         Set((defaults.stringArray(forKey: key) ?? []).compactMap(Category.init(rawValue:)))
     }
+
+    static func clamp(_ v: Int, _ r: ClosedRange<Int>) -> Int { min(max(v, r.lowerBound), r.upperBound) }
 
     private func optionalInt(_ key: String) -> Int? {
         let v = defaults.integer(forKey: key)

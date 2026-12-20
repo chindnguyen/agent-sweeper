@@ -476,6 +476,8 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested).
 
 ### 15.7 Settings
 
+In their own Settings tab, **Running** (hidden until the group ships). The numbers are clamped to their range when written and when read; battery alerts do nothing while `processes.enabled` is off (the switch says so). Turning `battery.alerts` on asks macOS for notification permission, like disk alerts.
+
 | Key | Type | Default |
 |---|---|---|
 | `processes.enabled` | Bool | `true` |
@@ -498,4 +500,3 @@ Still open:
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
-- Which Settings tab holds the §15.7 keys.
