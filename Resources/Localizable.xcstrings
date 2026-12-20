@@ -12876,7 +12876,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phiên agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn, không tự dừng gì"
+            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn, không tự dừng gì"
           }
         }
       }
@@ -12887,7 +12887,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Phiên được coi là không hoạt động sau"
+            "value": "Session được coi là không hoạt động sau"
           }
         }
       }
@@ -12975,7 +12975,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Một thông báo mỗi lần rút sạc, tối đa một lần mỗi 2 giờ · không bao giờ dừng gì"
+            "value": "Một thông báo mỗi lần rút sạc, tối đa một lần mỗi 2 giờ · không dừng tiến trình nào"
           }
         }
       }
