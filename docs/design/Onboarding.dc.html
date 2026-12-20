@@ -10,7 +10,7 @@
 <helmet>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{margin:0;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+body{margin:0;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E8E6DE}
 a{color:#F5A524}a:hover{color:#FFC765}
 .mono{font-family:'IBM Plex Mono',monospace}
 .opt{display:flex;align-items:center;gap:12px;padding:9px 14px;border-radius:4px;border:1px solid;cursor:pointer;font:inherit;text-align:left;width:100%;box-sizing:border-box}
@@ -120,7 +120,7 @@ class Component extends DCLogic {
     const sysTheme = this.props.systemAppearance ?? 'dark';
     const mode = this.state.theme === 'system' ? sysTheme : this.state.theme;
     const PAL = {
-      dark: { outer:'#05060A', bg:'#0B0C10', panel:'#0E1016', surface:'#101218', border:'#1E212B', ctl:'#2A2E3A', text:'#E4E2DA', sub:'#9A9890', muted:'#85837B', body:'#C9C7BE', faint:'#4A4F5C', accent:'#F5A524', accentBg:'#17140C', accentBorder:'#3A3320', ok:'#7BD88F' },
+      dark: { outer:'#05060A', bg:'#0B0C10', panel:'#12141B', surface:'#14161D', border:'#2C303B', ctl:'#474C59', text:'#E8E6DE', sub:'#AEACA4', muted:'#9C9A92', body:'#D2D0C7', faint:'#666C7A', accent:'#F5A524', accentBg:'#211B10', accentBorder:'#5A4A28', ok:'#7BD88F' },
       light: { outer:'#E9E6DE', bg:'#F7F6F2', panel:'#F0EEE8', surface:'#FFFFFF', border:'#E2DFD6', ctl:'#D3CFC4', text:'#1C1B18', sub:'#6B6960', muted:'#75736A', body:'#3D3B35', faint:'#B5B1A6', accent:'#A25E00', accentBg:'#FDF1DC', accentBorder:'#EBC98A', ok:'#2E7D46' }
     };
     const p = PAL[mode];

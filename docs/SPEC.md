@@ -342,7 +342,7 @@ Purpose: turn each big cleanup into a potential post. Nothing is sent unless the
 
 - Languages: `en`, `vi`. The default follows `Locale.preferredLanguages` (development Mac: `en-VN` → English). The user's choice overrides it; switching **needs no restart** (strings are looked up in the chosen language at render time). Every string is in the String Catalog `Localizable.xcstrings`.
 - Numbers/sizes are formatted for the language in use (VI: `30,2 GB`; EN: `30.2 GB`) — with `ByteCountFormatter`/`FormatStyle` and the matching `Locale`.
-- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`). Match system follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once.
+- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`), in Settings and in the switch beside "Settings" at the bottom of the sidebar. The choice is applied to the whole app through `NSApp.appearance` (`nil` for Match system, never SwiftUI's `preferredColorScheme`, which does not hand a window back to the system once forced); Match system then follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once, also after switching back from Light or Dark.
 
 ## 13. Settings (UserDefaults keys)
 
