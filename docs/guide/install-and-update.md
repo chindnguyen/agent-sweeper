@@ -1,9 +1,9 @@
 ---
-title: Install
-description: Install Agent Sweeper with Homebrew or from the DMG, and what the first run asks.
+title: Install and update
+description: Install Agent Sweeper with Homebrew or from the DMG, what the first run asks, and how updates work.
 ---
 
-# Install
+# Install and update
 
 ## Requirements
 
@@ -25,7 +25,7 @@ brew install --cask chindnguyen/tap/agent-sweeper
 2. Open it and drag **Agent Sweeper** to **Applications**.
 3. Launch Agent Sweeper.
 
-Later versions install through the app's built-in updates. See [Updates and privacy](./updates-and-privacy).
+Later versions install through the app's built-in updates; see [Updating](#updating).
 
 ## First run
 
@@ -40,3 +40,14 @@ Press **Start scanning** and the Overview fills in as each category finishes.
 ## Running in the background
 
 Closing the window does not quit the app. Scans, disk checks and updates keep running, and the menu bar icon stays. Only **Quit** stops the app. If you turn off the menu bar icon in Settings › General, the app behaves like an ordinary Dock app.
+
+## Updating
+
+Agent Sweeper updates itself with Sparkle. Once a day it checks the update feed at `sweeper.chind.app/appcast.xml`.
+
+- With **Download and install automatically when quitting** on (Settings › General, the default), a new version is downloaded and verified in the background and installed when you quit. One notification per version offers **Install Update** to install now and relaunch.
+- With it off, the menu bar shows **Update to X…** and one notification announces it.
+- **Check Now** in Settings › General checks by hand. Turn off **Check for updates automatically** to stop the daily check.
+- Installed with Homebrew? The app still updates itself, so you do not need `brew upgrade`.
+
+The update feed and every download are signed with the project's key, and the app refuses anything that does not verify. Every version is also published on [GitHub](https://github.com/chindnguyen/agent-sweeper/releases).

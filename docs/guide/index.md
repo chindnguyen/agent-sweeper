@@ -17,7 +17,7 @@ It never cleans anything on its own unless you turn that on, and every item it l
 
 ## Where to start
 
-- [Install](./install) the app and go through the first-run setup.
+- [Install](./install-and-update) the app and go through the first-run setup.
 - Read [How safety works](./safety) to see what the tiers mean and what the app will never do.
 - Browse [What it cleans](./categories) for the rules behind each category.
 - Turn on [Automatic cleaning](./automatic-cleaning) once you trust the results.
