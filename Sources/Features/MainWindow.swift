@@ -169,25 +169,25 @@ struct Sidebar: View {
             HStack(spacing: 10) {
                 Image(systemName: icon)
                     .font(.system(size: 13, weight: .regular))
-                    .foregroundColor(on ? p.onAccent : (off ? p.muted : p.accent))
+                    .foregroundColor(off ? p.muted : p.accent)
                     .frame(width: 16)
-                Text(title).font(Typo.body).foregroundColor(on ? p.onAccent : (off ? p.secondary : p.text)).lineLimit(1)
+                Text(title).font(Typo.body).foregroundColor(off ? p.secondary : p.text).lineLimit(1)
                     .truncationMode(.tail)   // same size for every name; long ones end in "…"
                 Spacer(minLength: 4)
                 if busy {
                     // Spinner in place of the number while this category is being scanned.
-                    Spinner(size: 11, color: on ? p.onAccent : nil)
+                    Spinner(size: 11)
                 } else if off {
-                    Text(value).font(Typo.mono(10.5, .medium)).tracking(0.6).foregroundColor(on ? p.onAccent : p.muted)
+                    Text(value).font(Typo.mono(10.5, .medium)).tracking(0.6).foregroundColor(p.muted)
                         .lineLimit(1).fixedSize()
                 } else {
-                    Text(value).font(Typo.small).monospacedDigit().foregroundColor(on ? p.onAccent : p.secondary).lineLimit(1)
+                    Text(value).font(Typo.small).monospacedDigit().foregroundColor(p.secondary).lineLimit(1)
                         .fixedSize()
                 }
             }
             .padding(.horizontal, 10)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.accentFill : .clear))
+            .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.accentSoft : .clear))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -177,10 +177,11 @@ struct CheckBox: View {
 
 // MARK: - Buttons
 
-enum ButtonKind { case primary, danger, secondary, ghost }
+enum ButtonKind { case primary, danger, secondary, outline, ghost }
 
 /// DESIGN §1: primary = accent fill + dark text; danger = #FF6B6B + dark text; secondary =
-/// surface + control border. `focusRing` draws the accent ring the design puts on Cancel.
+/// surface + control border; outline = surface + accent border and text (the page header's
+/// Rescan). `focusRing` draws the accent ring the design puts on Cancel.
 struct SweepButtonStyle: ButtonStyle {
     @Environment(\.palette) private var p
     @Environment(\.isEnabled) private var isEnabled
@@ -191,13 +192,13 @@ struct SweepButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         let pressed = configuration.isPressed
         configuration.label
-            .font(kind == .secondary || kind == .ghost ? Typo.body : Typo.bodySemibold)
+            .font(kind == .secondary || kind == .outline || kind == .ghost ? Typo.body : Typo.bodySemibold)
             .lineLimit(1)
             .foregroundColor(foreground)
-            .padding(.horizontal, large ? 18 : (kind == .secondary || kind == .ghost ? 14 : 16))
-            .padding(.vertical, large ? 10 : (kind == .secondary || kind == .ghost ? 6 : 7))
+            .padding(.horizontal, large ? 18 : (kind == .secondary || kind == .outline || kind == .ghost ? 14 : 16))
+            .padding(.vertical, large ? 10 : (kind == .secondary || kind == .outline || kind == .ghost ? 6 : 7))
             .background(RoundedRectangle(cornerRadius: 3).fill(background(pressed)))
-            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(kind == .secondary ? p.control : .clear, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(border, lineWidth: 1))
             .overlay(
                 RoundedRectangle(cornerRadius: 5)
                     .strokeBorder(p.accentFill, lineWidth: 2)
@@ -213,6 +214,7 @@ struct SweepButtonStyle: ButtonStyle {
         case .primary: return isEnabled ? p.onAccent : p.muted
         case .danger: return isEnabled ? p.onAccent : p.onAccent.opacity(0.55)
         case .secondary: return isEnabled ? p.text : p.muted
+        case .outline: return isEnabled ? p.accent : p.muted
         case .ghost: return p.accent
         }
     }
@@ -222,7 +224,16 @@ struct SweepButtonStyle: ButtonStyle {
         case .primary: return isEnabled ? (pressed ? p.accentHover : p.accentFill) : p.accentFillDisabled
         case .danger: return isEnabled ? p.dangerFill.opacity(pressed ? 0.85 : 1) : p.dangerFillDisabled
         case .secondary: return pressed ? p.line : p.surface
+        case .outline: return pressed ? p.accentBg : p.surface
         case .ghost: return .clear
+        }
+    }
+
+    private var border: Color {
+        switch kind {
+        case .secondary: return p.control
+        case .outline: return isEnabled ? p.accent : p.control
+        default: return .clear
         }
     }
 }

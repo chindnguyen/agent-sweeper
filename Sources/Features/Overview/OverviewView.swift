@@ -127,7 +127,7 @@ struct OverviewView: View {
                 HStack(spacing: 2) {
                     ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
                         Button { store.route = .category(part.category) } label: {
-                            Rectangle().fill(segmentColor(i))
+                            Rectangle().fill(p.color(for: part.category))
                         }
                         .buttonStyle(.plain)
                         .pointer()
@@ -144,14 +144,12 @@ struct OverviewView: View {
             .accessibilityLabel(parts.map { "\(CategoryCopy.title($0.category)) \(Fmt.bytes($0.bytes))" }.joined(separator: ", "))
             HStack(spacing: 16) {
                 ForEach(Array(parts.enumerated()), id: \.offset) { i, part in
-                    legend(segmentColor(i), "\(CategoryCopy.shortTitle(part.category)) \(Fmt.bytes(part.bytes))")
+                    legend(p.color(for: part.category), "\(CategoryCopy.shortTitle(part.category)) \(Fmt.bytes(part.bytes))")
                 }
             }
             .opacity(store.isScanning ? 0.45 : 1)
         }
     }
-
-    private func segmentColor(_ i: Int) -> Color { p.accent.opacity([1, 0.65, 0.4, 0.25][min(i, 3)]) }
 
     private func legend(_ c: Color, _ s: String) -> some View {
         HStack(spacing: 6) {
