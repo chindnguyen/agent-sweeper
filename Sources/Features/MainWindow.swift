@@ -144,6 +144,7 @@ struct Sidebar: View {
             }
 
             Spacer(minLength: 12)
+            Rule(color: p.line).padding(.horizontal, 10).padding(.bottom, 4)
             HStack(spacing: 6) {
                 settingsItem
                 AppearanceSwitch(settings: settings)
@@ -370,7 +371,7 @@ struct AppearanceSwitch: View {
                     Image(systemName: Self.icon(a))
                         .font(.system(size: 11, weight: .medium))
                         .foregroundColor(on ? p.text : p.muted)
-                        .frame(width: 22, height: 20)
+                        .frame(width: 20, height: 20)
                         .background(RoundedRectangle(cornerRadius: 3).fill(on ? p.control : .clear))
                         .contentShape(Rectangle())
                 }
@@ -391,7 +392,14 @@ struct AppearanceSwitch: View {
     private func choose(_ a: AppAppearance) {
         // Through the Settings model when there is one (it saves at once and keeps the popup in
         // step); otherwise straight to the defaults.
-        if let settings { settings.appearance = a } else { stored = a.rawValue }
+        // The draft is loaded once at launch; pick up what onboarding or the menu bar saved since,
+        // or a click that matches the stale draft value would be dropped as "no change".
+        if let settings {
+            settings.adoptSaved([SettingsKey.appearance])
+            settings.appearance = a
+        } else {
+            stored = a.rawValue
+        }
     }
 
     static func icon(_ a: AppAppearance) -> String {

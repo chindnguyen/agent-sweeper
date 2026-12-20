@@ -68,7 +68,7 @@ struct Palette: Equatable {
     /// shows on selected rows).
     var hover: Color
     /// Background of the selected sidebar item: a soft accent tint, never a solid fill (DESIGN §1).
-    var accentSoft: Color = Color(hex: 0x3D3324)
+    var accentSoft: Color = Color(hex: 0x3A3022)
     /// One color per category in charts (the hero's stacked bar and its legend). They avoid
     /// yellow, green and red so they are never read as the accent, safe or danger.
     var catSimulators: Color = Color(hex: 0xA78BFA)
@@ -95,7 +95,7 @@ struct Palette: Equatable {
         accentFillDisabled: Color(hex: 0x332D1C),
         scrim: Color(hex: 0x000000, alpha: 0.6), shadow: Color(hex: 0x000000, alpha: 0.6),
         hover: Color(hex: 0xFFFFFF, alpha: 0.06),
-        accentSoft: Color(hex: 0x3D3324))
+        accentSoft: Color(hex: 0x3A3022))
 
     static let light = Palette(
         isDark: false,

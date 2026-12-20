@@ -156,7 +156,7 @@ struct CheckBox: View {
                     .strokeBorder(p.faint, style: StrokeStyle(lineWidth: 1, dash: [2, 2]))
             } else {
                 RoundedRectangle(cornerRadius: 3)
-                    .strokeBorder(state == .off ? p.control : fill, lineWidth: 1)
+                    .strokeBorder(state == .off ? (p.isDark ? p.faint : p.control) : fill, lineWidth: 1)
             }
             if !disabled && state == .on {
                 Path { path in
@@ -212,7 +212,7 @@ struct SweepButtonStyle: ButtonStyle {
     private var foreground: Color {
         switch kind {
         case .primary: return isEnabled ? p.onAccent : p.muted
-        case .danger: return isEnabled ? p.onAccent : p.muted
+        case .danger: return isEnabled ? p.onAccent : (p.isDark ? p.muted : p.onAccent.opacity(0.55))
         case .secondary: return isEnabled ? p.text : p.muted
         case .outline: return isEnabled ? p.accent : p.muted
         case .ghost: return p.accent
