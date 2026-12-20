@@ -69,10 +69,10 @@ struct OverviewStats {
 
     func card(_ c: Category) -> CardInfo? { cards.first { $0.category == c } }
 
-    /// The sidebar's "Free up disk" figure: what the agent categories and the enabled "Your files"
-    /// categories could free (safe + to review; kept items never count).
-    func diskBytes(enabled: (Category) -> Bool) -> Int64 {
-        cards.filter { !$0.category.isUserFiles || enabled($0.category) }.reduce(0) { $0 + $1.selectableBytes }
+    /// The sidebar's "Free up disk" figure: what the agent categories could free (safe + to review;
+    /// kept items never count). The user's own files are not agent leftovers, so they stay out of it.
+    var agentDiskBytes: Int64 {
+        cards.filter { !$0.category.isUserFiles }.reduce(0) { $0 + $1.selectableBytes }
     }
 }
 

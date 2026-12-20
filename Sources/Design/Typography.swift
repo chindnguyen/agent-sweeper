@@ -30,6 +30,12 @@ enum Typo {
         NSFont(name: "IBMPlexSans-Regular", size: size) ?? NSFont(name: "IBMPlexSans", size: size) ?? .systemFont(ofSize: size)
     }
 
+    /// The AppKit font `mono(size, weight)` draws with, to measure text.
+    static func nsMono(_ size: CGFloat, _ weight: Font.Weight = .regular) -> NSFont {
+        NSFont(name: plexName("IBMPlexMono", weight), size: size)
+            ?? .monospacedSystemFont(ofSize: size, weight: weight == .semibold ? .semibold : (weight == .medium ? .medium : .regular))
+    }
+
     static func sans(_ size: CGFloat, _ weight: Font.Weight = .regular) -> Font {
         if hasPlexSans { return .custom(plexName("IBMPlexSans", weight), size: size) }
         return .system(size: size, weight: weight)

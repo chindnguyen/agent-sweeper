@@ -91,6 +91,7 @@ struct Sidebar: View {
     @ObservedObject var store: SweeperStore
     var width: CGFloat = SidebarWidth.standard
     @Environment(\.palette) private var p
+    @Environment(\.isSnapshot) private var isSnapshot
 
     var body: some View {
         let stats = store.overview
@@ -127,23 +128,12 @@ struct Sidebar: View {
             // DESIGN §4: the sidebar is grouped by what cleaning gives back. Free up disk: the six
             // agent categories, then the user's own files (off until turned on, DESIGN §8). It
             // scrolls when the window is too short; Settings and the disk stay at the bottom.
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 2) {
-                    groupHeader(L("Free up disk"), metric: Fmt.bytes(stats.diskBytes(enabled: store.isEnabled)),
-                                subtitle: L("Files agents left on your SSD"))
-
-                    ForEach(SweeperStore.agentOrder) { c in
-                        let card = stats.card(c)
-                        item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
-                             value: card?.headline ?? "—", busy: store.isPending(c) || store.isMeasuring(c))
-                    }
-
-                    subgroupLabel(L("Your own files"), note: L("not from agents"))
-                    ForEach(Category.fileCategories) { c in
-                        let on = store.isEnabled(c)
-                        item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
-                             value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
-                    }
+            Group {
+                if isSnapshot {
+                    // ImageRenderer draws nothing inside a ScrollView: lay the list out and clip it.
+                    categoryList(stats).frame(maxHeight: .infinity, alignment: .top).clipped()
+                } else {
+                    ScrollView(.vertical) { categoryList(stats) }
                 }
             }
 
@@ -157,6 +147,27 @@ struct Sidebar: View {
         .frame(width: width)
         .frame(maxHeight: .infinity, alignment: .top)
         .background(p.sidebar)
+    }
+
+    private func categoryList(_ stats: OverviewStats) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            groupHeader(L("Free up disk"), metric: Fmt.bytes(stats.agentDiskBytes),
+                        subtitle: L("Files agents left on your SSD"))
+                .help(L("What the agent categories could free: safe and to-review items. Kept items and your own files are not counted."))
+
+            ForEach(SweeperStore.agentOrder) { c in
+                let card = stats.card(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: card?.headline ?? "—", busy: store.isPending(c) || store.isMeasuring(c))
+            }
+
+            subgroupLabel(L("Your own files"), note: L("not from agents"))
+            ForEach(Category.fileCategories) { c in
+                let on = store.isEnabled(c)
+                item(route: .category(c), icon: Icons.category(c), title: CategoryCopy.title(c),
+                     value: on ? (stats.card(c)?.headline ?? "—") : L("OFF"), busy: on && (store.isPending(c) || store.isMeasuring(c)), off: !on)
+            }
+        }
     }
 
     /// A benefit group: mono uppercase title with its figure on the right (accent), and a short line
@@ -316,7 +327,7 @@ enum SidebarWidth {
         let chrome: CGFloat = 20 + 20 + 16 + 30 + 4 + 6
         let need: CGFloat = ceil(chrome + name + value)
         // Group header: "FREE UP DISK" (mono, tracked) next to a wide figure, inside the same padding.
-        let mono: NSFont = NSFont.monospacedSystemFont(ofSize: 10.5, weight: .semibold)
+        let mono: NSFont = Typo.nsMono(10.5, .semibold)
         let group: CGFloat = (L("Free up disk").uppercased() as NSString).size(withAttributes: [.font: mono, .kern: 0.85]).width
         let groupNeed: CGFloat = ceil(20 + 20 + group + 8 + value + 6)
         return clamp(max(standard, need, groupNeed))

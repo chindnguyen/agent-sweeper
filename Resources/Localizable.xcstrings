@@ -1,6 +1,17 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "What the agent categories could free: safe and to-review items. Kept items and your own files are not counted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dung lượng các hạng mục của agent có thể giải phóng: mục an toàn và cần xem. Không tính mục giữ lại và tệp của bạn."
+          }
+        }
+      }
+    },
     "Free up disk": {
       "extractionState": "manual",
       "localizations": {

@@ -13,33 +13,31 @@ final class SidebarTests: XCTestCase {
                   bytes: bytes, lastUsed: nil, action: safety == .keep ? nil : .trash(["/Users/x/\(id)"]))
     }
 
-    func testFreeUpDiskCountsSafeAndReviewButNeverKept() {
+    func testFreeUpDiskCountsSafeAndReviewButNeverKeptNorYourFiles() {
         let scans: [Category: CategoryScan] = [
             .caches: CategoryScan(category: .caches, items: [item("a", .caches, .safe, 100), item("b", .caches, .keep, 1_000)]),
             .agentData: CategoryScan(category: .agentData, items: [item("c", .agentData, .review, 20)]),
             .installers: CategoryScan(category: .installers, items: [item("d", .installers, .safe, 5)]),
         ]
         let stats = OverviewStats(scans: scans, categories: Category.allCases)
-        XCTAssertEqual(stats.diskBytes(enabled: { _ in false }), 120, "kept items and turned-off files do not count")
-        XCTAssertEqual(stats.diskBytes(enabled: { $0 == .installers }), 125)
+        XCTAssertEqual(stats.agentDiskBytes, 120, "kept items and the user's own files do not count")
         XCTAssertEqual(stats.card(.caches)?.selectableBytes, 100)
+        XCTAssertEqual(stats.card(.installers)?.selectableBytes, 5)
     }
 
     func testSampleSidebarFigureMatchesItsCategories() {
         let provider = SampleScanProvider(stepDelay: 0)
         let store = SweeperStore(provider: provider)
         store.load(provider.allScans(), at: Date())
-        let stats = store.overview
-        let expected = store.categories
-            .filter { !$0.isUserFiles || store.isEnabled($0) }
+        let expected = Category.agentCategories
             .flatMap { store.scan($0).items }
             .filter(\.isSelectable)
             .reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
         XCTAssertGreaterThan(expected, 0)
-        XCTAssertEqual(stats.diskBytes(enabled: store.isEnabled), expected)
+        XCTAssertEqual(store.overview.agentDiskBytes, expected)
     }
 
-    /// The new group titles fit next to a wide size without being cut, in both languages.
+    /// The width measured for the language current when it is first read stays in range.
     func testFittingWidthStaysInRange() {
         XCTAssertGreaterThanOrEqual(SidebarWidth.fitting, SidebarWidth.standard)
         XCTAssertLessThanOrEqual(SidebarWidth.fitting, SidebarWidth.range.upperBound)
