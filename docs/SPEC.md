@@ -407,7 +407,7 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 
 ### 15.1 Sources (read-only, one snapshot per pass)
 
-- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` (current user's processes only); exact start time and working directory through `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`); CPU time and RSS from `ps` (`time`, `rss`).
+- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args=` (current user's processes only; `tty` tells whether a process has a controlling terminal); exact start time and working directory through `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`); CPU time and RSS from `ps` (`time`, `rss`).
 - Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
 - Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
 - launchd jobs: `launchctl list` (pids only), so that apps and launchd jobs, which also have ppid 1, are never taken for orphans.

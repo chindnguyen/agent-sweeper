@@ -12,6 +12,13 @@ enum RunningGroup: String, Codable, CaseIterable {
     case session, task, mcpServer, devServer, sleepBlocker
 }
 
+/// Where a spinning orphan was started (its cwd, executable or an argument).
+enum OrphanPlace: String, Codable {
+    case temporaryFolder, projectFolder
+
+    var text: String { self == .temporaryFolder ? "started in a temporary folder" : "started in a project folder" }
+}
+
 /// Why a row is listed, and so its safety. `text` is the English sentence; the UI localizes later.
 enum RunningReason: Equatable, Codable {
     // Sessions
@@ -23,6 +30,7 @@ enum RunningReason: Equatable, Codable {
     case waitingForInput(command: String)
     case noProgress(duration: TimeInterval)
     case spinning(duration: TimeInterval)
+    case spinningOrphan(duration: TimeInterval, place: OrphanPlace)
     // MCP servers
     case sessionEnded
     case followsSession
@@ -46,6 +54,8 @@ enum RunningReason: Equatable, Codable {
         case .waitingForInput(let cmd): return "Waiting for input · \(cmd)"
         case .noProgress(let d): return "No progress for \(F.duration(d))"
         case .spinning(let d): return "Using a full CPU core for \(F.duration(d))"
+        case .spinningOrphan(let d, let place):
+            return "Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)"
         case .sessionEnded: return "Its agent session has ended"
         case .followsSession: return "Stops with its session"
         case .usedByLiveSession: return "Used by a live session"
@@ -112,6 +122,8 @@ struct RunningContext {
     var selfPID: Int32 = getpid()
     /// Project folders and worktrees: an orphan dev server is listed only when its cwd is under one.
     var agentFolders: [String] = []
+    /// Temporary folders (besides `/tmp`, `/private/tmp` and `/private/var/folders/*/*/T`): `$TMPDIR`.
+    var temporaryFolders: [String] = [NSTemporaryDirectory()]
     var folderExists: (String) -> Bool = { path in
         var isDir: ObjCBool = false
         return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
@@ -130,7 +142,8 @@ struct ActivityLedger: Equatable {
         /// When CPU time last grew enough to count as progress (nil: not since first seen).
         var lastProgress: Date?
         var baseline: Sample
-        /// Recent samples: the newest one older than the spin window, and everything after it.
+        /// Recent samples, at least a minute apart: the newest one older than the longest window, and
+        /// everything after it.
         var samples: [Sample]
     }
 
@@ -139,6 +152,10 @@ struct ActivityLedger: Equatable {
     /// SPEC §15.2 b: spinning is ≥ 80 % of one core over ≥ 10 minutes.
     static let spinWindow: TimeInterval = 600
     static let spinShare = 0.8
+    /// SPEC §15.1: a spinning orphan needs ≥ 80 % of a core over ≥ 30 minutes, measured across snapshots.
+    static let orphanSpinWindow: TimeInterval = 1800
+    /// Samples closer together than this are not kept (the 10-second refresh would keep hundreds).
+    static let sampleSpacing: TimeInterval = 60
 
     private(set) var entries: [ProcessIdentity: Entry] = [:]
 
@@ -158,8 +175,13 @@ struct ActivityLedger: Equatable {
                 e.lastProgress = t
                 e.baseline = sample
             }
-            e.samples.append(sample)
-            while e.samples.count >= 2, e.samples[1].at <= t.addingTimeInterval(-Self.spinWindow) { e.samples.removeFirst() }
+            if let last = e.samples.last, t.timeIntervalSince(last.at) < Self.sampleSpacing {
+                // Too close to the previous sample: not kept.
+            } else {
+                e.samples.append(sample)
+            }
+            let longest = max(Self.spinWindow, Self.orphanSpinWindow)
+            while e.samples.count >= 2, e.samples[1].at <= t.addingTimeInterval(-longest) { e.samples.removeFirst() }
             next.entries[p.identity] = e
         }
         return next
@@ -173,15 +195,17 @@ struct ActivityLedger: Equatable {
         return e.lastProgress ?? e.firstSeen
     }
 
-    /// Average share of one core over at least the spin window, and over how long: from the samples,
-    /// or from the whole life of the process when no sample is old enough.
-    func cpuShare(_ p: RunningProcess, now: Date) -> (share: Double, over: TimeInterval)? {
-        if let old = entries[p.identity]?.samples.last(where: { $0.at <= now.addingTimeInterval(-Self.spinWindow) }) {
+    /// Average share of one core over at least `window`, and over how long: from the samples, or (only
+    /// when `lifetime` allows it) from the whole life of the process when no sample is old enough.
+    func cpuShare(_ p: RunningProcess, now: Date, window: TimeInterval = ActivityLedger.spinWindow,
+                  lifetime: Bool = true) -> (share: Double, over: TimeInterval)? {
+        if let old = entries[p.identity]?.samples.last(where: { $0.at <= now.addingTimeInterval(-window) }) {
             let span = now.timeIntervalSince(old.at)
             return span > 0 ? ((p.cpuTime - old.cpu) / span, span) : nil
         }
+        guard lifetime else { return nil }
         let age = now.timeIntervalSince(p.start)
-        guard age >= Self.spinWindow else { return nil }
+        guard age >= window else { return nil }
         return (p.cpuTime / age, age)
     }
 }
@@ -287,6 +311,14 @@ enum RunningClassifier {
         let joiner: Character = "\u{1}"
         let protected = args.replacingOccurrences(of: "Application Support/", with: "Application\(joiner)Support/")
         return protected.split(separator: " ").map { String($0).replacingOccurrences(of: String(joiner), with: " ") }
+    }
+
+    /// Executables of the system: never spinning orphans.
+    static let systemPrefixes = ["/System/", "/usr/libexec/", "/usr/sbin/", "/Library/Apple/"]
+
+    /// Inside an app, app extension or framework bundle: apps and their helpers have ppid 1 too.
+    static func isBundled(_ executable: String) -> Bool {
+        executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
     }
 
     static let waitingCommands: Set<String> = ["less", "more", "most", "man", "vim", "vi", "nvim", "nano", "emacs", "pico",
@@ -515,6 +547,17 @@ enum RunningClassifier {
                 }
             }
 
+            // b) Spinning orphans (SPEC §15.1): a command-line tool left running after its parent exited.
+            for (pid, p) in procs.sorted(by: { $0.key < $1.key })
+            where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil
+                && !mcpTrees.contains(pid) && !devTrees.contains(pid) {
+                guard let (spin, place) = spinningOrphan(p) else { continue }
+                var item = baseItem(p, group: .task, title: p.executableName)
+                item.safety = .review
+                item.reason = .spinningOrphan(duration: spin, place: place)
+                items.append(item)
+            }
+
             // f) Sleep blockers held by agents and their children, or by a simulator.
             var seenBlockers = Set<String>()
             for a in snap.sleepAssertions where SleepAssertion.preventsSleep.contains(a.type) {
@@ -603,6 +646,39 @@ enum RunningClassifier {
                 return .noProgress(duration: quietFor)
             }
             return nil
+        }
+
+        /// Every condition of SPEC §15.1 "Spinning orphan", or nil.
+        func spinningOrphan(_ p: RunningProcess) -> (TimeInterval, OrphanPlace)? {
+            guard p.uid == snap.uid, p.ppid == 1, p.tty == nil, !snap.launchdJobPIDs.contains(p.pid) else { return nil }
+            let words = RunningClassifier.commandWords(p.args)
+            let exe = words.first ?? ""
+            if RunningClassifier.isBundled(exe) || RunningClassifier.systemPrefixes.contains(where: { exe.hasPrefix($0) }) { return nil }
+            let paths = [p.cwd ?? "", exe] + words.dropFirst().map { word -> String in
+                // --flag=/path → /path
+                if word.hasPrefix("-"), let eq = word.firstIndex(of: "=") { return String(word[word.index(after: eq)...]) }
+                return word
+            }
+            let place: OrphanPlace
+            if paths.contains(where: isTemporary) { place = .temporaryFolder }
+            else if paths.contains(where: { $0.hasPrefix("/") && inAgentFolder($0) }) { place = .projectFolder }
+            else { return nil }
+            guard let spin = ledger.cpuShare(p, now: now, window: ActivityLedger.orphanSpinWindow, lifetime: false),
+                  spin.share >= ActivityLedger.spinShare else { return nil }
+            return (spin.over, place)
+        }
+
+        func isTemporary(_ path: String) -> Bool {
+            guard path.hasPrefix("/") else { return false }
+            if path == "/tmp" || path.hasPrefix("/tmp/") || path == "/private/tmp" || path.hasPrefix("/private/tmp/") { return true }
+            // /private/var/folders/<a>/<b>/T/… (and /var/folders/… without /private)
+            let parts = path.split(separator: "/").map(String.init)
+            let start = parts.first == "private" ? 1 : 0
+            if parts.count > start + 4, parts[start] == "var", parts[start + 1] == "folders", parts[start + 4] == "T" { return true }
+            return context.temporaryFolders.contains { t in
+                let root = t.hasSuffix("/") ? String(t.dropLast()) : t
+                return !root.isEmpty && (path == root || path.hasPrefix(root + "/"))
+            }
         }
 
         func devTitle(_ p: RunningProcess) -> String {

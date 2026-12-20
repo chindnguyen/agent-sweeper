@@ -33,6 +33,8 @@ struct RunningProcess: Equatable {
     /// Full command line, unmasked. Shown and stored only through `SecretMasker`.
     var args: String
     var cwd: String?
+    /// Controlling terminal (`ttys003`), nil when it has none (`??`).
+    var tty: String? = nil
 
     var identity: ProcessIdentity { ProcessIdentity(pid: pid, start: start) }
     var executableName: String { ProcessTable.executableName(args) }
@@ -67,11 +69,13 @@ struct ProcessSnapshot {
     /// pid → listening TCP ports, sorted.
     let listeningPorts: [Int32: [Int]]
     let sleepAssertions: [SleepAssertion]
+    /// pids of running launchd jobs (`launchctl list`): never orphans, even with ppid 1.
+    let launchdJobPIDs: Set<Int32>
     /// pid → direct children, sorted by pid.
     let children: [Int32: [Int32]]
 
     init(takenAt: Date, uid: UInt32, processes: [RunningProcess], listeningPorts: [Int32: [Int]] = [:],
-         sleepAssertions: [SleepAssertion] = []) {
+         sleepAssertions: [SleepAssertion] = [], launchdJobPIDs: Set<Int32> = []) {
         self.takenAt = takenAt
         self.uid = uid
         var byPID: [Int32: RunningProcess] = [:]
@@ -79,6 +83,7 @@ struct ProcessSnapshot {
         self.processes = byPID
         self.listeningPorts = listeningPorts
         self.sleepAssertions = sleepAssertions
+        self.launchdJobPIDs = launchdJobPIDs
         var kids: [Int32: [Int32]] = [:]
         for p in processes where p.ppid != p.pid { kids[p.ppid, default: []].append(p.pid) }
         for k in kids.keys { kids[k]!.sort() }
@@ -166,9 +171,11 @@ struct ProcessSnapshotReader {
     static let psPath = "/bin/ps"
     static let lsofPath = "/usr/sbin/lsof"
     static let pmsetPath = "/usr/bin/pmset"
-    static let psArgs = ["-axww", "-o", "pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args="]
+    static let launchctlPath = "/bin/launchctl"
+    static let psArgs = ["-axww", "-o", "pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args="]
     func lsofArgs() -> [String] { ["-nP", "-a", "-u", String(uid), "-iTCP", "-sTCP:LISTEN", "-F", "pn"] }
     static let pmsetArgs = ["-g", "assertions"]
+    static let launchctlArgs = ["list"]
 
     static func environment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
         var env = base
@@ -192,28 +199,32 @@ struct ProcessSnapshotReader {
         let ports = lsof.code == 0 || lsof.code == 1 ? ProcessSnapshotParser.parseLsof(lsof.out) : [:]
         let pmset = runner.run(Self.pmsetPath, Self.pmsetArgs, environment: env)
         let assertions = pmset.code == 0 ? ProcessSnapshotParser.parseAssertions(pmset.out) : []
-        return ProcessSnapshot(takenAt: takenAt, uid: uid, processes: rows, listeningPorts: ports, sleepAssertions: assertions)
+        let launchctl = runner.run(Self.launchctlPath, Self.launchctlArgs, environment: env)
+        let jobs = launchctl.code == 0 ? ProcessSnapshotParser.parseLaunchctlPIDs(launchctl.out) : []
+        return ProcessSnapshot(takenAt: takenAt, uid: uid, processes: rows, listeningPorts: ports, sleepAssertions: assertions,
+                               launchdJobPIDs: jobs)
     }
 }
 
 // MARK: - Parsers (pure)
 
 enum ProcessSnapshotParser {
-    /// `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` with `LC_ALL=C`:
-    /// `  812     1   812   501 Sun Dec 20 09:05:01 2026     S      0:12.34  40960 /usr/bin/thing -x`.
-    /// Rows of other users are dropped. `rss` is in KiB.
+    /// `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args=` with `LC_ALL=C`:
+    /// `  812     1   812   501 Sun Dec 20 09:05:01 2026     S      0:12.34  40960 ??  /usr/bin/thing -x`.
+    /// Rows of other users are dropped. `rss` is in KiB; `tty` is `??` without a controlling terminal.
     static func parsePS(_ text: String, uid: UInt32, timeZone: TimeZone = .current) -> [RunningProcess] {
         let formatter = lstartFormatter(timeZone)
         var out: [RunningProcess] = []
         for raw in text.split(separator: "\n") {
-            let (fields, rest) = splitFields(Substring(raw), count: 12)
-            guard fields.count == 12,
+            let (fields, rest) = splitFields(Substring(raw), count: 13)
+            guard fields.count == 13,
                   let pid = Int32(fields[0]), let ppid = Int32(fields[1]), let pgid = Int32(fields[2]),
                   let rowUID = UInt32(fields[3]), rowUID == uid,
                   let start = formatter.date(from: fields[4...8].joined(separator: " ")),
                   let cpu = parseCPUTime(fields[10]), let rssKB = Int64(fields[11]) else { continue }
             out.append(RunningProcess(pid: pid, ppid: ppid, pgid: pgid, uid: rowUID, start: start, stat: fields[9],
-                                      cpuTime: cpu, rssBytes: rssKB * 1024, args: rest, cwd: nil))
+                                      cpuTime: cpu, rssBytes: rssKB * 1024, args: rest, cwd: nil,
+                                      tty: fields[12] == "??" || fields[12] == "-" ? nil : fields[12]))
         }
         return out
     }
@@ -259,6 +270,16 @@ enum ProcessSnapshotParser {
             total = total * 60 + v
         }
         return days * 86_400 + total
+    }
+
+    /// `launchctl list`: `PID<TAB>Status<TAB>Label`, PID `-` for a job that is not running.
+    static func parseLaunchctlPIDs(_ text: String) -> Set<Int32> {
+        var out = Set<Int32>()
+        for raw in text.split(separator: "\n") {
+            guard let first = raw.split(whereSeparator: { $0 == "\t" || $0 == " " }).first, let pid = Int32(first), pid > 0 else { continue }
+            out.insert(pid)
+        }
+        return out
     }
 
     /// `lsof -F pn`: `p<pid>` then one `n<address>:<port>` per listening socket (`*:3000`,

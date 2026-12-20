@@ -31,14 +31,14 @@ final class ProcessSnapshotParserTests: XCTestCase {
         return cal.date(from: DateComponents(year: y, month: mo, day: d, hour: h, minute: mi, second: s))!
     }
 
-    /// Shaped like `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` with LC_ALL=C.
+    /// Shaped like `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args=` with LC_ALL=C.
     let psText = """
-            1     0     1     0 Sun Dec 20 08:00:00 2026     Ss     1:02.50  12000 /sbin/launchd
-          812     1   812   501 Sun Dec 20 09:05:01 2026     S      0:12.34  40960 /Applications/Claude.app/Contents/MacOS/Claude
-          900   812   900   501 Sun Dec 20 09:06:00 2026     S    123:45.67 307200 /Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --output-format stream-json
-          901   900   900   501 Sun Dec 20 09:06:01 2026     T+     0:00.01   2048 less README.md
-          902     1   902   501 Mon Dec  7 23:59:59 2026     S   1-02:03:04   1024 node   server.js  --port 3000
-          903     1   903   502 Sun Dec 20 09:00:00 2026     S      0:00.00    100 /usr/bin/other-user
+            1     0     1     0 Sun Dec 20 08:00:00 2026     Ss     1:02.50  12000 ??       /sbin/launchd
+          812     1   812   501 Sun Dec 20 09:05:01 2026     S      0:12.34  40960 ??       /Applications/Claude.app/Contents/MacOS/Claude
+          900   812   900   501 Sun Dec 20 09:06:00 2026     S    123:45.67 307200 ??       /Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --output-format stream-json
+          901   900   900   501 Sun Dec 20 09:06:01 2026     T+     0:00.01   2048 ttys003  less README.md
+          902     1   902   501 Mon Dec  7 23:59:59 2026     S   1-02:03:04   1024 ??       node   server.js  --port 3000
+          903     1   903   502 Sun Dec 20 09:00:00 2026     S      0:00.00    100 ??       /usr/bin/other-user
         garbage line
         """
 
@@ -53,7 +53,9 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertEqual(claude.rssBytes, 307_200 * 1024)
         XCTAssertEqual(claude.args, "/Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --output-format stream-json")
         XCTAssertNil(claude.cwd)
+        XCTAssertNil(claude.tty)
         XCTAssertEqual(rows.first { $0.pid == 901 }?.stat, "T+")
+        XCTAssertEqual(rows.first { $0.pid == 901 }?.tty, "ttys003")
         let node = try XCTUnwrap(rows.first { $0.pid == 902 })
         XCTAssertEqual(node.start, date(2026, 12, 7, 23, 59, 59))
         let expectedCPU: TimeInterval = 93_784   // 1 day, 2 h, 3 min, 4 s
@@ -96,6 +98,11 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertEqual(ProcessSnapshotParser.parseLsof(""), [:])
     }
 
+    func testLaunchdJobs() {
+        let text = "PID\tStatus\tLabel\n-\t0\tcom.example.idle\n812\t0\tapplication.com.example.App.1\n4100\t-9\tcom.example.agent\n"
+        XCTAssertEqual(ProcessSnapshotParser.parseLaunchctlPIDs(text), [812, 4100])
+    }
+
     func testSleepAssertions() {
         let text = """
             Assertion status system-wide:
@@ -129,6 +136,7 @@ final class ProcessSnapshotParserTests: XCTestCase {
             ProcessSnapshotReader.psPath: ShellResult(out: psText, err: "", code: 0),
             ProcessSnapshotReader.lsofPath: ShellResult(out: lsof, err: "", code: 0),
             ProcessSnapshotReader.pmsetPath: ShellResult(out: pmset, err: "", code: 0),
+            ProcessSnapshotReader.launchctlPath: ShellResult(out: "PID\tStatus\tLabel\n812\t0\tapplication.x\n", err: "", code: 0),
         ])
         let lstart = date(2026, 12, 20, 9, 6, 0)
         let details = FakeProcessDetails(starts: [900: lstart.addingTimeInterval(0.25), 812: lstart.addingTimeInterval(-3600)],
@@ -144,14 +152,16 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertEqual(snap.processes[900]?.cwd, "/Users/me/code/demo-app")
         XCTAssertEqual(snap.listeningPorts, [900: [3000]])
         XCTAssertEqual(snap.sleepAssertions.map(\.pid), [812])
+        XCTAssertEqual(snap.launchdJobPIDs, [812])
         XCTAssertEqual(snap.children[812], [900])
         XCTAssertEqual(snap.descendants(of: 812).map(\.pid), [900, 901])
         XCTAssertEqual(snap.chain(from: 901).map(\.pid), [901, 900, 812])
 
-        XCTAssertEqual(runner.calls.map(\.executable), ["/bin/ps", "/usr/sbin/lsof", "/usr/bin/pmset"])
-        XCTAssertEqual(runner.calls[0].args, ["-axww", "-o", "pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args="])
+        XCTAssertEqual(runner.calls.map(\.executable), ["/bin/ps", "/usr/sbin/lsof", "/usr/bin/pmset", "/bin/launchctl"])
+        XCTAssertEqual(runner.calls[0].args, ["-axww", "-o", "pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args="])
         XCTAssertEqual(runner.calls[1].args, ["-nP", "-a", "-u", "501", "-iTCP", "-sTCP:LISTEN", "-F", "pn"])
         XCTAssertEqual(runner.calls[2].args, ["-g", "assertions"])
+        XCTAssertEqual(runner.calls[3].args, ["list"])
         for call in runner.calls { XCTAssertEqual(call.environment["LC_ALL"], "C") }
     }
 
@@ -161,6 +171,7 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertTrue(snap.processes.isEmpty)
         XCTAssertTrue(snap.listeningPorts.isEmpty)
         XCTAssertTrue(snap.sleepAssertions.isEmpty)
+        XCTAssertTrue(snap.launchdJobPIDs.isEmpty)
     }
 
     /// The real reader on this machine's own test process only: the start time matches `ps` and the cwd

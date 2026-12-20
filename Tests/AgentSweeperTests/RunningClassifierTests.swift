@@ -10,9 +10,10 @@ private let h: TimeInterval = 3600
 private let mb: Int64 = 1024 * 1024
 
 private func proc(_ pid: Int32, _ ppid: Int32, _ args: String, age: TimeInterval = 30 * h, cpu: TimeInterval = 1,
-                  rss: Int64 = 10 * mb, cwd: String? = nil, stat: String = "S", uid procUID: UInt32 = uid) -> RunningProcess {
+                  rss: Int64 = 10 * mb, cwd: String? = nil, stat: String = "S", uid procUID: UInt32 = uid,
+                  tty: String? = nil) -> RunningProcess {
     RunningProcess(pid: pid, ppid: ppid, pgid: pid, uid: procUID, start: now.addingTimeInterval(-age), stat: stat,
-                   cpuTime: cpu, rssBytes: rss, args: args, cwd: cwd)
+                   cpuTime: cpu, rssBytes: rss, args: args, cwd: cwd, tty: tty)
 }
 
 /// Transcript activity by process start time.
@@ -286,6 +287,72 @@ final class RunningClassifierTests: XCTestCase {
         ]
         let items = RunningClassifier.classify(ProcessSnapshot(takenAt: now, uid: uid, processes: rows), context: RunningContext(selfPID: 99))
         XCTAssertEqual(items.first { $0.identity.pid == 12 }?.reason, .waitingForInput(command: "git"))
+    }
+}
+
+// MARK: - Spinning orphans (SPEC §15.1)
+
+final class SpinningOrphanTests: XCTestCase {
+    let rows: [RunningProcess] = [
+        proc(10, 1, "/Users/me/bin/render-tool --out /private/var/folders/ab/cd12ef/T/render-1/out.mp4"),
+        proc(11, 1, "ffmpeg -i input.mov output.mp4", cwd: "/Users/me/code/demo-app"),
+        // Not spinning orphans, although they spin as much:
+        proc(12, 1, "/Applications/Example.app/Contents/MacOS/Example /tmp/x"),       // a GUI app
+        proc(13, 1, "/Users/me/bin/sync-tool /tmp/x"),                                // a launchd job
+        proc(14, 1, "/Users/me/bin/watcher /tmp/x", tty: "ttys004"),                  // has a terminal
+        proc(15, 1, "/usr/libexec/exampled /tmp/x"),                                  // a system daemon
+        proc(16, 1, "/Users/me/bin/cruncher", cwd: "/Users/me/elsewhere"),            // nowhere agents work
+        proc(17, 16, "/Users/me/bin/child /tmp/x"),                                   // its parent is alive
+    ]
+
+    /// Snapshots every 5 minutes for `minutes`, every process using `share` of a core.
+    func classify(minutes: Double, share: Double = 0.95) -> [RunningItem] {
+        var ledger = ActivityLedger()
+        var last: ProcessSnapshot?
+        var offset = -minutes * 60
+        while offset <= 0 {
+            let elapsed = minutes * 60 + offset
+            let current = rows.map { p -> RunningProcess in
+                var p = p
+                p.cpuTime = 100 + elapsed * share
+                return p
+            }
+            let snap = ProcessSnapshot(takenAt: now.addingTimeInterval(offset), uid: uid, processes: current, launchdJobPIDs: [13])
+            ledger = ledger.recording(snap)
+            last = snap
+            offset += 300
+        }
+        let context = RunningContext(selfPID: 99, agentFolders: ["/Users/me/code"], temporaryFolders: [])
+        return RunningClassifier.classify(last!, ledger: ledger, context: context)
+    }
+
+    func testOnlyCommandLineToolsLeftInAgentFoldersAreListed() throws {
+        let items = classify(minutes: 40)
+        XCTAssertEqual(items.map(\.identity.pid), [10, 11])
+        let tool = try XCTUnwrap(items.first)
+        XCTAssertEqual(tool.group, .task)
+        XCTAssertEqual(tool.safety, .review)
+        XCTAssertTrue(tool.canStop)
+        XCTAssertEqual(tool.reason, .spinningOrphan(duration: 1800, place: .temporaryFolder))
+        XCTAssertEqual(tool.reason.text, "Using a full CPU core for 30 min · its parent has exited · started in a temporary folder")
+        XCTAssertEqual(items.last?.reason, .spinningOrphan(duration: 1800, place: .projectFolder))
+    }
+
+    func testUnderThirtyMinutesIsNotListed() {
+        XCTAssertEqual(classify(minutes: 20), [])
+    }
+
+    func testBelowTheThresholdIsNotListed() {
+        XCTAssertEqual(classify(minutes: 40, share: 0.5), [])
+    }
+
+    func testNeverGuessedFromTheStartTime() {
+        // One snapshot only: CPU time over the whole life says 100 %, but nothing was measured.
+        let busy = rows.map { p -> RunningProcess in var p = p; p.cpuTime = 30 * 3600; return p }
+        let snap = ProcessSnapshot(takenAt: now, uid: uid, processes: busy)
+        let context = RunningContext(selfPID: 99, agentFolders: ["/Users/me/code"], temporaryFolders: [])
+        let ledger = ActivityLedger().recording(snap)
+        XCTAssertEqual(RunningClassifier.classify(snap, ledger: ledger, context: context), [])
     }
 }
 
