@@ -97,6 +97,8 @@ enum AutoCleanSelector {
     /// Why an item may not be cleaned automatically, or nil when it may.
     static func refusal(_ item: CleanItem, categories: Set<Category>) -> String? {
         guard let action = item.action else { return L("No action") }
+        // SPEC §4 invariant 18: nothing that runs is ever stopped automatically.
+        if action.isRunningAction || item.category.isRunning { return L("Running processes are never stopped automatically") }
         // The user's files only ever go to the Trash, automatic or not.
         if item.category.isUserFiles, action.kind != .trash { return L("Your files only go to the Trash") }
         switch action.kind {

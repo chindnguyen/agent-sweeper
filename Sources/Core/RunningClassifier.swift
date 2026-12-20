@@ -43,6 +43,12 @@ enum RunningReason: Hashable, Codable {
     // Sleep blockers
     case keepsAwake(owner: String, duration: TimeInterval?)
 
+    /// The case without its values ("noActivity"): a stop needs the same kind of reason as the scan
+    /// (SPEC §4 invariant 16), while durations and sizes may have moved.
+    var kind: String {
+        Mirror(reflecting: self).children.first?.label ?? String(describing: self)
+    }
+
     var text: String {
         typealias F = RunningFormat
         switch self {

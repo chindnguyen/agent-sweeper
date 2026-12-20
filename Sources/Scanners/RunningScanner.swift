@@ -3,8 +3,9 @@ import Foundation
 // MARK: - Running processes as items (SPEC §15)
 //
 // Turns one process snapshot (and, when asked, one Docker pass) into `.processes` items. Read-only:
-// it sends no signal and stops no container; the items carry no action until the Executor learns to
-// stop processes. It is not one of `ScanEngine.all`: snapshots follow their own rhythm (§15.6), and
+// it sends no signal and stops no container. A row that offers a stop carries the action the Executor
+// runs after its own re-check (§15.3): `processTerminate` (the session's group for a session, the
+// process alone otherwise) or `dockerStop` through the socket that listed the stack. It is not one of `ScanEngine.all`: snapshots follow their own rhythm (§15.6), and
 // what earlier snapshots showed about CPU progress lives in the `ActivityLedger` the caller keeps.
 
 struct RunningScanner {
@@ -64,7 +65,10 @@ struct RunningScanner {
     static func item(_ r: RunningItem, repoRoot: (String) -> String? = RepoIndex.repoRoot) -> CleanItem {
         var i = CleanItem(id: "process:" + r.id, category: .processes, title: r.title, path: r.cwd ?? "",
                           repoPath: r.cwd.flatMap(repoRoot), safety: r.safety, reason: r.reason.text,
-                          bytes: r.group == .sleepBlocker ? nil : r.rssBytes, lastUsed: nil, action: nil)
+                          bytes: r.group == .sleepBlocker ? nil : r.rssBytes, lastUsed: nil,
+                          action: r.canStop && r.group != .sleepBlocker
+                              ? .processTerminate(pid: r.identity.pid, start: r.identity.start, scope: r.groupScope ? .group : .process)
+                              : nil)
         i.process = r
         return i
     }
@@ -73,7 +77,8 @@ struct RunningScanner {
     static func item(_ s: DockerStack) -> CleanItem {
         var i = CleanItem(id: s.project.id, category: .processes, title: s.project.name,
                           path: s.workingDir ?? s.repoPath ?? "", repoPath: s.repoPath, safety: s.safety,
-                          reason: s.reason.text, bytes: nil, lastUsed: nil, action: nil)
+                          reason: s.reason.text, bytes: nil, lastUsed: nil,
+                          action: s.socket.map { .dockerStop(ids: s.containerIDs, socket: $0) })
         i.docker = DockerStackInfo(s)
         return i
     }

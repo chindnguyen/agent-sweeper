@@ -90,6 +90,9 @@ struct HistoryLine: Identifiable, Equatable {
         case .gitWorktreePrune: return "git worktree prune"
         case .simctlDelete: return "simctl delete"
         case .simctlShutdown: return "simctl shutdown"
+        case .processTerminate: return "SIGTERM"
+        case .processKill: return "SIGKILL"
+        case .dockerStop: return "docker stop"
         case .trash: return L("Trash")
         case .delete: return L("delete")
         case .none: return "—"

@@ -64,7 +64,7 @@ struct CleanProgress: Equatable {
         finished = index + 1
         dryRun = dryRun || outcome.dryRun
         switch outcome.result {
-        case .done: done += 1; bytes += max(0, item.bytes ?? 0)
+        case .done: done += 1; if !item.category.isRunning { bytes += max(0, item.bytes ?? 0) }   // RAM is not disk freed
         case .skipped: skipped += 1
         case .failed: failed += 1
         }
@@ -93,7 +93,8 @@ struct CleanReport: Equatable {
         done = outcomes.filter { $0.result == .done }.count
         skipped = outcomes.filter { $0.result == .skipped }.count
         failed = outcomes.filter { $0.result == .failed }.count
-        bytes = outcomes.filter { $0.result == .done }.reduce(0) { $0 + ($1.item.bytes ?? 0) }
+        // A stopped process frees memory, not disk (SPEC §4 invariant 20): never counted as freed.
+        bytes = outcomes.filter { $0.result == .done && !$0.item.category.isRunning }.reduce(0) { $0 + ($1.item.bytes ?? 0) }
         notes = outcomes.filter { $0.result != .done }.prefix(4).map { "\($0.item.title): \($0.reason)" }
     }
 

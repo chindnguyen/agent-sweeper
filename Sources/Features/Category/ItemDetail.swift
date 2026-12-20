@@ -77,6 +77,10 @@ struct ItemDetail: Equatable {
             return (L("xcrun simctl delete \(udid). The simulator and everything installed in it are gone for good."), true)
         case .simctlShutdown(let udid):
             return (L("xcrun simctl shutdown \(udid). Nothing is deleted; it can be booted again."), false)
+        case .processTerminate, .processKill:
+            return (L("Stops the process. Nothing on disk is deleted; the agent or tool can start it again."), false)
+        case .dockerStop:
+            return (L("docker stop. Volumes and data are kept; start the stack again to undo."), false)
         }
     }
 

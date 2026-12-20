@@ -47,6 +47,8 @@ final class DefaultRechecker: Rechecking {
             return .current(cur)
         case .simctlDelete, .simctlShutdown:
             return .unverifiable(L("No simulator re-check available"))
+        case .processTerminate, .processKill, .dockerStop:
+            return .unverifiable(L("Processes are re-checked on their own path"))
         }
     }
 }
@@ -120,6 +122,12 @@ final class Executor {
     let isRoot: () -> Bool
     let environment: AppEnvironment
     let gate: AppEnvironment.ActionGate
+    /// SPEC §15.3: signals (a recorder in a dry run), the re-check of a process, and Docker.
+    let signaler: ProcessSignaling
+    let processes: ProcessRechecking?
+    let docker: DockerControlling?
+    /// How long `processTerminate` waits for the process to end before "Still running".
+    let stopWait: TimeInterval
 
     /// - Parameter environment: decides dry run vs real actions (dev build). In a dry run the
     ///   `runner` and `fileOps` passed in are replaced by recorders, so nothing can reach the disk,
@@ -131,8 +139,15 @@ final class Executor {
          runner: CommandRunning = ProcessRunner(),
          fileOps: FileOperating = SystemFileOps(),
          isRoot: @escaping () -> Bool = { geteuid() == 0 || getuid() == 0 },
-         environment: AppEnvironment = .current) {
+         environment: AppEnvironment = .current,
+         signaler: ProcessSignaling = SystemSignaler(),
+         processes: ProcessRechecking? = nil,
+         docker: DockerControlling? = nil,
+         stopWait: TimeInterval = 10) {
         self.environment = environment
+        self.processes = processes
+        self.docker = docker
+        self.stopWait = stopWait
         self.gate = environment.actionGate
         var policy = policy
         if case .confined(let home) = gate {
@@ -152,9 +167,11 @@ final class Executor {
         if gate.isDryRun {
             self.runner = DryRunCommandRunner()
             self.fileOps = DryRunFileOps()
+            self.signaler = DryRunSignaler()
         } else {
             self.runner = runner
             self.fileOps = fileOps
+            self.signaler = signaler
         }
         self.isRoot = isRoot
     }
@@ -173,8 +190,9 @@ final class Executor {
                 outcome.dryRun = true
                 if outcome.result == .done { outcome.reason = L("Dry run: \(outcome.reason)") }
             }
-            history?.append(HistoryEntry(date: Date(), category: item.category, path: item.path,
-                                         action: item.action?.kind, bytes: item.bytes, result: outcome.result,
+            // A stopped process: its pid and masked command, and the RSS read at the re-check (§4.20).
+            history?.append(HistoryEntry(date: Date(), category: item.category, path: Self.historyPath(item),
+                                         action: item.action?.kind, bytes: outcome.item.bytes, result: outcome.result,
                                          reason: outcome.reason, trigger: trigger,
                                          dryRun: outcome.dryRun ? true : nil))
             progress?(index, item, outcome)
@@ -194,6 +212,8 @@ final class Executor {
         // own, stricter path.
         if case .simctlShutdown(let udid) = action { return runShutdown(item, udid: udid, trigger: trigger) }
         guard item.safety.isSelectable else { return skip(item, L("Item is kept")) }
+        // SPEC §15.3: stopping what runs has its own path (invariants 14–21); nothing on disk changes.
+        if action.isRunningAction || item.category.isRunning { return runStop(item, action, trigger: trigger) }
 
         // §4.8 the user's files: trash only, a regular file directly in its folder. Never automatic,
         // except safe screenshots when their own switch put `.screenshots` in the auto policy (§9).
@@ -322,6 +342,8 @@ final class Executor {
             break
         case .simctlDelete(let udid), .simctlShutdown(let udid):
             if UUID(uuidString: udid) == nil { return L("Invalid simulator UDID") }
+        case .processTerminate, .processKill, .dockerStop:
+            break   // no path: `runStop` does its own checks
         }
         return nil
     }
@@ -404,6 +426,137 @@ final class Executor {
 
         case .simctlShutdown:
             return fail(L("Shut down runs on its own path"))   // unreachable: run() routes it to runShutdown
+        case .processTerminate, .processKill, .dockerStop:
+            return fail(L("Processes are stopped on their own path"))   // unreachable: run() routes them to runStop
         }
+    }
+}
+
+// MARK: - Stopping what runs (SPEC §15.3, §4 invariants 14–21)
+
+extension Executor {
+    /// History path of an item: for a process, its pid and masked command (never the raw command
+    /// line); for a Docker stack, its project; otherwise the item's path.
+    static func historyPath(_ item: CleanItem) -> String {
+        if let p = item.process { return "pid \(p.identity.pid) · \(p.command)" }
+        if let d = item.docker { return "docker · \(d.project)" }
+        return item.path
+    }
+
+    /// The stop path. Manual only, never in the dev build for real, re-checked right before, then
+    /// signals through `kill`/`killpg` (no shell) or `docker stop` through the socket that listed it.
+    fileprivate func runStop(_ item: CleanItem, _ action: CleanAction, trigger: Trigger) -> ExecutionOutcome {
+        // Invariant 18: never automatic.
+        if trigger == .auto { return skip(item, L("Running processes are never stopped automatically")) }
+        guard item.category == .processes, action.isRunningAction else { return skip(item, L("Not a running process")) }
+        // Invariant 21: processes are not under a fake HOME, so the dev build with real actions refuses.
+        if gate.isConfined { return skip(item, L("The dev build never stops processes")) }
+        switch action {
+        case .dockerStop(let ids, let socket):
+            return runDockerStop(item, ids: ids, socket: socket)
+        case .processTerminate(let pid, let start, let scope):
+            return runSignal(item, ProcessIdentity(pid: pid, start: start), scope: scope, signal: SIGTERM)
+        case .processKill(let pid, let start, let scope):
+            return runSignal(item, ProcessIdentity(pid: pid, start: start), scope: scope, signal: SIGKILL)
+        default:
+            return skip(item, L("Not a running process"))
+        }
+    }
+
+    private func runSignal(_ item: CleanItem, _ identity: ProcessIdentity, scope: ProcessScope, signal sig: Int32) -> ExecutionOutcome {
+        // What was listed: the action must name the listed process, which offered a stop.
+        guard let listed = item.process, abs(listed.identity.start.timeIntervalSince(identity.start)) < 0.001,
+              listed.identity.pid == identity.pid, item.id == "process:" + listed.id else {
+            return skip(item, L("Invalid process"))
+        }
+        guard listed.canStop else { return skip(item, listed.hint ?? L("This process can't be stopped from here")) }
+        if scope == .group, !listed.groupScope { return skip(item, L("Only a session's own process group can be stopped")) }
+        // Invariant 15, before anything is read: never launchd, never ourselves.
+        let selfPID = getpid()
+        guard identity.pid > 1, identity.pid != selfPID else { return skip(item, L("This process can't be stopped from here")) }
+        guard let processes else { return skip(item, L("No process re-check available")) }
+
+        // Invariant 14: same pid, start time and command line, and still listed for a stop.
+        let current: RunningProcess, found: RunningItem?, snap: ProcessSnapshot
+        switch processes.recheck(identity) {
+        case .gone: return skip(item, L("No longer running"))
+        case .unverifiable(let why): return skip(item, why)
+        case .current(let p, let r, let s): current = p; found = r; snap = s
+        }
+        guard current.maskedArgs == listed.command, let row = found, row.group == listed.group, row.command == listed.command else {
+            return skip(item, L("Process changed since the scan"))
+        }
+        // Invariant 16: still listed for the same kind of reason, still offering a stop.
+        guard row.isSelectable, row.safety.isSelectable, row.reason.kind == listed.reason.kind else {
+            return skip(item, L("Process changed since the scan: \(row.reason.text)"))
+        }
+        // Invariant 15: the current user's own processes only; never ourselves or an ancestor, an
+        // agent app's own process or a shell.
+        guard current.uid == snap.uid, snap.uid == getuid(), current.uid != 0 else {
+            return skip(item, L("Not one of your processes"))
+        }
+        if snap.chain(from: selfPID).contains(where: { $0.pid == identity.pid }) {
+            return skip(item, L("This process can't be stopped from here"))
+        }
+        if RunningClassifier.agentApp(current.args) != nil || RunningClassifier.shells.contains(current.executableName) {
+            return skip(item, L("This process can't be stopped from here"))
+        }
+
+        // Invariant 17: a group only when it is the session's own.
+        var target = identity.pid
+        if scope == .group {
+            let pgid = current.pgid
+            let parentGroup = snap.processes[current.ppid]?.pgid
+            let ourGroups = Set(snap.chain(from: selfPID).map(\.pgid) + [getpgrp()])
+            guard row.groupScope, pgid == listed.pgid, pgid > 1, parentGroup != pgid, !ourGroups.contains(pgid) else {
+                return skip(item, L("Only a session's own process group can be stopped"))
+            }
+            target = pgid
+        }
+
+        // The re-check took seconds (ps, lsof…): the pid must still be this process, in this group,
+        // at the moment of the signal.
+        guard signaler.confirm(identity, pgid: current.pgid) else { return skip(item, L("Process changed since the scan")) }
+
+        var done = item
+        done.bytes = row.rssBytes   // RSS at stop time (invariant 20)
+        let send = { (s: Int32) in scope == .group ? self.signaler.signalGroup(target, s) : self.signaler.signal(target, s) }
+        let err = send(sig)
+        if err == ESRCH { return skip(item, L("No longer running")) }
+        guard err == 0 else {
+            return ExecutionOutcome(item: done, result: .failed, reason: String(cString: strerror(err)))
+        }
+        // A stopped process (state T, e.g. waiting to read a terminal) keeps SIGTERM pending until it
+        // is continued: continue the same checked target so the SIGTERM is delivered.
+        if sig == SIGTERM, current.stat.hasPrefix("T") { _ = send(SIGCONT) }
+        // Wait for it to end (every member of a group); a process that ignores SIGTERM is reported,
+        // never killed without asking.
+        let deadline = Date().addingTimeInterval(sig == SIGKILL ? min(stopWait, 2) : stopWait)
+        while signaler.isRunning(identity) || (scope == .group && signaler.groupHasMembers(target)) {
+            guard Date() < deadline else {
+                return ExecutionOutcome(item: done, result: .failed, reason: L("Still running"))
+            }
+            usleep(100_000)
+        }
+        return ExecutionOutcome(item: done, result: .done, reason: L("Stopped"))
+    }
+
+    private func runDockerStop(_ item: CleanItem, ids: [String], socket: String) -> ExecutionOutcome {
+        // Exactly the containers that were listed, through the socket that listed them.
+        guard let info = item.docker, !ids.isEmpty, ids.allSatisfy(Shell.isContainerID),
+              Set(ids) == Set(info.containerIDs), info.socket == socket else {
+            return skip(item, L("Invalid Docker stack"))
+        }
+        guard let docker else { return skip(item, L("Docker cannot be checked")) }
+        // Invariant 14: same container ids, still running.
+        guard let running = docker.stillRunning(ids, socket: socket) else { return skip(item, L("Docker did not answer")) }
+        let still = ids.filter(running.contains)
+        guard !still.isEmpty else { return skip(item, L("Already stopped")) }
+        let r = docker.stop(still, socket: socket, runner: runner)
+        guard r.code == 0 else {
+            return ExecutionOutcome(item: item, result: .failed, reason: r.err.isEmpty ? "docker stop: exit \(r.code)" : r.err)
+        }
+        return ExecutionOutcome(item: item, result: .done,
+                                reason: still.count == 1 ? L("Stopped 1 container") : L("Stopped \(still.count) containers"))
     }
 }

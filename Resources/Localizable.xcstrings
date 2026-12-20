@@ -12,6 +12,259 @@
         }
       }
     },
+    "Already stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng rồi"
+          }
+        }
+      }
+    },
+    "Docker cannot be checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được Docker"
+          }
+        }
+      }
+    },
+    "Docker is not running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker không chạy"
+          }
+        }
+      }
+    },
+    "Invalid Docker stack": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Docker stack không hợp lệ"
+          }
+        }
+      }
+    },
+    "Invalid process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process không hợp lệ"
+          }
+        }
+      }
+    },
+    "No longer running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn chạy"
+          }
+        }
+      }
+    },
+    "No process re-check available": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra lại được process"
+          }
+        }
+      }
+    },
+    "Not a running process": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không phải process đang chạy"
+          }
+        }
+      }
+    },
+    "Not one of your processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không phải process của bạn"
+          }
+        }
+      }
+    },
+    "Only a session's own process group can be stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ dừng được process group riêng của session"
+          }
+        }
+      }
+    },
+    "Process changed since the scan": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process đã thay đổi kể từ lần quét"
+          }
+        }
+      }
+    },
+    "Process changed since the scan: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process đã thay đổi kể từ lần quét: %@"
+          }
+        }
+      }
+    },
+    "Processes are re-checked on their own path": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process được kiểm tra lại theo đường riêng"
+          }
+        }
+      }
+    },
+    "Processes are stopped on their own path": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process được dừng theo đường riêng"
+          }
+        }
+      }
+    },
+    "Running processes are never stopped automatically": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Process đang chạy không bao giờ bị dừng tự động"
+          }
+        }
+      }
+    },
+    "Still running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn đang chạy"
+          }
+        }
+      }
+    },
+    "Stopped": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng"
+          }
+        }
+      }
+    },
+    "Stopped %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng %@ container"
+          }
+        }
+      }
+    },
+    "Stopped 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng 1 container"
+          }
+        }
+      }
+    },
+    "Stops the process. Nothing on disk is deleted; the agent or tool can start it again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng process. Không xoá gì trên ổ đĩa; agent hoặc công cụ có thể chạy lại khi cần."
+          }
+        }
+      }
+    },
+    "The dev build never stops processes": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản dev không bao giờ dừng process"
+          }
+        }
+      }
+    },
+    "This process can't be stopped from here": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dừng được process này từ đây"
+          }
+        }
+      }
+    },
+    "docker stop. Volumes and data are kept; start the stack again to undo.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "docker stop. Volume và dữ liệu được giữ nguyên; chạy lại stack để hoàn tác."
+          }
+        }
+      }
+    },
     "process": {
       "extractionState": "manual",
       "localizations": {
