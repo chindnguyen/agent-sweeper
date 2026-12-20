@@ -9,6 +9,7 @@ Only the maintainer releases. A release is public the moment it is published: th
 - `./release.sh <version>` without `--publish` only builds and notarizes into `build/release`; nothing leaves the Mac. It is still the maintainer's tool, because it uses their Apple account.
 - `--publish` must be run by the maintainer in their own terminal: it stops unless it is interactive, and asks them to type the version before anything goes public. That prompt guards against mistakes; it is not an authentication, since anything that can type in that terminal can answer it. What keeps agents out is these rules and the fact that only the maintainer can publish on the repository.
 - A version is never published twice and never replaced. If something is wrong after publishing, release the next patch version.
+- `main` is protected on GitHub (ruleset "Protect main", no bypass): changes only through pull requests with the `test` check passing, no force-push, no deletion. A release is always made from a commit that went through that.
 - Release tags are protected on GitHub (ruleset "Protect release tags" on `refs/tags/v*`, no bypass, the maintainer included): a `v*` tag cannot be deleted or moved once it exists. Creating one is allowed, which publishing a release does.
 - Branches: releases are made from `main`. The `release/` prefix is kept for one purpose: a `release/x.y` branch, cut from the last `vx.y.*` tag, to patch an older line while `main` has moved on. Do not use it for anything else.
 

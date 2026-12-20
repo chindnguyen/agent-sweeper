@@ -122,6 +122,8 @@ Releases are built, signed and notarized by the maintainer and published on the 
 
 ## Contributing and community
 
+- [User guide](https://sweeper.chind.app/docs): how to use Agent Sweeper.
+- [Discussions](https://github.com/chindnguyen/agent-sweeper/discussions): questions and ideas; [Issues](https://github.com/chindnguyen/agent-sweeper/issues): bugs and feature requests.
 - [CONTRIBUTING.md](CONTRIBUTING.md): dev setup, tests, safety rules, pull requests.
 - [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md): Contributor Covenant 2.1.
 - [SECURITY.md](SECURITY.md): report vulnerabilities privately through the Security tab, never in a public issue.

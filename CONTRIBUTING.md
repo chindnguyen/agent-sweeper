@@ -2,6 +2,10 @@
 
 Thanks for helping. Agent Sweeper deletes files, so the rules below are strict. By taking part you agree to follow the [Code of Conduct](CODE_OF_CONDUCT.md).
 
+- **Questions and ideas**: [Discussions](https://github.com/chindnguyen/agent-sweeper/discussions).
+- **Bugs and concrete feature requests**: [Issues](https://github.com/chindnguyen/agent-sweeper/issues), with the templates.
+- **Security problems**: privately, see [SECURITY.md](SECURITY.md).
+
 ## Development setup
 
 Requires macOS 13 or later, Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -49,9 +53,10 @@ These are the rules every change must keep. [AGENTS.md](AGENTS.md) has the full 
 
 ## Pull requests
 
+- `main` only changes through pull requests, and a pull request can only be merged once the `test` check passes. The first run of CI on a pull request from a new contributor waits for the maintainer's approval.
 - Keep each pull request focused on one change, and add or update tests under `Tests/`.
 - Say in the description how you checked safety-relevant behavior.
-- Update `docs/SPEC.md` when behavior changes, and `CHANGELOG.md` under `[Unreleased]` for anything a user would notice.
+- Update `docs/SPEC.md` when behavior changes, the user guide in `docs/guide/` when users can see it, and `CHANGELOG.md` under `[Unreleased]` for anything a user would notice.
 - Do not open public issues or pull requests for security problems; see [SECURITY.md](SECURITY.md).
 
 Checklist:
@@ -61,6 +66,7 @@ Checklist:
 - [ ] Every new or changed UI string is in `Resources/Localizable.xcstrings`, in English.
 - [ ] Every color comes from the Theme.
 - [ ] `docs/SPEC.md` is updated if behavior changed.
+- [ ] The user guide in `docs/guide/` is updated if users can see the change.
 
 ## License
 

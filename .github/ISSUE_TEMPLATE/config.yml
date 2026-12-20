@@ -1,5 +1,11 @@
 blank_issues_enabled: false
 contact_links:
+  - name: Ask a question or share an idea
+    url: https://github.com/chindnguyen/agent-sweeper/discussions
+    about: Questions, ideas and help using Agent Sweeper.
+  - name: Read the user guide
+    url: https://sweeper.chind.app/docs
+    about: Install, categories, safety, automatic cleaning and a FAQ.
   - name: Report a security vulnerability
     url: https://github.com/chindnguyen/agent-sweeper/security/advisories/new
     about: Report security problems privately through the Security tab, never in a public issue.
