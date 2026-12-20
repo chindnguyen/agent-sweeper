@@ -179,9 +179,14 @@ final class AppServices: ObservableObject {
         guard RunningProcesses.batteryBuilt else { return }
         let settings = self.settings
         let notifier = self.notifier
-        let controller = BatteryController(store: store, enabled: { settings.batteryAlerts && settings.processesEnabled },
+        // Nothing is posted before onboarding ends: posting asks for the notification permission.
+        let controller = BatteryController(store: store,
+                                           enabled: { settings.onboardingCompleted && settings.batteryAlertsActive },
                                            recheckMinutes: { settings.batteryRecheckMinutes },
-                                           environment: environment, post: { notifier.post($0) })
+                                           environment: environment,
+                                           lastPost: settings.batteryLastPost,
+                                           lastPostChanged: { settings.batteryLastPost = $0 },
+                                           post: { notifier.post($0) })
         battery = controller
         store.onRunningApplied = { [weak controller] in controller?.readLanded() }
         let watcher = PowerSourceWatcher { onBattery in
@@ -283,7 +288,13 @@ final class AppServices: ObservableObject {
         case .viewUpdate:
             updates.offerAvailable()
         case .reviewRunning:
-            store.route = .running(info["page"].flatMap(RunningPage.init(rawValue:)) ?? .sessions)
+            if let page = info["page"].flatMap(RunningPage.init(rawValue:)) {
+                store.route = .running(page)
+            } else if let category = info["category"].flatMap(Category.init(rawValue:)) {
+                store.route = .category(category)
+            } else {
+                store.route = .overview
+            }
             showMainWindow()
         case .history, .open:
             store.route = .overview

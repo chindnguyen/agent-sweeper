@@ -706,7 +706,7 @@ final class SweeperStore: ObservableObject {
             }
         }
         // The group was turned off while this read was in flight.
-        guard runningEnabled, var state else { running = nil; return }
+        guard runningEnabled, var state else { running = nil; onRunningApplied?(); return }
         if readDocker { state.dockerAt = state.docker == nil ? nil : state.at }
         if !readDocker, let old = running {
             // Docker was not asked this time: keep the stacks and the answer of the last time it was.

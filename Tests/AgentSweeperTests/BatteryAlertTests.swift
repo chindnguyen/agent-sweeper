@@ -21,6 +21,7 @@ final class BatteryAlertTests: XCTestCase {
         XCTAssertEqual(f.devServers, 2, "the dev server a listed session started is inside it")
         XCTAssertEqual(f.mcpServers, 2)
         XCTAssertEqual(f.spinning, 0)
+        XCTAssertEqual(f.tasks, 0, "the task in a listed session stops with it")
         XCTAssertEqual(f.ramBytes, 1_592 * mb)
         XCTAssertEqual(f.blocker, "Claude has kept the Mac awake for 22 h")
         XCTAssertTrue(f.worthNotifying)
@@ -28,7 +29,7 @@ final class BatteryAlertTests: XCTestCase {
         XCTAssertEqual(n.kind, .batteryRunning)
         XCTAssertEqual(n.title, "Still running on battery")
         XCTAssertEqual(n.body, "On battery: 2 simulators, 1 Docker stack, 2 dev servers, 3 agent sessions and 2 MCP servers still running. "
-                       + "They hold \(Fmt.bytes(1_592 * mb)) of RAM. Claude has kept the Mac awake for 22 h.")
+                       + "Processes that can be stopped hold \(Fmt.bytes(1_592 * mb)) of RAM. Claude has kept the Mac awake for 22 h.")
         XCTAssertEqual(n.actions.map(\.id), [.reviewRunning])
         XCTAssertEqual(n.info["page"], "sessions")
         XCTAssertEqual(AppNotification.actions(for: .batteryRunning).map(\.id), [.reviewRunning])
@@ -57,6 +58,30 @@ final class BatteryAlertTests: XCTestCase {
         XCTAssertTrue(BatteryFindings.make(RunningState(items: [], problem: nil, docker: nil, at: now), unheldSimulators: 1, now: now).worthNotifying)
         XCTAssertEqual(BatteryFindings.list(["a"]), "a")
         XCTAssertEqual(BatteryFindings.list(["a", "b"]), "a and b")
+    }
+
+    func testATaskAloneIsNamedAndTheNoticeOpensWhatHoldsMost() {
+        var stuck = state
+        stuck.items = stuck.items.filter { $0.title == "less" }
+        stuck.items[0].process?.sessionID = nil   // its session is gone
+        stuck.items[0].process?.rssBytes = 1_200 * mb
+        let f = BatteryFindings.make(stuck, unheldSimulators: 0, now: now)
+        XCTAssertEqual(f.tasks, 1)
+        XCTAssertTrue(f.worthNotifying)
+        XCTAssertEqual(AppNotification.battery(f, environment: prod).body,
+                       "On battery: 1 agent task still running. Processes that can be stopped hold \(Fmt.bytes(1_200 * mb)) of RAM.")
+        XCTAssertEqual(f.page, .sessions)
+
+        XCTAssertEqual(BatteryFindings(stacks: 1, mcpServers: 3, blocker: "x").page, .mcp)
+        XCTAssertEqual(BatteryFindings(stacks: 2, devServers: 1).page, .docker)
+        XCTAssertEqual(BatteryFindings(devServers: 1, sessions: 1).page, .sessions, "a tie opens the first page")
+        let sims = BatteryFindings(simulators: 1)
+        XCTAssertNil(sims.page)
+        XCTAssertEqual(AppNotification.battery(sims, environment: prod).info, ["category": "simulators"])
+        let blocker = BatteryFindings(blocker: "Claude has kept the Mac awake for 3 h")
+        XCTAssertEqual(AppNotification.battery(blocker, environment: prod).info, [:], "opens the Overview")
+        XCTAssertEqual(AppNotification.battery(blocker, environment: prod).body,
+                       "On battery: something agents left running is still going. Claude has kept the Mac awake for 3 h.")
     }
 
     func testAtMostOnePerUnplugAndPerTwoHoursNothingOnPower() {
@@ -98,5 +123,46 @@ final class BatteryAlertTests: XCTestCase {
         enabled = false
         c.powerChanged(onBattery: true)
         XCTAssertFalse(c.isWaitingForRead, "battery alerts off")
+    }
+
+    func testLaunchingOnBatteryIsNotAnUnplugAndTheLimitOutlivesARelaunch() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let notifier = RecordingNotifier()
+        var saved: Date?
+        let c = BatteryController(store: store, enabled: { true }, recheckMinutes: { 30 }, environment: prod,
+                                  now: { self.now }, lastPost: now.addingTimeInterval(-3_600), lastPostChanged: { saved = $0 },
+                                  post: { notifier.post($0) })
+        store.onRunningApplied = { c.readLanded() }
+        defer { c.powerChanged(onBattery: false) }
+
+        c.powerChanged(onBattery: true)
+        XCTAssertFalse(c.isWaitingForRead, "the app started on battery: only the rechecks read")
+        XCTAssertTrue(c.gate.onBattery)
+        c.check()
+        XCTAssertFalse(c.isWaitingForRead, "a notice was posted an hour ago, before the relaunch")
+
+        let fresh = BatteryController(store: store, enabled: { true }, recheckMinutes: { 30 }, environment: prod,
+                                      now: { self.now }, lastPostChanged: { saved = $0 }, post: { notifier.post($0) })
+        store.onRunningApplied = { fresh.readLanded() }
+        defer { fresh.powerChanged(onBattery: false) }
+        fresh.powerChanged(onBattery: true)
+        fresh.check()
+        XCTAssertTrue(fresh.isWaitingForRead)
+        store.applyRunning(state)
+        XCTAssertEqual(notifier.posted.count, 1)
+        XCTAssertEqual(saved, now, "kept for the next launch")
+    }
+
+    func testAReadDroppedWhileProcessesAreOffDoesNotLeaveTheNoticeWaiting() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let c = BatteryController(store: store, enabled: { true }, recheckMinutes: { 30 }, environment: prod,
+                                  now: { self.now }, post: { _ in })
+        store.onRunningApplied = { c.readLanded() }
+        defer { c.powerChanged(onBattery: false) }
+        c.powerChanged(onBattery: false)
+        c.powerChanged(onBattery: true)
+        XCTAssertTrue(c.isWaitingForRead)
+        store.applyRunning(nil)
+        XCTAssertFalse(c.isWaitingForRead)
     }
 }

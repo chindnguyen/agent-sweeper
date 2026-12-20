@@ -15,6 +15,8 @@ struct BatteryFindings: Equatable {
     /// Tasks using a full CPU core.
     var spinning = 0
     var sessions = 0
+    /// Other tasks outside a listed session (stuck, no progress, still running).
+    var tasks = 0
     var mcpServers = 0
     /// RAM held by `safe` and `review` processes.
     var ramBytes: Int64 = 0
@@ -25,6 +27,8 @@ struct BatteryFindings: Equatable {
     static let blockerThreshold: TimeInterval = 2 * 3600
     /// Docker is not read in the background: its last answer counts only while this recent.
     static let dockerFreshness: TimeInterval = 3600
+    /// Simulators come from the last disk scan: they count only while it is this recent.
+    static let simulatorFreshness: TimeInterval = 3600
 
     /// SPEC §15.5: a spinning task, a Docker stack, an unheld booted simulator, ≥ 1 GB of RAM in
     /// what can be stopped, or a sleep blocker held over 2 h.
@@ -54,7 +58,8 @@ struct BatteryFindings: Equatable {
             case .session: f.sessions += 1
             case .devServer: f.devServers += 1
             case .mcpServer: f.mcpServers += 1
-            case .task, .sleepBlocker: break
+            case .task: f.tasks += 1
+            case .sleepBlocker: break
             }
         }
         f.ramBytes = RunningState(items: stoppable.filter { $0.process != nil }, problem: nil, docker: nil, at: now).reclaimableBytes
@@ -71,6 +76,7 @@ struct BatteryFindings: Equatable {
         if spinning > 0 { out.append(spinning == 1 ? L("1 task using a full CPU core") : L("\(spinning) tasks using a full CPU core")) }
         if devServers > 0 { out.append(devServers == 1 ? L("1 dev server") : L("\(devServers) dev servers")) }
         if sessions > 0 { out.append(sessions == 1 ? L("1 agent session") : L("\(sessions) agent sessions")) }
+        if tasks > 0 { out.append(tasks == 1 ? L("1 agent task") : L("\(tasks) agent tasks")) }
         if mcpServers > 0 { out.append(mcpServers == 1 ? L("1 MCP server") : L("\(mcpServers) MCP servers")) }
         return out
     }
@@ -80,11 +86,21 @@ struct BatteryFindings: Equatable {
         return L("\(parts.dropLast().joined(separator: ", ")) and \(parts[parts.count - 1])")
     }
 
-    /// The page "Review…" opens: the one holding what triggered the notice.
-    var page: RunningPage {
-        if stacks > 0 && spinning == 0 && devServers == 0 && sessions == 0 && mcpServers == 0 { return .docker }
-        if devServers > 0 && sessions == 0 && spinning == 0 { return .dev }
-        return .sessions
+    /// The Running page "Review…" opens: the one holding most of what was listed. Nil when only
+    /// simulators or a sleep blocker were found: they are not on a Running page.
+    var page: RunningPage? {
+        let rows: [(RunningPage, Int)] = [(.sessions, sessions + tasks + spinning), (.mcp, mcpServers),
+                                          (.dev, devServers), (.docker, stacks)]
+        guard let best = rows.max(by: { $0.1 < $1.1 }), best.1 > 0 else { return nil }
+        return rows.first { $0.1 == best.1 }?.0   // ties go to the first page of the sidebar
+    }
+
+    /// What a click on the notice opens: `page` for a Running page, else `category` for the
+    /// Simulators page, else the Overview (where the sleep blocker line is).
+    var info: [String: String] {
+        if let page { return ["page": page.rawValue] }
+        if simulators > 0 { return ["category": Category.simulators.rawValue] }
+        return [:]
     }
 }
 
@@ -95,6 +111,11 @@ struct BatteryAlertGate: Equatable {
     private(set) var onBattery = false
     private(set) var postedThisUnplug = false
     private(set) var lastPost: Date?
+
+    init(lastPost: Date? = nil) { self.lastPost = lastPost }
+
+    /// The power source when the app starts: launching on battery is not an unplug.
+    mutating func start(onBattery battery: Bool) { onBattery = battery }
 
     /// Returns true when the Mac just switched to battery.
     @discardableResult
@@ -124,15 +145,15 @@ extension AppNotification {
     static func battery(_ f: BatteryFindings, environment env: AppEnvironment) -> AppNotification {
         var body: [String] = []
         let parts = f.parts
-        if !parts.isEmpty { body.append(L("On battery: \(BatteryFindings.list(parts)) still running.")) }
-        if f.ramBytes > 0 { body.append(L("They hold \(Fmt.bytes(f.ramBytes)) of RAM.")) }
+        if parts.isEmpty { body.append(L("On battery: something agents left running is still going.")) }
+        else { body.append(L("On battery: \(BatteryFindings.list(parts)) still running.")) }
+        if f.ramBytes > 0 { body.append(L("Processes that can be stopped hold \(Fmt.bytes(f.ramBytes)) of RAM.")) }
         if let b = f.blocker { body.append(b + ".") }
-        if body.isEmpty { body.append(L("On battery: something agents left running is still going.")) }
         return AppNotification(id: batteryID, kind: .batteryRunning,
                                title: devTitle(L("Still running on battery"), env),
                                body: body.joined(separator: " "),
                                actions: [Action(id: .reviewRunning, title: L("Review…"), prominent: true)],
-                               info: ["page": f.page.rawValue])
+                               info: f.info)
     }
 }
 
@@ -141,8 +162,10 @@ extension AppNotification {
 /// source is fed in by the app (`PowerSourceWatcher`), so tests drive it directly.
 @MainActor
 final class BatteryController {
-    private(set) var gate = BatteryAlertGate()
+    private(set) var gate: BatteryAlertGate
     private var pending = false
+    /// The first power reading comes from the app's start, not from an unplug.
+    private var started = false
     private var timer: Timer?
     private let store: SweeperStore
     private let enabled: () -> Bool
@@ -150,9 +173,15 @@ final class BatteryController {
     private let environment: AppEnvironment
     private let post: (AppNotification) -> Void
     private let now: () -> Date
+    private let lastPostChanged: (Date) -> Void
 
+    /// `lastPost` and `lastPostChanged` keep the 2-hour limit across launches.
     init(store: SweeperStore, enabled: @escaping () -> Bool, recheckMinutes: @escaping () -> Int,
-         environment: AppEnvironment, now: @escaping () -> Date = Date.init, post: @escaping (AppNotification) -> Void) {
+         environment: AppEnvironment, now: @escaping () -> Date = Date.init,
+         lastPost: Date? = nil, lastPostChanged: @escaping (Date) -> Void = { _ in },
+         post: @escaping (AppNotification) -> Void) {
+        self.gate = BatteryAlertGate(lastPost: lastPost)
+        self.lastPostChanged = lastPostChanged
         self.store = store
         self.enabled = enabled
         self.recheckMinutes = recheckMinutes
@@ -164,7 +193,15 @@ final class BatteryController {
     var isWaitingForRead: Bool { pending }
 
     func powerChanged(onBattery: Bool) {
-        let unplugged = gate.powerChanged(onBattery: onBattery)
+        let unplugged: Bool
+        if started {
+            unplugged = gate.powerChanged(onBattery: onBattery)
+        } else {
+            // Launched on battery (login, a relaunch after an update): only the rechecks run.
+            started = true
+            gate.start(onBattery: onBattery)
+            unplugged = false
+        }
         guard onBattery else {
             timer?.invalidate()
             timer = nil
@@ -202,11 +239,15 @@ final class BatteryController {
     func readLanded() {
         guard pending else { return }
         pending = false
-        guard enabled(), store.runningEnabled, gate.mayPost(now: now()) else { return }
-        let unheld = store.scan(.simulators).items.filter { $0.simulator?.isUnheld == true }.count
-        let findings = BatteryFindings.make(store.running, unheldSimulators: unheld, now: now())
+        guard enabled(), store.runningEnabled, let running = store.running, gate.mayPost(now: now()) else { return }
+        // The simulator list comes from the last disk scan: an old one may name simulators shut down since.
+        let scanFresh = store.lastScan.map { now().timeIntervalSince($0) <= BatteryFindings.simulatorFreshness } ?? false
+        let unheld = scanFresh ? store.scan(.simulators).items.filter { $0.simulator?.isUnheld == true }.count : 0
+        let findings = BatteryFindings.make(running, unheldSimulators: unheld, now: now())
         guard findings.worthNotifying else { return }
         post(AppNotification.battery(findings, environment: environment))
-        gate.didPost(now: now())
+        let t = now()
+        gate.didPost(now: t)
+        lastPostChanged(t)
     }
 }
