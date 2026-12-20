@@ -4,6 +4,8 @@ Source: the "Agent Sweeper — GUI" canvas on claude.ai (private). The markup of
 
 Style: **console**: near-black background, amber accent, monospaced labels, small corner radii, uppercase mono status labels. In SwiftUI: build the interface from the tokens below, never from default system colors.
 
+**Dark contrast.** The dark values are lighter than the original artboards: body text (`text`, `body`, `secondary`, `muted`) stays at 4.5:1 or more on every background it sits on (`muted` on `accentSoft` included), `faint` and the switch/checkbox outlines (`control`) stay visible on `surface`, and cards (`surface`), rules (`line`) and borders step up from `bg` so groups read as groups. Where the artboards differ, the tokens here win.
+
 ## 1. Color tokens
 
 Every color comes from `Palette` in `Sources/Design/Theme.swift`.
@@ -12,35 +14,35 @@ Every color comes from `Palette` in `Sources/Design/Theme.swift`.
 |---|---|---|---|
 | `outer` | `#05060A` | `#E9E6DE` | Outer background (mockups only) |
 | `bg` | `#0B0C10` | `#F7F6F2` | Main content background |
-| `panel` | `#0E1016` | `#F0EEE8` | Title bar, table headers |
+| `panel` | `#12141B` | `#F0EEE8` | Title bar, table headers |
 | `sidebar` | `#161922` | `#F0EEE8` | Sidebar of the main window, tab column of the Settings popup |
-| `surface` | `#101218` | `#FFFFFF` | Cards, groups, sheets, menus |
-| `line` | `#161922` | `#ECEAE3` | Rules inside tables/groups |
-| `border` | `#1E212B` | `#E2DFD6` | Card borders |
-| `control` | `#2A2E3A` | `#D3CFC4` | Button and input borders |
-| `faint` | `#4A4F5C` | `#B5B1A6` | Separators between meta items, the used part of the disk bar, dashed border of unselectable checkboxes |
-| `text` | `#E4E2DA` | `#1C1B18` | Primary text |
-| `body` | `#C9C7BE` | `#3D3B35` | Body text |
-| `secondary` | `#9A9890` | `#6B6960` | Secondary text |
-| `muted` | `#85837B` | `#75736A` | Mono labels, column headers |
+| `surface` | `#14161D` | `#FFFFFF` | Cards, groups, sheets, menus |
+| `line` | `#22252F` | `#ECEAE3` | Rules inside tables/groups |
+| `border` | `#2C303B` | `#E2DFD6` | Card borders |
+| `control` | `#474C59` | `#D3CFC4` | Button and input borders |
+| `faint` | `#666C7A` | `#B5B1A6` | Separators between meta items, the used part of the disk bar, dashed border of unselectable checkboxes |
+| `text` | `#E8E6DE` | `#1C1B18` | Primary text |
+| `body` | `#D2D0C7` | `#3D3B35` | Body text |
+| `secondary` | `#AEACA4` | `#6B6960` | Secondary text |
+| `muted` | `#9C9A92` | `#75736A` | Mono labels, column headers |
 | `accent` | `#F5A524` | `#A25E00` | Text, borders, icons and links in the accent color, selected item, checkboxes |
 | `accentFill` | `#F5A524` | `#F5A524` | Fill of the primary button, checkboxes, switches and progress bars |
-| `accentSoft` | `#352D22` | `#F1E1C5` | Background of the selected sidebar item |
-| `accentFillDisabled` | `#2A2618` | `#EFE6D4` | Disabled primary button (sheet with an unticked gate) |
+| `accentSoft` | `#3D3324` | `#F1E1C5` | Background of the selected sidebar item |
+| `accentFillDisabled` | `#332D1C` | `#EFE6D4` | Disabled primary button (sheet with an unticked gate) |
 | `accentHover` | `#FFC765` | `#7A4700` | |
-| `accentBg` | `#17140C` | `#FDF1DC` | Background of the selected item, ticked rows, branch chips |
-| `accentBorder` | `#3A3320` | `#EBC98A` | |
+| `accentBg` | `#211B10` | `#FDF1DC` | Background of the selected item, ticked rows, branch chips |
+| `accentBorder` | `#5A4A28` | `#EBC98A` | |
 | `onAccent` | `#0B0C10` | `#0B0C10` | Text on `accentFill` and `dangerFill` |
-| `hover` | `#FFFFFF` alpha .04 | `#1C1B18` alpha .04 | Wash over table rows and group headers under the mouse |
-| `safe` / `safeBg` | `#7BD88F` / `#0F1F14` | `#2E7D46` / `#E5F2E8` | SAFE label |
-| `review` / `reviewBg` | `#E6C84F` / `#1F1B0C` | `#8A5A00` / `#FBF0D6` | TO REVIEW label, warnings |
-| `keep` / `keepBg` | `#9A9890` / `#161922` | `#6B6960` / `#ECEAE3` | KEPT label |
+| `hover` | `#FFFFFF` alpha .06 | `#1C1B18` alpha .04 | Wash over table rows and group headers under the mouse |
+| `safe` / `safeBg` | `#7BD88F` / `#132A1B` | `#2E7D46` / `#E5F2E8` | SAFE label |
+| `review` / `reviewBg` | `#E6C84F` / `#2A2411` | `#8A5A00` / `#FBF0D6` | TO REVIEW label, warnings |
+| `keep` / `keepBg` | `#AEACA4` / `#252833` | `#6B6960` / `#ECEAE3` | KEPT label |
 | `danger` | `#FF6B6B` | `#C9372C` | Permanent deletion, critical |
 | `dangerFill` | `#FF6B6B` | `#FF6B6B` | Fill of the danger button |
-| `dangerFillDisabled` | `#3A2326` | `#F1D3D0` | Disabled danger button |
-| `dangerSheetBg` / `dangerSheetBorder` / `dangerSheetLine` | `#140D0E` / `#4A2326` / `#2A1C1E` | `#FCF1F0` / `#EDBDB8` / `#F3DAD7` | Box of a destructive sheet, critical banners |
-| `warnBannerBg` | `#17150C` | `#FDF6E3` | Warning banner (review-tinted) |
-| `infoBannerBg` / `infoBannerBorder` | `#0D1710` / `#1E3324` | `#EEF6F0` / `#C7E1CE` | Info banner (safe-tinted) |
+| `dangerFillDisabled` | `#45282B` | `#F1D3D0` | Disabled danger button |
+| `dangerSheetBg` / `dangerSheetBorder` / `dangerSheetLine` | `#1A1012` / `#6A3034` / `#3A2427` | `#FCF1F0` / `#EDBDB8` / `#F3DAD7` | Box of a destructive sheet, critical banners |
+| `warnBannerBg` | `#1F1B0E` | `#FDF6E3` | Warning banner (review-tinted) |
+| `infoBannerBg` / `infoBannerBorder` | `#112016` / `#2C4E36` | `#EEF6F0` / `#C7E1CE` | Info banner (safe-tinted) |
 | `scrim` | black alpha .6 | `#1C1B18` alpha .35 | Dim behind a sheet |
 | `shadow` | black alpha .6 | black alpha .18 | Shadows |
 | `knob` | `#E4E2DA` | `#FFFFFF` | Knob of the pill switch |
@@ -68,7 +70,7 @@ Corner radius: cards/groups/sheets 4px, buttons/chips/labels 3px, switches pill-
 
 ## 4. Components
 
-- **Sidebar** (by default just wide enough that the longest name and the widest size are not cut, in the current language and font, at least 240px; drag the right edge to resize between 200 and 380px, double-click the edge to go back to the default width; a dragged width is remembered): the logo lockup (28px mark, its left edge aligned with the icon column of the rows below, 10px from the text like the rows, + the `agent/sweeper` wordmark, see §6; clicking it goes to the Overview, pointing-hand cursor; the version number, mono 10 `muted`, right-aligned with the numbers column, for example "v1.0.0"; on hover the text turns `accent` and underlined, tooltip "What's new in Agent Sweeper <version>", click opens the changelog page), "Overview", the mono label "CATEGORIES", the 6 categories with an icon + right-aligned numbers; then the mono label "YOUR FILES" with the 2 categories Installers and Screenshots (§8); the selected item has an `accentSoft` background; its icon, name and numbers keep their usual colors (no solid fill, no dark text). Every name has the same size 13; long names are cut with "…", never shrunk. A category being scanned shows a spinner instead of its numbers. At the bottom: "Settings", then the startup disk (name, a still LIVE dot while live readings run, "X free"; a bar that turns red below the warning threshold) + the mono line "975/995 GB · DATA 51 GB free" and, when ≥ 100 MB, "+X macOS can free".
+- **Sidebar** (by default just wide enough that the longest name and the widest size are not cut, in the current language and font, at least 240px; drag the right edge to resize between 200 and 380px, double-click the edge to go back to the default width; a dragged width is remembered): the logo lockup (28px mark, its left edge aligned with the icon column of the rows below, 10px from the text like the rows, + the `agent/sweeper` wordmark, see §6; clicking it goes to the Overview, pointing-hand cursor; the version number, mono 10 `muted`, right-aligned with the numbers column, for example "v1.0.0"; on hover the text turns `accent` and underlined, tooltip "What's new in Agent Sweeper <version>", click opens the changelog page), "Overview", the mono label "CATEGORIES", the 6 categories with an icon + right-aligned numbers; then the mono label "YOUR FILES" with the 2 categories Installers and Screenshots (§8); the selected item has an `accentSoft` background; its icon, name and numbers keep their usual colors (no solid fill, no dark text). Every name has the same size 13; long names are cut with "…", never shrunk. A category being scanned shows a spinner instead of its numbers. At the bottom: "Settings" with, on the same row at its right, the appearance switch (three icon buttons in a `border` outline: Match system `circle.lefthalf.filled`, Light `sun.max`, Dark `moon`; the chosen one on a `control` fill with a `text` icon, the others `muted`; tooltips "Match system" / "Light" / "Dark"; same setting as Settings › Appearance, applied at once), then the startup disk (name, a still LIVE dot while live readings run, "X free"; a bar that turns red below the warning threshold) + the mono line "975/995 GB · DATA 51 GB free" and, when ≥ 100 MB, "+X macOS can free".
 - **Content column**: header, table and action bar at most 1200pt wide, centered when the window is wider (fullscreen), 24px margins. Space from header to content: 28px on the Overview, 24px on category pages (bottom 20/16px).
 - **Page header**: title + secondary line (ellipsis), the segmented filter Safe / To review / Kept / All (with counts), the "Group by" menu, the Rescan button (outline button: `accent` border and text, so it stands out a little from the gear), and **always a Settings (gear) button at the far right on every page** (Overview, every category, including a category page that is off). Never wraps.
 - **Group card**: the group checkbox sits in a 40px column, aligned with the rows' checkboxes; then the repo/folder/app icon, the name + branch chip + a status label when the whole group is kept for one short reason ("Claude is open", a `keep` label right next to the name), the meta line (mono path · provider icon (GitHub / GitLab / Bitbucket, otherwise a generic icon) + only the repo name ↗, the full remote on hover · Reveal in Finder). Links in the meta line use the `body` tone and brighten to `text` on hover; the branch chip has a `control` background and `body` text; accent is kept for the group icon and things that need attention. On the right, the count/size of the rows the current filter shows (Simulators and Git worktrees: count · size, e.g. "22 simulators · 61.3 GB", "45 worktrees · 52.1 GB"; other pages: the size), so the header always adds up to the rows below it on every page; the sidebar and category cards show the total size + tier labels as counts ("42 safe", "6 kept"), and a chevron at the right edge (down when open, right when collapsed). Clicking any empty part of the header expands/collapses it. Inside is the table: 40px checkbox column, name + reason line, size (right-aligned), last used, safety, a small chevron at the right edge of each row. Git worktree table: name + branch, status, size, idle (sorted by idle by default), safety; a worktree without a branch has no secondary line (the status is not repeated). Last line of a group: a summary of the hidden part ("+16 more simulators"), indented to the name column. When the filter hides items of the group, one more line says what and how much, by tier, in `faint` ("Not shown here: 7 kept · 57.6 GB"), followed by a "Show all" link in `accent` that switches the page to All. A context group (all kept, shown under Safe / To review) shows every row and has no such line.

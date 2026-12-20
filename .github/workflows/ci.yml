@@ -28,4 +28,13 @@ jobs:
       - name: Generate the Xcode project
         run: xcodegen generate
       - name: Test
-        run: xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper CODE_SIGNING_ALLOWED=NO
+        # The snapshot tests render every screen (dark/light, EN/VI) into this folder.
+        run: xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper CODE_SIGNING_ALLOWED=NO TEST_RUNNER_SNAPSHOT_DIR="$RUNNER_TEMP/snapshots"
+      - name: Upload the snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshots
+          path: ${{ runner.temp }}/snapshots
+          if-no-files-found: ignore
+          retention-days: 14

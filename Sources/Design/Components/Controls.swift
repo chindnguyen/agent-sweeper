@@ -212,7 +212,7 @@ struct SweepButtonStyle: ButtonStyle {
     private var foreground: Color {
         switch kind {
         case .primary: return isEnabled ? p.onAccent : p.muted
-        case .danger: return isEnabled ? p.onAccent : p.onAccent.opacity(0.55)
+        case .danger: return isEnabled ? p.onAccent : p.muted
         case .secondary: return isEnabled ? p.text : p.muted
         case .outline: return isEnabled ? p.accent : p.muted
         case .ghost: return p.accent
