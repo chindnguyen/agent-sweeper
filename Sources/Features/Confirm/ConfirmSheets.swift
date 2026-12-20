@@ -86,6 +86,11 @@ struct BulkConfirmView: View {
         SheetChrome(width: 580) {
             SheetHeader(title: L("Clean \(n) item\(n == 1 ? "" : "s") · \(Fmt.bytes(model.totalBytes))?"),
                         subtitle: L("Each item is checked again right before cleaning: anything just used, or whose app is open, is skipped."))
+            HStack(spacing: 8) {
+                Image(systemName: "arrow.down.circle").font(.system(size: 13)).foregroundColor(p.safe)
+                Text(model.reclaimLine).font(Typo.bodySemibold).foregroundColor(p.safe)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 ForEach(model.bulkSections(home: home, folderHints: mergedHints(scans), repos: mergedRepos(scans))) { section in
                     let tinted = section.consequence == .trash

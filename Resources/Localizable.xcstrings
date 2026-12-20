@@ -12742,6 +12742,39 @@
           }
         }
       }
+    },
+    "You'll get back about %@ now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ ngay."
+          }
+        }
+      }
+    },
+    "You'll get back about %@ when you empty the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ khi dọn Thùng rác."
+          }
+        }
+      }
+    },
+    "You'll get back about %@ now, %@ more when you empty the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ ngay, thêm %@ khi dọn Thùng rác."
+          }
+        }
+      }
     }
   },
   "version": "1.0"
