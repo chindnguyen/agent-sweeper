@@ -47,6 +47,10 @@ struct CategoryPageView: View {
                 if let why = scan.problem {
                     Banner(kind: .danger, text: why + " " + L("Rescan to try again."))
                 }
+                PageSummaryView(state: PageSummaryBuilder.build(category: category, items: scan.items, scanning: pending,
+                                                                history: store.history, now: store.now())) { action in
+                    store.applySummaryAction(action, in: category)
+                }
                 if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
                 if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
                 if groups.isEmpty && pending {
