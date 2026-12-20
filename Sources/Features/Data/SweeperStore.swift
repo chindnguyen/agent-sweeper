@@ -582,8 +582,11 @@ final class SweeperStore: ObservableObject {
         }
     }
 
-    private func finishShutdown(_ outcomes: [ExecutionOutcome]) {
+    func finishShutdown(_ outcomes: [ExecutionOutcome]) {
         isCleaning = false
+        // A newer result: the share card of an earlier clean makes way for the shutdown banner, and
+        // must not take that banner with it when the scan after it finishes.
+        share = nil
         report = CleanReport(outcomes: outcomes, shutdown: true)
         rescan(only: [.simulators])
     }

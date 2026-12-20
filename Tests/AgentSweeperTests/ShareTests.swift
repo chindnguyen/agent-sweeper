@@ -111,6 +111,16 @@ final class ShareTests: XCTestCase {
         XCTAssertNil(s.report, "the banner it stood in for goes with it")
     }
 
+    func testShutdownResultReplacesTheCard() {
+        let s = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        s.finishClean(sample(), freeBefore: nil)
+        XCTAssertNotNil(s.share)
+        s.finishShutdown([outcome(.simulators, 0, action: .simctlShutdown(udid: "U"))])
+        XCTAssertNil(s.share)
+        s.apply(.completed(Date()))          // the simulators rescan
+        XCTAssertNotNil(s.report, "the shutdown banner stays")
+    }
+
     func testUnder5GBOrSwitchedOffKeepsTheBanner() {
         let s = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
         s.finishClean([outcome(.caches, 2 * gb)], freeBefore: nil)
