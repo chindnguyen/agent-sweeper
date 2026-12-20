@@ -160,7 +160,8 @@ final class RunningScannerTests: XCTestCase {
         var o = ScanJSON.runningOptions(d, domain: suite)
         XCTAssertTrue(o.enabled)
         XCTAssertEqual(o.settings, RunningSettings())
-        XCTAssertNil(d.object(forKey: SettingsKey.processesEnabled), "reading never writes")
+        // Registered defaults are visible from every suite: check what was stored.
+        XCTAssertNil(d.persistentDomain(forName: suite)?[SettingsKey.processesEnabled], "reading never writes")
         d.set(false, forKey: SettingsKey.processesEnabled)
         d.set(500, forKey: SettingsKey.processesIdleHours)
         d.set(1, forKey: SettingsKey.processesStuckMinutes)
