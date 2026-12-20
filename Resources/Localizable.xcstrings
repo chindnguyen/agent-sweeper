@@ -12368,6 +12368,105 @@
           }
         }
       }
+    },
+    "Project folder is gone · 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục project đã mất · 1 container"
+          }
+        }
+      }
+    },
+    "Project folder is gone · %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục project đã mất · %@ container"
+          }
+        }
+      }
+    },
+    "Project folder can't be checked (drive not connected?) · 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được thư mục project (ổ chưa cắm?) · 1 container"
+          }
+        }
+      }
+    },
+    "Project folder can't be checked (drive not connected?) · %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được thư mục project (ổ chưa cắm?) · %@ container"
+          }
+        }
+      }
+    },
+    "Running · tied to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy · thuộc %@"
+          }
+        }
+      }
+    },
+    "%@ · tied to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · thuộc %2$@"
+          }
+        }
+      }
+    },
+    "Running %@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ phút"
+          }
+        }
+      }
+    },
+    "Running %@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ giờ"
+          }
+        }
+      }
+    },
+    "Running %@ days": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ ngày"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
