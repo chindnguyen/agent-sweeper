@@ -30,37 +30,57 @@ a{color:#F5A524;text-decoration:none}a:hover{color:#FFC765}
 .tg::after{content:"";position:absolute;top:2px;left:16px;width:16px;height:16px;border-radius:50%;background:#E4E2DA}
 </style>
 </helmet>
-<div style="width:1420px;height:920px;box-sizing:border-box;padding:24px;background:#05060A;display:grid;grid-template-columns:640px 708px;gap:24px;align-content:start">
+<div style="width:1420px;height:1240px;box-sizing:border-box;padding:24px;background:#05060A;display:grid;grid-template-columns:640px 708px;gap:24px;align-content:start">
 
 <!-- Column 1: in the app -->
 <div style="display:flex;flex-direction:column;gap:12px">
-<span class="lab">A · Overview, right after a clean: a "Reclaimed" card instead of the result banner</span>
-<div class="card" style="padding:18px 20px;display:flex;flex-direction:column;gap:14px;box-shadow:0 0 0 1px #3A2E12">
-<div style="display:flex;align-items:flex-start;gap:14px">
-<svg width="22" height="22" viewBox="0 0 16 16" fill="none" stroke="#7BD88F" stroke-width="1.6" aria-hidden="true" style="flex:none;margin-top:4px"><circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.2"/></svg>
-<div style="display:flex;flex-direction:column;gap:2px;min-width:0">
-<span class="sub">Just cleaned 214 items · 0 skipped · 0 errors</span>
-<span style="font-size:30px;font-weight:700;letter-spacing:-.5px">Reclaimed 63.2 GB</span>
-<span style="font-size:13px;color:#C9C7BE">from data AI coding agents left behind · free on External: 84 → <b style="color:#7BD88F">147 GB</b></span>
+<span class="lab">A0 · While a manual clean runs: progress card at the top of the page (the confirmation closes)</span>
+<div style="background:#17140C;border-radius:4px;box-shadow:0 0 0 1px #3A3320;padding:16px 20px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;align-items:center;gap:8px">
+<svg width="11" height="11" viewBox="0 0 16 16" fill="none" stroke="#F5A524" stroke-width="2" aria-hidden="true"><path d="M8 1.5a6.5 6.5 0 1 1-6.5 6.5"/></svg>
+<span class="ml" style="color:#F5A524">Cleaning… · 132 of 404</span>
+<span style="margin-left:auto;font-size:12px;color:#9A9890">128 cleaned · 4 skipped · 0 errors</span>
 </div>
-<button class="btn gh" aria-label="Close" style="margin-left:auto">✕</button>
+<span style="font-size:24px;font-weight:700">Cleaned 61.4 GB <span style="color:#9A9890">of 176 GB</span></span>
+<div style="height:6px;border-radius:2px;background:#1E212B;overflow:hidden"><div style="width:33%;height:100%;background:#F5A524"></div></div>
+<div style="display:flex;align-items:center;gap:6px;font-size:12px">
+<span style="color:#9A9890">Now:</span><span class="mono" style="font-size:11px;color:#C9C7BE">Git worktrees · fervent-wu</span>
+<span style="margin-left:auto;font-size:11.5px;color:#85837B">Each item is checked again first; anything just used is skipped.</span>
 </div>
-<div style="display:flex;gap:2px;height:8px;border-radius:2px;overflow:hidden">
-<span class="seg" style="flex:41;background:#F5A524"></span><span class="seg" style="flex:12;background:rgba(245,165,36,.65)"></span><span class="seg" style="flex:8;background:rgba(245,165,36,.4)"></span><span class="seg" style="flex:2.2;background:rgba(245,165,36,.25)"></span>
+</div>
+<span class="note">From "Clean" in the confirmation until the Executor returns, in place of the result (also on a category page). Accent tint (<span class="mono">accentBg</span> / <span class="mono">accentBorder</span>): work in progress. Bar = items finished / items confirmed. Then it becomes the usual result banner, or card A when ≥ 5 GB was reclaimed.</span>
+
+<span class="lab" style="margin-top:12px">A · Overview, right after a clean: a "Reclaimed" result panel instead of the result banner</span>
+<div style="background:#0D1710;border-radius:4px;box-shadow:0 0 0 1px #1E3324;display:flex;flex-direction:column;margin-bottom:8px">
+<div style="padding:16px 20px;display:flex;flex-direction:column;gap:12px">
+<div style="display:flex;flex-direction:column;gap:6px">
+<div style="display:flex;align-items:center;gap:8px">
+<svg width="12" height="12" viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7.5" fill="#7BD88F"/><path d="M5 8.2l2 2 4-4.2" stroke="#0D1710" stroke-width="1.8" fill="none"/></svg>
+<span class="ml" style="color:#7BD88F">Cleanup done · 23:25</span>
+<button class="btn gh" aria-label="Close" style="margin-left:auto;padding:0 4px">✕</button>
+</div>
+<span style="font-size:30px;font-weight:700;letter-spacing:-.5px">Reclaimed <span style="color:#7BD88F">63.2 GB</span></span>
+<span style="font-size:13px;color:#C9C7BE">214 cleaned · 0 skipped · 0 errors · free on Macintosh HD: 84 → <b style="color:#7BD88F">147 GB</b></span>
+</div>
+<div style="display:flex;gap:2px;height:6px;border-radius:2px;overflow:hidden">
+<span class="seg" style="flex:41;background:#C3D46A;height:6px"></span><span class="seg" style="flex:12;background:#A78BFA;height:6px"></span><span class="seg" style="flex:8;background:#3CC6B8;height:6px"></span><span class="seg" style="flex:2.2;background:#5B9CF6;height:6px"></span>
 </div>
 <div style="display:flex;flex-wrap:wrap;gap:6px">
-<span class="chip">Git worktrees 41.0 GB</span><span class="chip">Simulators 12.0 GB</span><span class="chip">Caches 8.0 GB</span><span class="chip">DerivedData 2.2 GB</span>
+<span class="chip" style="background:#2A2E3A">Git worktrees 41.0 GB</span><span class="chip" style="background:#2A2E3A">iOS Simulators 12.0 GB</span><span class="chip" style="background:#2A2E3A">Caches &amp; downloads 8.0 GB</span><span class="chip" style="background:#2A2E3A">Xcode build cache 2.2 GB</span>
 </div>
-<div style="display:flex;align-items:center;gap:8px;border-top:1px solid #161922;padding-top:14px">
-<span style="font-size:13px;color:#C9C7BE">Show your teammates?</span>
+</div>
+<div style="border-top:1px solid #1E3324;padding:12px 20px;display:flex;align-items:center;gap:8px">
+<div style="display:flex;flex-direction:column;gap:2px">
+<span style="font-size:13px;font-weight:600">Show your teammates?</span>
+<span class="sub" style="font-size:11.5px">Total since you started: <b style="color:#E4E2DA">214 GB</b> over 9 cleanups · <a href="#">Don't suggest sharing again</a></span>
+</div>
 <span style="margin-left:auto"></span>
 <button class="btn sec">Copy</button>
 <button class="btn sec">Save image…</button>
 <button class="btn pri"><svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M8 10V2M5 5l3-3 3 3M3 9v5h10V9"/></svg>Share…</button>
 </div>
-<span class="sub" style="font-size:11.5px">Total since you started: <b style="color:#E4E2DA">214 GB</b> over 9 cleanups · <a href="#">Don't suggest sharing again</a></span>
 </div>
-<span class="note">Shown when a manual clean reclaims ≥ 5 GB (not for automatic cleaning; the Dev build says "Dry run"). The card sits at the top of Overview until closed, the app is left, or the next scan finishes. "Share…" opens the macOS share sheet (X, Messages, Mail, AirDrop…) with image B + text C; "Copy" copies text C with the link; "Save image…" saves B as PNG. Nothing is sent unless the user clicks. Under 5 GB it stays the usual result banner.</span>
+<span class="note">Kept apart from the hero below it: a tinted result panel (<span class="mono">infoBannerBg</span> / <span class="mono">infoBannerBorder</span>) with a mono status line, the number in <span class="mono">safe</span>, a thinner bar and 8pt more space under it; the hero stays neutral <span class="mono">surface</span>. Shown when a manual clean reclaims ≥ 5 GB (not for automatic cleaning; the Dev build adds a DRY RUN tag and shows the free space the clean would give). Stays until closed, the app quits, or the scan after the clean's own rescan finishes. "Share…" opens the macOS share menu with image B + text C; "Copy" copies text C; "Save image…" saves B as PNG. Nothing is sent unless the user clicks. "on your first cleanup" when it is the first.</span>
 
 <span class="lab" style="margin-top:12px">C · Text that is copied / shared (in the app's language)</span>
 <div class="card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px">
@@ -112,7 +132,7 @@ a{color:#F5A524;text-decoration:none}a:hover{color:#FFC765}
 
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1420,"height":920}}'>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1420,"height":1240}}'>
 class Component extends DCLogic {
 renderVals() { return {}; }
 }

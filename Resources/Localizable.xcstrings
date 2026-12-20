@@ -12468,17 +12468,6 @@
         }
       }
     },
-    "Just cleaned %@ items · %@ skipped · %@ errors": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Vừa dọn %@ mục · bỏ qua %@ · %@ lỗi"
-          }
-        }
-      }
-    },
     "Dry run": {
       "extractionState": "manual",
       "localizations": {
@@ -12497,28 +12486,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đã lấy lại %@"
-          }
-        }
-      }
-    },
-    "from data AI coding agents left behind · free on %@:": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "từ dữ liệu các AI coding agent bỏ lại · trống trên %@:"
-          }
-        }
-      }
-    },
-    "from data AI coding agents left behind": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "từ dữ liệu các AI coding agent bỏ lại"
           }
         }
       }
@@ -12662,6 +12629,116 @@
           "stringUnit": {
             "state": "translated",
             "value": "Khi một lần dọn lấy lại từ 5 GB · không gì được gửi tự động"
+          }
+        }
+      }
+    },
+    "Cleanup done · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dọn xong · %@"
+          }
+        }
+      }
+    },
+    "Reclaimed": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lấy lại"
+          }
+        }
+      }
+    },
+    "%@ cleaned · %@ skipped · %@ errors": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn %@ · bỏ qua %@ · %@ lỗi"
+          }
+        }
+      }
+    },
+    "free on %@:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trống trên %@:"
+          }
+        }
+      }
+    },
+    "on your first cleanup": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trong lần dọn đầu tiên"
+          }
+        }
+      }
+    },
+    "Cleaning… · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dọn… · %@ / %@"
+          }
+        }
+      }
+    },
+    "Cleaned": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dọn"
+          }
+        }
+      }
+    },
+    "of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trên %@"
+          }
+        }
+      }
+    },
+    "Now:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang xử lý:"
+          }
+        }
+      }
+    },
+    "Each item is checked again first; anything just used is skipped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi mục được kiểm tra lại trước; mục nào vừa được dùng sẽ bỏ qua."
           }
         }
       }

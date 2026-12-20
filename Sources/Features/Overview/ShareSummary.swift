@@ -29,6 +29,8 @@ struct ShareSummary: Equatable {
     var lifetimeRuns: Int
     /// Dev build: nothing was really removed (the card says "Dry run").
     var dryRun: Bool
+    /// When the Executor returned ("Cleanup done · 23:25").
+    var date = Date()
 
     /// A manual clean shows the card from 5 GB reclaimed (SPEC §9.3).
     static let threshold: Int64 = 5_000_000_000
@@ -38,7 +40,8 @@ struct ShareSummary: Equatable {
     /// The card for a manual clean, or nil when it stays the usual result banner: automatic runs,
     /// simulator shutdowns and cleans under 5 GB.
     static func make(outcomes: [ExecutionOutcome], trigger: Trigger,
-                     before: DiskStatus?, after: DiskStatus?, history: [HistoryEntry]) -> ShareSummary? {
+                     before: DiskStatus?, after: DiskStatus?, history: [HistoryEntry],
+                     now: Date = Date()) -> ShareSummary? {
         guard trigger == .manual else { return nil }
         let done = outcomes.filter { $0.result == .done && $0.item.action?.kind != .simctlShutdown }
         let bytes = done.reduce(Int64(0)) { $0 + max(0, $1.item.bytes ?? 0) }
@@ -49,6 +52,9 @@ struct ShareSummary: Equatable {
             .map { Part(category: $0.key, bytes: $0.value) }
             .sorted { $0.bytes != $1.bytes ? $0.bytes > $1.bytes : $0.category.rawValue < $1.category.rawValue }
         let life = lifetime(history)
+        let dryRun = outcomes.contains(where: \.dryRun)
+        // A dry run frees nothing: show what the clean would have freed rather than "89 → 89 GB".
+        let freeAfter = dryRun ? before.map { $0.freeBytes + bytes } : after?.freeBytes
         return ShareSummary(
             bytes: bytes,
             done: done.count,
@@ -57,12 +63,13 @@ struct ShareSummary: Equatable {
             parts: parts,
             volume: after?.name ?? before?.name,
             freeBefore: before?.freeBytes,
-            freeAfter: after?.freeBytes,
+            freeAfter: freeAfter,
             // The history is read after the clean, so it already holds this run; never show less
             // than this run even if the file could not be read.
             lifetimeBytes: max(life.bytes, bytes),
             lifetimeRuns: max(life.runs, 1),
-            dryRun: outcomes.contains(where: \.dryRun))
+            dryRun: dryRun,
+            date: now)
     }
 
     /// Total of `done` lines in `history.jsonl` and the number of cleanups they belong to (one

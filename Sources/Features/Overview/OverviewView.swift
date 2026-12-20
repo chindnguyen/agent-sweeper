@@ -14,7 +14,9 @@ struct OverviewView: View {
                 RescanButton(store: store)
             }
             PageScroll(padding: EdgeInsets(top: 28, leading: 24, bottom: 20, trailing: 24), spacing: 16) {
-                if let share = store.share {
+                if let progress = store.cleanProgress {
+                    CleanProgressCard(progress: progress)
+                } else if let share = store.share {
                     // SPEC §9.3: a manual clean of 5 GB or more gets the share card instead of the banner.
                     ShareCard(summary: share, onClose: {
                         store.dismissShare()

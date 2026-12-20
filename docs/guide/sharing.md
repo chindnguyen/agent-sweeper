@@ -5,7 +5,9 @@ description: The card Agent Sweeper shows after a big clean, what it shares and 
 
 # Sharing a cleanup
 
-After a clean you started yourself reclaims **5 GB** or more, the top of the Overview shows a **Reclaimed** card instead of the usual result line. It lists how many items were cleaned, skipped or failed, free space before and after, the size per category, and the total Agent Sweeper has reclaimed since you started using it.
+While a clean you started runs, the top of the page shows its progress: how many items are done, the size cleaned so far and the item being cleaned. Each item is checked again right before it is cleaned, and anything just used is skipped.
+
+When the clean you started reclaims **5 GB** or more, the top of the Overview shows a **Reclaimed** card instead of the usual result line. It lists how many items were cleaned, skipped or failed, free space before and after, the size per category, and the total Agent Sweeper has reclaimed since you started using it.
 
 Automatic cleaning, shutting down simulators and cleans under 5 GB never show it.
 
