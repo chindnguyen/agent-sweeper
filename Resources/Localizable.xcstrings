@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 child process keeps running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 process con vẫn chạy"
+          }
+        }
+      }
+    },
+    "%@ child processes keep running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ process con vẫn chạy"
+          }
+        }
+      }
+    },
     "1 Docker stack left running": {
       "extractionState": "manual",
       "localizations": {

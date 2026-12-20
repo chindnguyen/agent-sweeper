@@ -309,7 +309,7 @@ enum RunningCopy {
         if s < 60 { return L("\(String(Int(s.rounded()))) s") }
         if s < 3600 { return L("\(String(Int((s / 60).rounded()))) min") }
         let h = s / 3600
-        return L("\(h < 10 ? String(format: "%.1f", h) : String(Int(h.rounded()))) h")
+        return L("\(h < 10 ? L10n.decimal(h, L10n.current) : String(Int(h.rounded()))) h")
     }
 
     /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM · updated 4 s ago".
@@ -359,17 +359,10 @@ struct StopModel: Equatable {
 
     init(items: [CleanItem], force: Bool = false) {
         // Only rows that offer a stop; a force stop only for processes.
-        var ok = items.filter { $0.isSelectable && $0.action?.isRunningAction == true && (!force || $0.process != nil) }
-        // A row a selected session started, in that session's process group, stops with it.
-        let groups = ok.compactMap { i -> (id: String, pgid: Int32)? in
-            guard let p = i.process, p.group == .session, p.groupScope else { return nil }
-            return (p.id, p.pgid)
-        }
-        ok.removeAll { i in
-            guard let p = i.process, p.group != .session, let s = p.sessionID else { return false }
-            return groups.contains { $0.id == s && $0.pgid == p.pgid }
-        }
-        self.items = ok
+        let ok = items.filter { $0.isSelectable && $0.action?.isRunningAction == true && (!force || $0.process != nil) }
+        // Rows a session started go before it: each gets its own stop (and its own result) even when
+        // the session's group stop would reach it, and a session skipped on re-check leaves them stopped.
+        self.items = ok.filter { $0.process?.group != .session } + ok.filter { $0.process?.group == .session }
         self.force = force
         var req = Set<StopAcknowledgement>()
         if force { req.insert(.unsavedWorkLost) }
@@ -395,7 +388,25 @@ struct StopModel: Equatable {
     var isDocker: Bool { processes.isEmpty && !stacks.isEmpty }
 
     /// RAM the processes hold, each counted once (a session already holds its children).
-    var ramBytes: Int64 { RunningState(items: processes, problem: nil, docker: nil, at: Date()).reclaimableBytes }
+    /// RAM the stopped processes hold, each counted once: a session's group, or the session alone
+    /// when it stops with process scope; a selected row inside a selected session's group once.
+    var ramBytes: Int64 {
+        let groups = Set(processes.compactMap { i -> String? in
+            guard let p = i.process, p.group == .session, p.groupScope else { return nil }
+            return "\(p.id)|\(p.pgid)"
+        })
+        return processes.reduce(Int64(0)) { sum, i in
+            guard let p = i.process, p.group != .sleepBlocker else { return sum }
+            if p.group != .session, let s = p.sessionID, groups.contains("\(s)|\(p.pgid)") { return sum }
+            return sum + Self.stoppedBytes(p)
+        }
+    }
+
+    /// RSS a stop of `p` reaches: for a session its process group (or itself alone), else the row's.
+    static func stoppedBytes(_ p: RunningItem) -> Int64 {
+        guard p.group == .session, let r = p.reach else { return p.rssBytes }
+        return p.groupScope ? r.group.rssBytes : r.own.rssBytes
+    }
 
     var canConfirm: Bool { !items.isEmpty && acknowledged.isSuperset(of: required) }
 
@@ -453,15 +464,29 @@ struct StopModel: Equatable {
             }
             guard let p = i.process else { continue }
             out.append(Line(id: i.id, text: [p.cwd.map { ($0 as NSString).lastPathComponent }, i.reason].compactMap { $0 }.joined(separator: " · "),
-                            mono: p.title, amount: Fmt.bytes(i.bytes)))
-            if p.group == .session, p.processCount > 1 {
-                // Only what shares the session's process group gets the signal (SPEC §4 invariant 17).
-                let children = Self.groupChildren(of: p, in: all)
-                let names = children.prefix(3).compactMap { $0.process?.title }
-                var text = L("\(RunningCopy.children(p.processCount - 1)) stop with it")
-                if !names.isEmpty { text += ": " + names.joined(separator: ", ") + (children.count > 3 ? ", …" : "") }
-                let bytes = children.reduce(Int64(0)) { $0 + ($1.process?.rssBytes ?? 0) }
+                            mono: p.title, amount: Fmt.bytes(p.group == .session ? Self.stoppedBytes(p) : i.bytes)))
+            guard p.group == .session, p.processCount > 1 else { continue }
+            // Only what shares the session's process group gets the signal; the rest is listed apart
+            // (SPEC §4 invariant 17). With process scope, only the session process itself.
+            let selected = Set(items.map(\.id))
+            func names(_ list: [String], total: Int) -> String {
+                list.isEmpty ? "" : ": " + list.prefix(3).joined(separator: ", ") + (total > 3 ? ", …" : "")
+            }
+            let inGroup = Self.groupChildren(of: p, in: all)
+            let children = inGroup.filter { !selected.contains($0.id) }
+            // Selected rows of the group have their own line above.
+            let reachCount = p.groupScope ? (p.reach?.group.count ?? p.processCount) - 1 - (inGroup.count - children.count) : 0
+            if reachCount > 0 {
+                let text = L("\(RunningCopy.children(reachCount)) stop with it") + names(children.compactMap { $0.process?.title }, total: children.count)
+                let bytes = (p.reach?.group.rssBytes ?? 0) - (p.reach?.own.rssBytes ?? 0)
                 out.append(Line(id: i.id + ":children", text: text, mono: nil, amount: bytes > 0 ? Fmt.bytes(bytes) : "", indent: true))
+            }
+            let left = p.groupScope ? (p.reach?.outsideGroup ?? []) : []
+            let leftCount = p.groupScope ? left.count : p.processCount - 1
+            if leftCount > 0 {
+                let text = (leftCount == 1 ? L("1 child process keeps running") : L("\(String(leftCount)) child processes keep running"))
+                    + names(left, total: left.count)
+                out.append(Line(id: i.id + ":left", text: text, mono: nil, amount: "", indent: true))
             }
         }
         return out
@@ -473,12 +498,14 @@ struct StopModel: Equatable {
         var seen = Set<Int>()
         for i in processes {
             guard let p = i.process else { continue }
-            var rows = [p]
-            if p.group == .session { rows += Self.groupChildren(of: p, in: all).compactMap(\.process) }
-            for r in rows {
-                for port in r.ports where seen.insert(port).inserted {
-                    out.append(Line(id: "port:\(port)", text: "\(port) · \(r.title)", mono: nil, amount: ""))
-                }
+            // A session frees only the ports of what its stop reaches; label each by the listed row
+            // that holds it when there is one.
+            let labels = Self.groupChildren(of: p, in: all).compactMap(\.process)
+            let ports: [Int]
+            if p.group == .session, let r = p.reach { ports = p.groupScope ? r.group.ports : r.own.ports } else { ports = p.ports }
+            for port in ports where seen.insert(port).inserted {
+                let title = labels.first { $0.ports.contains(port) }?.title ?? p.title
+                out.append(Line(id: "port:\(port)", text: "\(port) · \(title)", mono: nil, amount: ""))
             }
         }
         return out

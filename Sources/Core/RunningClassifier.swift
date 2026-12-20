@@ -79,6 +79,22 @@ enum RunningReason: Hashable, Codable {
 }
 
 /// One row of the Running pages.
+/// What stopping a row reaches (SPEC §4 invariant 17): the process alone, or the members of its
+/// tree that share its process group. Descendants in another group are never signalled with it.
+struct StopReach: Hashable, Codable {
+    struct Part: Hashable, Codable {
+        var count: Int
+        var rssBytes: Int64
+        var ports: [Int]
+    }
+    /// The process itself.
+    var own: Part
+    /// The process and its descendants in its process group.
+    var group: Part
+    /// Names of descendants that left the group: they keep running after a group stop.
+    var outsideGroup: [String]
+}
+
 struct RunningItem: Hashable, Codable, Identifiable {
     var id: String
     var group: RunningGroup
@@ -115,6 +131,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var groupScope: Bool = false
     /// Sleep blockers: the longest of the process's assertions.
     var duration: TimeInterval? = nil
+    /// What a stop of this row reaches, for the confirmation sheet; nil when unknown (old data).
+    var reach: StopReach? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -713,12 +731,19 @@ enum RunningClassifier {
 
         func baseItem(_ p: RunningProcess, group: RunningGroup, title: String, stopAt: Set<Int32> = []) -> RunningItem {
             let tree = subtree(p, stopAt: stopAt)
-            return RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
+            let inGroup = tree.filter { $0.pgid == p.pgid }
+            let reach = StopReach(own: StopReach.Part(count: 1, rssBytes: p.rssBytes, ports: snap.ports(of: p.pid).sorted()),
+                                  group: StopReach.Part(count: inGroup.count, rssBytes: inGroup.reduce(0) { $0 + $1.rssBytes },
+                                                        ports: Array(Set(inGroup.flatMap { snap.ports(of: $0.pid) })).sorted()),
+                                  outsideGroup: tree.filter { $0.pgid != p.pgid }.map(\.executableName))
+            var item = RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
                                identity: p.identity, pgid: p.pgid, title: title, command: p.maskedArgs, cwd: p.cwd,
                                ports: Array(Set(tree.flatMap { snap.ports(of: $0.pid) })).sorted(),
                                rssBytes: tree.reduce(0) { $0 + $1.rssBytes }, cpuTime: tree.reduce(0) { $0 + $1.cpuTime },
                                processCount: tree.count, agent: nil, heldBy: nil, sessionID: nil, groupKey: nil,
                                copies: 1, canStop: true, hint: nil)
+            item.reach = reach
+            return item
         }
 
         /// The app or editor that started the session itself; nil when a shell (a terminal, an editor's

@@ -7,7 +7,14 @@ import Foundation
 extension SampleScanProvider {
     var processesEnabled: Bool { true }
 
-    func readRunning(docker: Bool) -> RunningState? { Self.sampleRunning(now: now) }
+    func readRunning(docker: Bool) -> RunningState? {
+        var state = Self.sampleRunning(now: now)
+        if !docker {   // as the live provider: Docker is asked only when requested
+            state.items.removeAll { $0.docker != nil }
+            state.docker = nil
+        }
+        return state
+    }
 
     static func sampleRunning(now: Date) -> RunningState {
         let h: TimeInterval = 3600
@@ -29,8 +36,12 @@ extension SampleScanProvider {
                                processCount: count, agent: agent, heldBy: nil, sessionID: session, groupKey: nil, copies: copies,
                                canStop: canStop, hint: hint, groupScope: groupScope)
         }
-        let s1 = row(.session, .review, .noActivity(duration: 18 * h, rssBytes: 544 * mb, children: 3), title: "claude",
-                     command: "claude", cwd: worktree, ports: [], rss: 544 * mb, cpu: 41, count: 4, groupScope: true)
+        let s1Row = row(.session, .review, .noActivity(duration: 18 * h, rssBytes: 544 * mb, children: 3), title: "claude",
+                     command: "claude", cwd: worktree, ports: [3001], rss: 544 * mb, cpu: 41, count: 4, groupScope: true)
+        // A session row holds its whole tree; its stop reaches the members of its process group.
+        var s1 = s1Row
+        s1.reach = StopReach(own: .init(count: 1, rssBytes: 340 * mb, ports: []),
+                             group: .init(count: 4, rssBytes: 544 * mb, ports: [3001]), outsideGroup: [])
         let s1mcp = row(.mcpServer, .review, .followsSession, title: "docs-mcp", command: "npx docs-mcp", cwd: worktree,
                         rss: 22 * mb, cpu: 0, session: s1.id, canStop: false, pgid: s1.pgid)
         let s1dev = row(.devServer, .review, .followsSession, title: "npm run start", command: "npm run start", cwd: worktree,

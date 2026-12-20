@@ -139,23 +139,42 @@ final class RunningPageTests: XCTestCase {
     }
 
     func testOnlyRowsInTheSessionsProcessGroupStopWithIt() {
-        // SPEC §4 invariant 17: a child that left the session's group does not get the group signal.
-        let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
+        // SPEC §4 invariant 17: a child that left the session's group does not get the group signal,
+        // is listed apart, and its port is not counted as freed.
+        let idleIndex = state.items.firstIndex { $0.process?.processCount == 4 && $0.safety == .review }!
         var all = state.items
         let dev = all.firstIndex { $0.title == "npm run start" }!
         all[dev].process?.pgid = 4_999_999
-        let model = StopModel(items: [idle])
+        all[idleIndex].process?.reach = StopReach(own: .init(count: 1, rssBytes: 340 * mb, ports: []),
+                                                  group: .init(count: 3, rssBytes: 364 * mb, ports: []),
+                                                  outsideGroup: ["node"])
+        let model = StopModel(items: [all[idleIndex]])
         let lines = model.lines(all: all)
-        XCTAssertEqual(lines[1].text, "3 child processes stop with it: docs-mcp, less")
+        XCTAssertEqual(lines.map(\.text).dropFirst(), ["2 child processes stop with it: docs-mcp, less",
+                                                        "1 child process keeps running: node"])
+        XCTAssertEqual(lines[0].amount, Fmt.bytes(364 * mb))
         XCTAssertTrue(model.ports(all: all).isEmpty, "its port is not freed by the group stop")
+        XCTAssertEqual(model.ramBytes, 364 * mb)
     }
 
-    func testATaskOfASelectedSessionIsNotStoppedTwice() {
+    func testASessionStoppedAloneListsItsChildrenApart() {
+        let idleIndex = state.items.firstIndex { $0.process?.processCount == 4 && $0.safety == .review }!
+        var all = state.items
+        all[idleIndex].process?.groupScope = false
+        let model = StopModel(items: [all[idleIndex]])
+        XCTAssertEqual(model.lines(all: all).map(\.text).dropFirst(), ["3 child processes keep running"])
+        XCTAssertTrue(model.ports(all: all).isEmpty)
+        XCTAssertEqual(model.ramBytes, 340 * mb)
+    }
+
+    func testATaskOfASelectedSessionStopsFirstOnItsOwn() {
         let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
         let less = row("less")
         XCTAssertTrue(less.isSelectable)
-        XCTAssertEqual(StopModel(items: [idle, less]).items.map(\.id), [idle.id])
-        XCTAssertEqual(StopModel(items: [less]).items.map(\.id), [less.id], "alone, the task stops by itself")
+        let model = StopModel(items: [idle, less])
+        XCTAssertEqual(model.items.map(\.id), [less.id, idle.id], "the task first, then its session")
+        XCTAssertEqual(model.lines(all: state.items).map(\.text).last, "2 child processes stop with it: docs-mcp, npm run start")
+        XCTAssertEqual(model.ramBytes, 544 * mb, "the task's RAM is inside its session's group")
     }
 
     func testForceStopSendsSIGKILLOnlyAfterTheCheckbox() {
