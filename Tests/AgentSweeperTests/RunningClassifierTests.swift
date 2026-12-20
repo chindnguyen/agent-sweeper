@@ -104,7 +104,8 @@ final class RunningClassifierTests: XCTestCase {
 
     func classify(settings: RunningSettings = RunningSettings()) -> [RunningItem] {
         var ledger = ActivityLedger()
-        for offset in [-40 * 60.0, -15 * 60, 0] { ledger = ledger.recording(snapshot(at: offset)) }
+        let offsets: [TimeInterval] = [-2400, -900, 0]
+        for offset in offsets { ledger = ledger.recording(snapshot(at: offset)) }
         var transcripts: [Date: Date] = [:]
         for p in processes() where p.pid >= 1100 && p.pid < 1110 { transcripts[p.start] = now.addingTimeInterval(-19 * h) }
         transcripts[now.addingTimeInterval(-3 * h)] = now.addingTimeInterval(-5 * 60)            // session 1111
@@ -397,12 +398,14 @@ final class ActivityLedgerTests: XCTestCase {
 
     func testSpinningShareUsesTheWindow() throws {
         var l = ActivityLedger()
-        for (offset, cpu) in [(0.0, 0.0), (300, 290), (700, 680), (900, 870)] { l = l.recording(snap(offset, cpu: cpu)) }
+        let samples: [(TimeInterval, TimeInterval)] = [(0, 0), (300, 290), (700, 680), (900, 870)]
+        for (offset, cpu) in samples { l = l.recording(snap(offset, cpu: cpu)) }
         let current = snap(900, cpu: 870).processes[42]!
         let share = try XCTUnwrap(l.cpuShare(current, now: t0.addingTimeInterval(900)))
         // The newest sample at least 10 minutes old is the one at t0 + 300.
         XCTAssertEqual(share.over, 600)
-        XCTAssertEqual(share.share, (870 - 290) / 600, accuracy: 0.0001)
+        let expectedShare: Double = 580.0 / 600.0
+        XCTAssertEqual(share.share, expectedShare, accuracy: 0.0001)
     }
 }
 

@@ -49,14 +49,15 @@ final class ProcessSnapshotParserTests: XCTestCase {
         XCTAssertEqual(claude.ppid, 812)
         XCTAssertEqual(claude.pgid, 900)
         XCTAssertEqual(claude.start, date(2026, 12, 20, 9, 6, 0))
-        XCTAssertEqual(claude.cpuTime, 123 * 60 + 45.67, accuracy: 0.001)
+        XCTAssertEqual(claude.cpuTime, 7425.67, accuracy: 0.001)   // 123 min 45.67 s
         XCTAssertEqual(claude.rssBytes, 307_200 * 1024)
         XCTAssertEqual(claude.args, "/Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --output-format stream-json")
         XCTAssertNil(claude.cwd)
         XCTAssertEqual(rows.first { $0.pid == 901 }?.stat, "T+")
         let node = try XCTUnwrap(rows.first { $0.pid == 902 })
         XCTAssertEqual(node.start, date(2026, 12, 7, 23, 59, 59))
-        XCTAssertEqual(node.cpuTime, 86_400 + 2 * 3600 + 3 * 60 + 4, accuracy: 0.001)
+        let expectedCPU: TimeInterval = 93_784   // 1 day, 2 h, 3 min, 4 s
+        XCTAssertEqual(node.cpuTime, expectedCPU, accuracy: 0.001)
         XCTAssertEqual(node.args, "node   server.js  --port 3000")
     }
 
