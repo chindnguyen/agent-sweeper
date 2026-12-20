@@ -506,5 +506,8 @@ Still open:
 
 - How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
 - Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
-- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker.
+- Whether `docker ps` wakes a VM that is asleep (Docker Desktop's Resource Saver, OrbStack's idle VM): if it does, the periodic and battery snapshots must skip Docker while the runtime is idle, and read it only when the Docker page is opened. To be checked on a Mac before the periodic snapshot (§15.6) reads Docker. What is known so far (20/12/2026):
+  - Docker's documentation says commands that do not run containers (listing images or volumes) "don't necessarily" make Docker Desktop leave Resource Saver; leaving it takes about 3–10 s. It does not name `docker ps`.
+  - On a test Mac the question could not be settled: Docker Desktop never entered Resource Saver (default timeout 300 s), because another client read the Docker API (`GET /events`) every 10 s and every request counts as activity.
+  - So whatever the answer, a client that asks Docker more often than the Resource Saver timeout keeps the VM awake. The app must never do that in the background: the 10-second refresh only while the Docker page is visible, otherwise at most once per 15 minutes, and battery rechecks (§15.5) do not ask Docker more often than that.
 - `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
