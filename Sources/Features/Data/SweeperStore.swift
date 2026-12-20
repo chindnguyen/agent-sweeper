@@ -468,6 +468,26 @@ final class SweeperStore: ObservableObject {
         return o
     }
 
+    /// The button of a page summary. "Select N safe" shows the Safe filter and makes the selection
+    /// exactly the cleanable `safe` items (never a kept one); "Review N" and "Show N kept" only change
+    /// the filter.
+    func applySummaryAction(_ action: PageSummary.Action, in c: Category) {
+        let items = scan(c).items
+        update(c) { page in
+            switch action {
+            case .selectSafe:
+                // Replaces the selection: anything picked before (to review, hidden by the filter) is dropped.
+                page.filter = .safe
+                page.selection.set(items, selected: false)
+                page.selection.set(items.filter { $0.safety == .safe }, selected: true)
+            case .review:
+                page.filter = .review
+            case .showKept:
+                page.filter = .keep
+            }
+        }
+    }
+
     // MARK: Cleaning (every path goes through the provider's Executor)
 
     func requestClean(_ c: Category) {

@@ -1,6 +1,721 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "1 simulator takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 simulator chiếm %@"
+          }
+        }
+      }
+    },
+    "1 simulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 simulator"
+          }
+        }
+      }
+    },
+    "1 transcript folder takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 thư mục transcript chiếm %@"
+          }
+        }
+      }
+    },
+    "1 agent folder takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 thư mục agent chiếm %@"
+          }
+        }
+      }
+    },
+    "1 installer in Downloads takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 bộ cài trong Downloads chiếm %@"
+          }
+        }
+      }
+    },
+    "1 screenshot or recording takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 ảnh chụp hoặc bản ghi màn hình chiếm %@"
+          }
+        }
+      }
+    },
+    "Remove the finished worktrees": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gỡ các worktree đã xong việc"
+          }
+        }
+      }
+    },
+    "Deleting cannot be undone. Running simulators are always kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá không hoàn tác được. Simulator đang chạy luôn được giữ lại."
+          }
+        }
+      }
+    },
+    "Projects built in the last %@ days are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Project build trong %@ ngày gần đây được giữ lại."
+          }
+        }
+      }
+    },
+    "Mounted images and new downloads are kept; every .pkg waits for your review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ảnh đĩa đang mount và tệp mới tải được giữ lại; mọi .pkg chờ bạn xem."
+          }
+        }
+      }
+    },
+    "Click a row to preview it first.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bấm vào một dòng để xem trước."
+          }
+        }
+      }
+    },
+    "Deleting a simulator loses the apps and data installed in it, and cannot be undone. Running simulators and Xcode's default devices you used recently are always kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá simulator sẽ mất app và dữ liệu đã cài trong đó, và không hoàn tác được. Simulator đang chạy và thiết bị mặc định của Xcode bạn dùng gần đây luôn được giữ lại."
+          }
+        }
+      }
+    },
+    "Select %@ safe": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chọn %@ mục an toàn"
+          }
+        }
+      }
+    },
+    "Review %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem %@ mục"
+          }
+        }
+      }
+    },
+    "Show %@ kept": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem %@ mục giữ lại"
+          }
+        }
+      }
+    },
+    "Nothing found": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tìm thấy gì"
+          }
+        }
+      }
+    },
+    "%@ agent worktrees across %@ repos": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ worktree của agent trong %@ repo"
+          }
+        }
+      }
+    },
+    "1 agent worktree": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 worktree của agent"
+          }
+        }
+      }
+    },
+    "%@ agent worktrees": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ worktree của agent"
+          }
+        }
+      }
+    },
+    "%@ simulators take %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulator chiếm %@"
+          }
+        }
+      }
+    },
+    "%@ simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulator"
+          }
+        }
+      }
+    },
+    "Agent tools filled %@ of cache": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Công cụ của agent đã dùng %@ cache"
+          }
+        }
+      }
+    },
+    "Xcode build data takes %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dữ liệu build của Xcode chiếm %@"
+          }
+        }
+      }
+    },
+    "%@ transcript folders take %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ thư mục transcript chiếm %@"
+          }
+        }
+      }
+    },
+    "%@ agent folders take %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ thư mục agent chiếm %@"
+          }
+        }
+      }
+    },
+    "%@ installers in Downloads take %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bộ cài trong Downloads chiếm %@"
+          }
+        }
+      }
+    },
+    "%@ screenshots and recordings take %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ảnh chụp và bản ghi màn hình chiếm %@"
+          }
+        }
+      }
+    },
+    "Most common: %@ (%@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Phổ biến nhất: %@ (%@)"
+          }
+        }
+      }
+    },
+    "%@ back now, up to %@ after review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy lại %@ ngay, tới %@ sau khi xem"
+          }
+        }
+      }
+    },
+    "≈ %@ of SSD back": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy lại ≈ %@ SSD"
+          }
+        }
+      }
+    },
+    "%@ %@ to clean": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ có thể dọn"
+          }
+        }
+      }
+    },
+    "Up to %@ after review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tới %@ sau khi xem"
+          }
+        }
+      }
+    },
+    "%@ %@ to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ %@ cần xem"
+          }
+        }
+      }
+    },
+    "Nothing to clean right now": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hiện chưa có gì để dọn"
+          }
+        }
+      }
+    },
+    "Their branches stay; git-ignored files such as .env and node_modules go with them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Branch được giữ; các tệp bị git bỏ qua như .env và node_modules bị xoá theo."
+          }
+        }
+      }
+    },
+    "Agents create a fresh simulator when they need one again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent sẽ tạo simulator mới khi cần lại."
+          }
+        }
+      }
+    },
+    "Each tool downloads what it needs again; nothing you made is lost.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi công cụ tự tải lại thứ nó cần; không mất gì bạn đã làm."
+          }
+        }
+      }
+    },
+    "Xcode rebuilds it the next time you build.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xcode tạo lại ở lần build sau."
+          }
+        }
+      }
+    },
+    "They go to the Trash, so you can restore any of them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chúng vào Thùng rác, bạn có thể khôi phục bất kỳ mục nào."
+          }
+        }
+      }
+    },
+    "Folders go to the Trash; restore any you still need.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục vào Thùng rác; khôi phục mục bạn còn cần."
+          }
+        }
+      }
+    },
+    "Installers go to the Trash; you can download any again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bộ cài vào Thùng rác; bạn có thể tải lại bất kỳ lúc nào."
+          }
+        }
+      }
+    },
+    "They go to the Trash; recent, tagged and renamed ones are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chúng vào Thùng rác; ảnh mới, có tag hoặc đã đổi tên được giữ lại."
+          }
+        }
+      }
+    },
+    "Last cleanup %@: %@, %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lần dọn gần nhất %@: %@, %@."
+          }
+        }
+      }
+    },
+    "Last cleanup %@: %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lần dọn gần nhất %@: %@."
+          }
+        }
+      }
+    },
+    "Review each folder": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem từng thư mục"
+          }
+        }
+      }
+    },
+    "Review before cleaning": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem trước khi dọn"
+          }
+        }
+      }
+    },
+    "Nothing here is marked safe for you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không mục nào ở đây được đánh dấu an toàn sẵn."
+          }
+        }
+      }
+    },
+    "Finish or discard the kept work": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hoàn tất hoặc bỏ phần việc đang giữ"
+          }
+        }
+      }
+    },
+    "Nothing to do": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không cần làm gì"
+          }
+        }
+      }
+    },
+    "Delete the unused simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá các simulator không dùng"
+          }
+        }
+      }
+    },
+    "Clean the safe caches": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn các cache an toàn"
+          }
+        }
+      }
+    },
+    "Delete the stale build data": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá dữ liệu build cũ"
+          }
+        }
+      }
+    },
+    "Trash transcripts of deleted folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ vào Thùng rác transcript của thư mục đã xoá"
+          }
+        }
+      }
+    },
+    "Trash the unused folders": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ các thư mục không dùng vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Trash installers of installed apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ bộ cài của app đã cài vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Trash the ones you never opened": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ những ảnh bạn chưa mở lại vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Worktrees with changes are never removed for you.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Worktree còn thay đổi không bao giờ bị gỡ thay bạn."
+          }
+        }
+      }
+    },
+    "Caches of apps that are open right now are kept.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cache của app đang mở được giữ lại."
+          }
+        }
+      }
+    },
+    "Folders with auto-memory always wait for your review.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục có auto-memory luôn chờ bạn xem."
+          }
+        }
+      }
+    },
+    "Agent folders can hold settings, models and sign-ins. They only go to the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục agent có thể chứa cài đặt, model và thông tin đăng nhập. Chúng chỉ vào Thùng rác."
+          }
+        }
+      }
+    },
+    "Kept items are never cleaned. Each row says why.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mục giữ lại không bao giờ bị dọn. Mỗi dòng ghi lý do."
+          }
+        }
+      }
+    },
+    "No agent worktree on this Mac.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có worktree nào của agent trên máy này."
+          }
+        }
+      }
+    },
+    "The problem": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vấn đề"
+          }
+        }
+      }
+    },
+    "What you get": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn được gì"
+          }
+        }
+      }
+    },
+    "What to do": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nên làm gì"
+          }
+        }
+      }
+    },
     "What the agent categories could free: safe and to-review items. Kept items and your own files are not counted.": {
       "extractionState": "manual",
       "localizations": {
@@ -12827,6 +13542,105 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bạn sẽ lấy lại khoảng %@ ngay, thêm %@ khi dọn Thùng rác."
+          }
+        }
+      }
+    },
+    "Project folder is gone · 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục project đã mất · 1 container"
+          }
+        }
+      }
+    },
+    "Project folder is gone · %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thư mục project đã mất · %@ container"
+          }
+        }
+      }
+    },
+    "Project folder can't be checked (drive not connected?) · 1 container": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được thư mục project (ổ chưa cắm?) · 1 container"
+          }
+        }
+      }
+    },
+    "Project folder can't be checked (drive not connected?) · %@ containers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được thư mục project (ổ chưa cắm?) · %@ container"
+          }
+        }
+      }
+    },
+    "Running · tied to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy · thuộc %@"
+          }
+        }
+      }
+    },
+    "%@ · tied to %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · thuộc %2$@"
+          }
+        }
+      }
+    },
+    "Running %@ min": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ phút"
+          }
+        }
+      }
+    },
+    "Running %@ h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ giờ"
+          }
+        }
+      }
+    },
+    "Running %@ days": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy %@ ngày"
           }
         }
       }
