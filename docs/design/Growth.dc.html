@@ -10,35 +10,35 @@
 <helmet>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
-body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E4E2DA}
+body{margin:0;color-scheme:dark;background:#05060A;font-family:'IBM Plex Sans',system-ui,sans-serif;color:#E8E6DE}
 a{color:#F5A524}a:hover{color:#FFC765}
-.lab{font-size:12px;font-weight:600;color:#9A9890}
-.card{background:#101218;border-radius:4px;box-shadow:0 0 0 1px #1E212B;padding:16px;display:flex;flex-direction:column;gap:10px}
+.lab{font-size:12px;font-weight:600;color:#AEACA4}
+.card{background:#14161D;border-radius:4px;box-shadow:0 0 0 1px #2C303B;padding:16px;display:flex;flex-direction:column;gap:10px}
 .mono{font-family:'IBM Plex Mono',monospace}
-.ml{font-family:'IBM Plex Mono',monospace;font-size:10.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#85837B}
+.ml{font-family:'IBM Plex Mono',monospace;font-size:10.5px;font-weight:500;letter-spacing:.08em;text-transform:uppercase;color:#9C9A92}
 .b{white-space:nowrap;display:inline-flex;align-items:center;gap:5px;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.05em;border-radius:3px;font-size:10.5px;font-weight:600;padding:2px 7px}
-.b.safe{background:#0F1F14;color:#7BD88F}.b.rev{background:#1F1B0C;color:#E6C84F}.b.keep{background:#161922;color:#9A9890}
-.grow{font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;color:#E6C84F;background:#1F1B0C;border-radius:3px;padding:1px 6px;white-space:nowrap}
-.gl{display:grid;grid-template-columns:1fr auto 64px;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #161922;font-size:13px}
-.gl .s{font-size:12px;color:#9A9890}
+.b.safe{background:#132A1B;color:#7BD88F}.b.rev{background:#2A2411;color:#E6C84F}.b.keep{background:#252833;color:#AEACA4}
+.grow{font-family:'IBM Plex Mono',monospace;font-size:11px;font-weight:600;color:#E6C84F;background:#2A2411;border-radius:3px;padding:1px 6px;white-space:nowrap}
+.gl{display:grid;grid-template-columns:1fr auto 64px;align-items:center;gap:10px;padding:8px 0;border-top:1px solid #22252F;font-size:13px}
+.gl .s{font-size:12px;color:#AEACA4}
 .t{width:100%;border-collapse:separate;border-spacing:0;font-size:13px}
-.t th{white-space:nowrap;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:500;color:#85837B;text-align:left;padding:6px 12px;border-bottom:1px solid #1E212B;background:#0E1016}
-.t td{white-space:nowrap;padding:8px 10px;border-bottom:1px solid #161922;vertical-align:middle}
+.t th{white-space:nowrap;font-family:'IBM Plex Mono',monospace;text-transform:uppercase;letter-spacing:.06em;font-size:10.5px;font-weight:500;color:#9C9A92;text-align:left;padding:6px 12px;border-bottom:1px solid #2C303B;background:#12141B}
+.t td{white-space:nowrap;padding:8px 10px;border-bottom:1px solid #22252F;vertical-align:middle}
 .t tbody tr:last-child td{border-bottom:0}
-.nt{width:356px;background:#101218;border-radius:4px;box-shadow:0 0 0 1px #2A2E3A,0 10px 30px rgba(0,0,0,.5);padding:12px 14px;display:flex;gap:11px;box-sizing:border-box}
+.nt{width:356px;background:#14161D;border-radius:4px;box-shadow:0 0 0 1px #474C59,0 10px 30px rgba(0,0,0,.5);padding:12px 14px;display:flex;gap:11px;box-sizing:border-box}
 .ic{width:36px;height:36px;flex:none;border-radius:3px;background:#F5A524;display:flex;align-items:center;justify-content:center}
-.act{font:inherit;font-size:12px;font-weight:600;border:0;border-radius:3px;padding:5px 10px;background:#1E212B;color:#E4E2DA;cursor:pointer;text-decoration:none}
-.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #161922;font-size:13px}
+.act{font:inherit;font-size:12px;font-weight:600;border:0;border-radius:3px;padding:5px 10px;background:#2C303B;color:#E8E6DE;cursor:pointer;text-decoration:none}
+.row{display:flex;align-items:center;gap:12px;padding:10px 14px;border-bottom:1px solid #22252F;font-size:13px}
 .row:last-child{border-bottom:0}
-.grp{background:#101218;border-radius:10px;box-shadow:0 0 0 1px #1E212B}
-.sub{font-size:12px;color:#9A9890}
+.grp{background:#14161D;border-radius:10px;box-shadow:0 0 0 1px #2C303B}
+.sub{font-size:12px;color:#AEACA4}
 .ctl{margin-left:auto;display:flex;align-items:center;gap:8px}
-.tg{appearance:none;width:34px;height:20px;border-radius:10px;background:#1E212B;position:relative;margin:0;cursor:pointer}
+.tg{appearance:none;width:34px;height:20px;border-radius:10px;background:#2C303B;position:relative;margin:0;cursor:pointer}
 .tg:checked{background:#F5A524}
-.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#E4E2DA}
+.tg::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:#E8E6DE}
 .tg:checked::after{left:16px}
-input[type=number]{background:#0E1016;color:#E4E2DA;border:1px solid #2A2E3A;border-radius:6px;font:inherit;font-size:13px;padding:3px 6px;width:52px;text-align:right}
-.note{font-size:11.5px;color:#85837B;line-height:1.45}
+input[type=number]{background:#12141B;color:#E8E6DE;border:1px solid #474C59;border-radius:6px;font:inherit;font-size:13px;padding:3px 6px;width:52px;text-align:right}
+.note{font-size:11.5px;color:#9C9A92;line-height:1.45}
 </style>
 </helmet>
 <div style="width:1420px;height:920px;box-sizing:border-box;padding:24px;background:#05060A;display:grid;grid-template-columns:420px 572px 356px;gap:24px;align-content:start">
@@ -54,23 +54,23 @@ input[type=number]{background:#0E1016;color:#E4E2DA;border:1px solid #2A2E3A;bor
 </div>
 <div class="gl"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>clever-gould-e8ad6d</span><span class="s">Git worktree · demo-app · new Dec 19 · <span class="mono">build/</span> 7.1 GB</span></div><span class="grow">+8.7 GB</span>
 <svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d="M0 21 L40 21 L44 14 L50 8 L56 4 L64 3" fill="none" stroke="#E6C84F" stroke-width="1.5"/></svg></div>
-<div class="gl"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>DerivedData · DemoBudget</span><span class="s">Xcode build cache · 1.4 GB cleanable</span></div><span class="grow" style="color:#C9C7BE;background:#161922">+2.0 GB</span>
-<svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d="M0 16 L20 15 L36 14 L50 9 L64 7" fill="none" stroke="#9A9890" stroke-width="1.5"/></svg></div>
-<div class="gl"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>Yarn</span><span class="s">Caches &amp; downloads · safe</span></div><span class="grow" style="color:#C9C7BE;background:#161922">+1.1 GB</span>
-<svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d="M0 12 L16 11 L32 11 L48 10 L64 9" fill="none" stroke="#9A9890" stroke-width="1.5"/></svg></div>
+<div class="gl"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>DerivedData · DemoBudget</span><span class="s">Xcode build cache · 1.4 GB cleanable</span></div><span class="grow" style="color:#D2D0C7;background:#161922">+2.0 GB</span>
+<svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d="M0 16 L20 15 L36 14 L50 9 L64 7" fill="none" stroke="#AEACA4" stroke-width="1.5"/></svg></div>
+<div class="gl"><div style="display:flex;flex-direction:column;gap:2px;min-width:0"><span>Yarn</span><span class="s">Caches &amp; downloads · safe</span></div><span class="grow" style="color:#D2D0C7;background:#161922">+1.1 GB</span>
+<svg width="64" height="22" viewBox="0 0 64 22" aria-hidden="true"><path d="M0 12 L16 11 L32 11 L48 10 L64 9" fill="none" stroke="#AEACA4" stroke-width="1.5"/></svg></div>
 <div class="gl" style="grid-template-columns:1fr"><span class="s">External lost 12.3 GB in 8 hours today (09:31 → 17:28) · mostly in worktree clever-gould</span></div>
 </div>
-<span class="note">Only items with a finding are tinted <span style="color:#E6C84F">yellow</span> (over the threshold); the other rows are the top growers, <span style="color:#C9C7BE">body</span> text on a <span class="mono">control</span> background. Clicking a row opens the category page, scrolls to the item and highlights it. Until at least 2 measurements are done, the card reads "Needs more data to show a trend." and keeps its height.</span>
+<span class="note">Only items with a finding are tinted <span style="color:#E6C84F">yellow</span> (over the threshold); the other rows are the top growers, <span style="color:#D2D0C7">body</span> text on a <span class="mono">control</span> background. Clicking a row opens the category page, scrolls to the item and highlights it. Until at least 2 measurements are done, the card reads "Needs more data to show a trend." and keeps its height.</span>
 
 <span class="lab" style="margin-top:14px">B · Menu bar: one line under the hero when there is an unseen finding</span>
-<div style="width:356px;background:#101218;border-radius:10px;box-shadow:0 0 0 1px #2A2E3A;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
+<div style="width:356px;background:#14161D;border-radius:10px;box-shadow:0 0 0 1px #474C59;padding:12px 14px;display:flex;flex-direction:column;gap:6px">
 <span class="sub">Safe to clean right now</span>
 <span style="font-size:26px;font-weight:700">65.1 GB</span>
-<div style="height:6px;border-radius:3px;background:#1E212B;display:flex;overflow:hidden"><span style="width:63%;background:#3A3E4A"></span><span style="width:17%;background:#7BD88F"></span></div>
+<div style="height:6px;border-radius:3px;background:#2C303B;display:flex;overflow:hidden"><span style="width:63%;background:#3A3E4A"></span><span style="width:17%;background:#7BD88F"></span></div>
 <div style="display:flex;align-items:baseline"><span style="font-size:17px;font-weight:600">84 GB</span><span class="sub" style="font-size:11px;margin-left:4px">free on External</span><span class="sub" style="font-size:11px;margin-left:auto">after cleaning&nbsp;</span><span style="font-size:13px;font-weight:600;color:#7BD88F">149 GB</span></div>
-<a href="#" style="margin-top:4px;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:3px;background:#1F1B0C;color:#E6C84F;text-decoration:none;font-size:12px">
+<a href="#" style="margin-top:4px;display:flex;align-items:center;gap:8px;padding:7px 10px;border-radius:3px;background:#2A2411;color:#E6C84F;text-decoration:none;font-size:12px">
 <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M2 12l4-4 3 3 5-6M10 5h4v4"/></svg>
-<span><b>+8.7 GB</b> worktree clever-gould · demo-app</span><span style="margin-left:auto;color:#9A9890">›</span></a>
+<span><b>+8.7 GB</b> worktree clever-gould · demo-app</span><span style="margin-left:auto;color:#AEACA4">›</span></a>
 </div>
 <span class="note">Clicking opens the window at the item (the menu closes) and marks it seen. Several findings: "3 items grew fast · most +8.7 GB clever-gould".</span>
 </div>
@@ -78,14 +78,14 @@ input[type=number]{background:#0E1016;color:#E4E2DA;border:1px solid #2A2E3A;bor
 <!-- Column 2: category rows + item detail -->
 <div style="display:flex;flex-direction:column;gap:12px">
 <span class="lab">C · Category page: growth tag on the row, "Most growth (7 days)" sort (not built yet)</span>
-<div style="background:#101218;border-radius:4px;box-shadow:0 0 0 1px #1E212B;overflow:hidden">
-<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #1E212B">
-<span style="font-size:14px;font-weight:600">demo-app</span><span class="mono" style="font-size:11px;padding:1px 7px;border-radius:3px;background:#161922;color:#C9C7BE">main</span>
+<div style="background:#14161D;border-radius:4px;box-shadow:0 0 0 1px #2C303B;overflow:hidden">
+<div style="display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid #2C303B">
+<span style="font-size:14px;font-weight:600">demo-app</span><span class="mono" style="font-size:11px;padding:1px 7px;border-radius:3px;background:#161922;color:#D2D0C7">main</span>
 <span class="sub" style="margin-left:auto">46 worktrees · 271 GB</span>
 </div>
 <table class="t"><thead><tr><th style="width:40px"></th><th>Name</th><th style="text-align:right">Size</th><th>Idle</th><th>Safety</th></tr></thead>
 <tbody>
-<tr style="background:#17140C;box-shadow:inset 3px 0 0 #F5A524"><td><input type="checkbox" disabled style="margin:0"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:8px">clever-gould-e8ad6d <span class="grow">+8.7 GB / 24 hours</span></span><span class="sub">Has uncommitted changes</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">8.7 GB</td><td class="sub">4 hours</td><td><span class="b keep">Keep</span></td></tr>
+<tr style="background:#211B10;box-shadow:inset 3px 0 0 #F5A524"><td><input type="checkbox" disabled style="margin:0"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span style="display:flex;align-items:center;gap:8px">clever-gould-e8ad6d <span class="grow">+8.7 GB / 24 hours</span></span><span class="sub">Has uncommitted changes</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">8.7 GB</td><td class="sub">4 hours</td><td><span class="b keep">Keep</span></td></tr>
 <tr><td><input type="checkbox" style="margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span>quirky-shannon-2684ee</span><span class="sub">Merged into main</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">28.8 GB</td><td class="sub">9 days</td><td><span class="b safe">Safe</span></td></tr>
 <tr><td><input type="checkbox" style="margin:0;accent-color:#F5A524"></td><td><div style="display:flex;flex-direction:column;gap:2px"><span>trusting-chaplygin-1385a2</span><span class="sub">Merged into main</span></div></td><td style="text-align:right;font-variant-numeric:tabular-nums">15.8 GB</td><td class="sub">12 days</td><td><span class="b safe">Safe</span></td></tr>
 </tbody></table>
@@ -99,21 +99,21 @@ input[type=number]{background:#0E1016;color:#E4E2DA;border:1px solid #2A2E3A;bor
 <span class="ml">Size · 30 days</span>
 <svg width="436" height="90" viewBox="0 0 436 90" aria-label="Size chart" style="display:block;margin-top:6px">
 <path d="M0 30 H436 M0 60 H436" stroke="#161922"/>
-<text x="0" y="26" fill="#85837B" font-size="10" font-family="IBM Plex Mono">10 GB</text>
-<text x="0" y="56" fill="#85837B" font-size="10" font-family="IBM Plex Mono">5 GB</text>
+<text x="0" y="26" fill="#9C9A92" font-size="10" font-family="IBM Plex Mono">10 GB</text>
+<text x="0" y="56" fill="#9C9A92" font-size="10" font-family="IBM Plex Mono">5 GB</text>
 <path d="M380 88 L384 70 L396 50 L410 32 L424 24 L436 23" fill="none" stroke="#E6C84F" stroke-width="1.8"/>
 <path d="M380 88 L384 70 L396 50 L410 32 L424 24 L436 23 L436 89 L380 89 Z" fill="#E6C84F" opacity=".08"/>
-<circle cx="380" cy="88" r="3" fill="#E6C84F"/><text x="300" y="84" fill="#9A9890" font-size="10" font-family="IBM Plex Mono">created 01:41</text>
+<circle cx="380" cy="88" r="3" fill="#E6C84F"/><text x="300" y="84" fill="#AEACA4" font-size="10" font-family="IBM Plex Mono">created 01:41</text>
 </svg>
 </div>
 <div style="display:flex;flex-direction:column;gap:0">
 <span class="ml" style="margin-bottom:4px">Largest subfolders</span>
-<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #161922;font-size:12.5px"><span class="mono">build/</span><span style="margin-left:auto;font-variant-numeric:tabular-nums">7.1 GB</span></div>
-<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #161922;font-size:12.5px"><span class="mono">Packages/</span><span style="margin-left:auto;font-variant-numeric:tabular-nums">594 MB</span></div>
+<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #22252F;font-size:12.5px"><span class="mono">build/</span><span style="margin-left:auto;font-variant-numeric:tabular-nums">7.1 GB</span></div>
+<div style="display:flex;gap:10px;padding:6px 0;border-top:1px solid #22252F;font-size:12.5px"><span class="mono">Packages/</span><span style="margin-left:auto;font-variant-numeric:tabular-nums">594 MB</span></div>
 </div>
 <div style="display:flex;flex-direction:column">
 <span class="ml" style="margin-bottom:4px">Files ≥ 2 GB</span>
-<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #161922;font-size:12.5px"><span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">build/dd/CompilationCache.noindex/…/data.v1</span><span style="margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap">3.2 GB</span><a href="#" style="font-size:12px;text-decoration:none;color:#C9C7BE;white-space:nowrap">Show in Finder</a></div>
+<div style="display:flex;gap:10px;align-items:center;padding:6px 0;border-top:1px solid #22252F;font-size:12.5px"><span class="mono" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">build/dd/CompilationCache.noindex/…/data.v1</span><span style="margin-left:auto;font-variant-numeric:tabular-nums;white-space:nowrap">3.2 GB</span><a href="#" style="font-size:12px;text-decoration:none;color:#D2D0C7;white-space:nowrap">Show in Finder</a></div>
 </div>
 </div>
 <span class="note">Size is the space actually used on disk (sparse files are not inflated). Big files only offer "Show in Finder"; cleaning still goes through the item that holds them.</span>
@@ -125,36 +125,36 @@ input[type=number]{background:#0E1016;color:#E4E2DA;border:1px solid #2A2E3A;bor
 <div class="nt" role="status">
 <div class="ic" aria-hidden="true" style="background:#E6C84F"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><path d="M2 12l4-4 3 3 5-6M10 5h4v4"/></svg></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
+<div style="display:flex;font-size:12px;color:#AEACA4"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
 <span style="font-size:13px;font-weight:600">Worktree clever-gould grew 8.7 GB</span>
-<span style="font-size:13px;color:#C9C7BE">Created today (demo-app), mostly in build/. Can't be cleaned yet: has uncommitted changes.</span>
-<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E4E2DA;color:#0B0C10">View</a><a href="#" class="act">Ignore this item</a></div>
+<span style="font-size:13px;color:#D2D0C7">Created today (demo-app), mostly in build/. Can't be cleaned yet: has uncommitted changes.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E8E6DE;color:#0B0C10">View</a><a href="#" class="act">Ignore this item</a></div>
 </div>
 </div>
 <div class="nt" role="status">
 <div class="ic" aria-hidden="true" style="background:#E6C84F"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><path d="M8 2v9M4.5 7.5L8 11l3.5-3.5M3 14h10"/></svg></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">17:30</span></div>
+<div style="display:flex;font-size:12px;color:#AEACA4"><span>Agent Sweeper</span><span style="margin-left:auto">17:30</span></div>
 <span style="font-size:13px;font-weight:600">External lost 12.3 GB in 8 hours</span>
-<span style="font-size:13px;color:#C9C7BE">Mostly: worktree clever-gould +8.7 GB, DerivedData DemoBudget +2.0 GB.</span>
-<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E4E2DA;color:#0B0C10">View</a></div>
+<span style="font-size:13px;color:#D2D0C7">Mostly: worktree clever-gould +8.7 GB, DerivedData DemoBudget +2.0 GB.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E8E6DE;color:#0B0C10">View</a></div>
 </div>
 </div>
 <div class="nt" role="status">
 <div class="ic" aria-hidden="true" style="background:#E6C84F"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><rect x="3" y="2" width="10" height="12" rx="1"/><path d="M5.5 6h5M5.5 9h5"/></svg></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
+<div style="display:flex;font-size:12px;color:#AEACA4"><span>Agent Sweeper</span><span style="margin-left:auto">now</span></div>
 <span style="font-size:13px;font-weight:600">New 6.4 GB file in Simulator</span>
-<span style="font-size:13px;color:#C9C7BE">iPhone 17 (demo-app) · …/Logs/system.log. Usually a log stuck in a loop.</span>
-<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E4E2DA;color:#0B0C10">Show in Finder</a><a href="#" class="act">Ignore this item</a></div>
+<span style="font-size:13px;color:#D2D0C7">iPhone 17 (demo-app) · …/Logs/system.log. Usually a log stuck in a loop.</span>
+<div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#E8E6DE;color:#0B0C10">Show in Finder</a><a href="#" class="act">Ignore this item</a></div>
 </div>
 </div>
 <div class="nt" role="status">
 <div class="ic" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 16 16" fill="none" stroke="#0B0C10" stroke-width="1.6"><path d="M3.5 8.5l3 3 6-7"/></svg></div>
 <div style="flex:1;min-width:0;display:flex;flex-direction:column;gap:3px">
-<div style="display:flex;font-size:12px;color:#9A9890"><span>Agent Sweeper</span><span style="margin-left:auto">Sun 10:00</span></div>
+<div style="display:flex;font-size:12px;color:#AEACA4"><span>Agent Sweeper</span><span style="margin-left:auto">Sun 10:00</span></div>
 <span style="font-size:13px;font-weight:600">This week: 66 GB safe to clean</span>
-<span style="font-size:13px;color:#C9C7BE">Up 12 GB from last week · mostly Yarn, npm, 4 merged worktrees.</span>
+<span style="font-size:13px;color:#D2D0C7">Up 12 GB from last week · mostly Yarn, npm, 4 merged worktrees.</span>
 <div style="display:flex;gap:8px;margin-top:6px"><a href="#" class="act" style="background:#F5A524;color:#0B0C10">Clean 66 GB…</a><a href="#" class="act">Preview</a></div>
 </div>
 </div>

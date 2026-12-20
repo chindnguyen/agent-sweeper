@@ -36,7 +36,7 @@ Every scanned item gets exactly **one** tier, with a **reason** in plain words s
 
 The Vietnamese labels live in `Resources/Localizable.xcstrings`, like every other UI string.
 
-A category page opens with **nothing selected**: the user ticks items or a group checkbox. The Overview's "Clean N safe items" button (and the menu bar's "Clean N safe items…", which uses the same list) cleans the `safe` items of **Caches & downloads, Xcode build cache, Git worktrees and Session history** (through the confirmation sheet), whatever is selected on the category pages. It never includes simulators (deleting one cannot be undone and has its own sheet, §8), unused agent data (always `review` anyway) or Your files (always cleaned from their own page): those are only cleaned by selecting them on their page.
+A category page opens with **nothing selected**: the user ticks items or a group checkbox. The Overview's "Clean N safe items" button (and the menu bar's "Clean N safe items…", which uses the same list) cleans the `safe` items of **Caches & downloads, Xcode build cache, Git worktrees and Session history** (through the confirmation sheet), whatever is selected on the category pages. It never includes simulators (deleting one cannot be undone and has its own sheet, §8), unused agent data (always `review` anyway), Your files (always cleaned from their own page) or the running processes and Docker stacks of §15 (stopped only from their own page): those are only cleaned by selecting them on their page. For §15 items, `safe` means stopping it loses no work (nothing on disk is removed).
 
 Items used recently (below the idle threshold) are usually **not listed** in the default filter, only in the "All" tab.
 
@@ -68,6 +68,17 @@ Items used recently (below the idle threshold) are usually **not listed** in the
 11. **Trees with read-only folders** (Go module cache): if `removeItem` fails, the Executor adds owner read/write/execute permission to the user's own **folders** inside that path (physical fts: no symlinks followed, no file changed; folders on another volume, mount points included, are skipped) and then deletes again, exactly once.
 12. **One automatic run at a time** across running copies of the app: a non-blocking `flock` on `~/Library/Application Support/AgentSweeper.autoclean.lock`; a copy that finds the lock held skips its run: every item goes through the Executor with the skip result "Another copy of Agent Sweeper is cleaning", so there is still one Cleanup history line per item (§4.6).
 13. `AGENT_SWEEPER_HOME` only takes effect in the dev build and with `--scan-json` (read-only); the installed app always uses the real HOME.
+
+Invariants 14–21 apply to the process and Docker actions of §15.3 (`processTerminate`, `processKill`, `dockerStop`):
+
+14. **Identity re-check** right before acting: same pid **and** start time **and** command line as at scan time; otherwise skip "Process changed since the scan". For Docker: same container id and still running.
+15. Only the current user's processes; never root or system processes, never pid 1, never Agent Sweeper itself or its ancestors, never an agent **app's** main process (Claude.app, Cursor, Codex app…) — only what it started. Never the user's own interactive shell or terminal app.
+16. Only processes with agent ancestry or an orphan matching §15.1 (own ppid 1, not a launchd job, not inside an app bundle or a system folder, plus an agent pattern or the spinning-orphan conditions); anything else is not listed and is refused by the Executor. Invariants 1–3, 6 and 10–11 are about paths on disk and do not apply to process items; 4, 5, 12 and 13 do.
+17. Group scope only for a session's own process group: one an agent app made for it (`disclaimer --pgroup` gives each session one), or, for a session started in a terminal, a group whose pgid is the agent CLI's own pid and differs from the shell's pgid. Never when that group is the agent app's or the shell's group. The confirmation sheet lists the members of that group as read at scan time (children that left the group are listed apart, and are not stopped with it).
+18. **Never automatic**: the `auto` trigger is always refused; there is no automatic-cleaning category for this group; battery alerts (§15.5) only suggest.
+19. The `Shell` layer refuses `kill -1`/`kill -9 -1`, `pkill`, `killall`, and `docker rm|rmi|down|kill|prune|volume|system|compose down`.
+20. History: category `processes`, the action, pid, masked command, result; `bytes` is the RSS at stop time, shown as "Freed ≈ X MB RAM" (never added to disk totals).
+21. Dev build: records only (dry run); with the real-actions flag it still refuses (processes are not under a fake HOME).
 
 ## 5. Categories & scan rules
 
@@ -331,7 +342,7 @@ Purpose: turn each big cleanup into a potential post. Nothing is sent unless the
 
 - Languages: `en`, `vi`. The default follows `Locale.preferredLanguages` (development Mac: `en-VN` → English). The user's choice overrides it; switching **needs no restart** (strings are looked up in the chosen language at render time). Every string is in the String Catalog `Localizable.xcstrings`.
 - Numbers/sizes are formatted for the language in use (VI: `30,2 GB`; EN: `30.2 GB`) — with `ByteCountFormatter`/`FormatStyle` and the matching `Locale`.
-- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`). Match system follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once.
+- Appearance: Match system / Dark / Light (tokens in `docs/DESIGN.md`), in Settings and in the switch beside "Settings" at the bottom of the sidebar. The choice is applied to the whole app through `NSApp.appearance` (`nil` for Match system, never SwiftUI's `preferredColorScheme`, which does not hand a window back to the system once forced); Match system then follows SwiftUI's color scheme (`@Environment(\.colorScheme)`), so the app changes with macOS at once, also after switching back from Light or Dark.
 
 ## 13. Settings (UserDefaults keys)
 
@@ -386,4 +397,109 @@ Turning Installers/Screenshots on = adding `installers`/`screenshots` to `enable
 
 ## 14. Out of scope
 
-Installers and Screenshots (§5.7, §5.8) do **not** scan: subfolders of Downloads/Desktop, `.zip`/`.xip`/`.iso` files, photos in Photos, renamed screenshots, other downloads. Not cleaned: large AI models (Ollama models are only listed as `review`, with no per-model suggestion), Docker images/volumes, Xcode Archives/iOS DeviceSupport, the Trash. No cloud sync, no telemetry from the app (the update check is counted as described in §9.1).
+Installers and Screenshots (§5.7, §5.8) do **not** scan: subfolders of Downloads/Desktop, `.zip`/`.xip`/`.iso` files, photos in Photos, renamed screenshots, other downloads. Not cleaned: large AI models (Ollama models are only listed as `review`, with no per-model suggestion), Docker images, volumes and stopped containers (stopping **running** containers by hand is planned in §15), Xcode Archives/iOS DeviceSupport, the Trash. No cloud sync, no telemetry from the app (the update check is counted as described in §9.1).
+
+## 15. Running processes & battery (not built yet)
+
+Purpose: the disk categories (§5) clean what agents leave **on disk**; this group finds what they leave **running**: Claude Code sessions nobody returns to, tasks stuck waiting forever, MCP servers started once per session and never stopped, dev servers and Docker stacks left up for days. These hold RAM, keep the CPU and Wi-Fi from resting and drain the battery. Rule number 1 still applies: stopping a process deletes nothing on disk, but it can end work in progress, so the group is **manual only** and most items are `review`.
+
+Typical picture (the shape the tests reproduce with made-up names): over a dozen Claude Code sessions started by an agent app, most of a day old, at 0 % CPU and a few hundred MB each; one MCP server started once per session, so a dozen copies of it, plus a couple of copies of a few others; a dev server and a static file server left listening by an agent; several Docker stacks (for example local Supabase) running for a day or two; simulators left Booted; an agent app holding a sleep assertion for most of the day.
+
+### 15.1 Sources (read-only, one snapshot per pass)
+
+- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,args=` (current user's processes only); working directory through `proc_pidinfo(PROC_PIDVNODEPATHINFO)`; CPU time and RSS through `proc_pid_rusage`.
+- Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
+- Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
+- launchd jobs: `launchctl list` (pids only), so that apps and launchd jobs, which also have ppid 1, are never taken for orphans.
+- Docker: only when the Docker socket exists and `docker -H unix://<that socket> ps --format json --no-trunc` answers within 5 s (the socket found is always named, so a remote `DOCKER_HOST` or context is never used; `inspect` has the same timeout); the app **never starts** Docker Desktop or the daemon. Not running → the page shows "Docker is not running" (that is good news, not an error).
+- Power source: `IOPSCopyPowerSourcesInfo` and `IOPSNotificationCreateRunLoopSource` (§15.5).
+- **Process identity** is `(pid, start time)`, never the pid alone (pids are reused). Progress is judged from the **CPU time delta** between two snapshots kept in memory (not written to disk).
+- **Agent ancestry**: follow `ppid` up to a recognized agent, with the same recognizer as simulator clients (§5.2): Claude desktop app (including `Claude.app/Contents/Helpers/disclaimer` children), Claude Code CLI (`claude`, including `~/Library/Application Support/Claude/claude-code*/…/claude`), Codex, Cursor, VS Code, Windsurf. Editors (Cursor, VS Code, Windsurf) count as agents only through their agent processes (an agent CLI or the agent extension's process); what the user runs in an editor's built-in terminal, below the terminal's shell, has **no** agent ancestry, and neither do the editor's own helpers (language servers, extension host).
+- **Orphan**: a process whose **own** parent is `launchd` (ppid 1) and which is not a launchd job (its pid is not in `launchctl list`), not inside an `.app`/`.appex`/`.framework` bundle and not under `/System`, `/usr/libexec`, `/usr/sbin` or `/Library/Apple` (every app and launchd job also has ppid 1); and which matches an agent pattern (an MCP command, a dev server whose cwd is in a project folder, a worktree or `/private/tmp/claude-*`), or is a **spinning orphan**. A process with neither agent ancestry nor this orphan match is **not listed at all**.
+- **Spinning orphan**: an orphan as above (own ppid 1, not a launchd job, not in a bundle or a system folder) for which **all** of these also hold: current user; no controlling terminal; a command-line tool whose cwd, executable or an argument is in a temporary folder (`$TMPDIR`, `/private/var/folders/*/T`, `/tmp`, `/private/tmp`), a project folder or a worktree; and it has used ≥ 80 % of one core on average for ≥ 30 minutes (measured across snapshots of this run, never guessed from the start time alone). Typical case: an `ffmpeg`, compiler or test runner an agent started that kept running after its session ended.
+- **Secrets**: command lines are shown with values masked after `--header`, `Authorization`, `Bearer`, `token=`, `key=`, `--password` and similar; the environment of other processes is never read. The history masks the same way.
+
+### 15.2 Groups & classification
+
+**a) Agent sessions** — a Claude Code (or other agent CLI) process started by an agent app or a terminal. Per session: agent, started, cwd → repo/worktree, CPU time, RSS of the whole process group (session + MCP servers + tasks), number of child processes, ports held.
+- Last activity = newest of: CPU time increase between snapshots, mtime of its transcript in `~/.claude/projects` (§5.5) when the session can be matched to it (by cwd + start time, §15.8; not matched → "activity unknown", never "idle").
+- Active within `processes.idleHours` (default 6) → `keep` ("Active 12 min ago").
+- Otherwise → `review` ("No activity for 18 h · 340 MB · 6 child processes"). Never `safe`: the app cannot know whether the user will come back to the session.
+
+**b) Stuck tasks** — descendants of a session that are commands (not MCP servers, not dev servers):
+- **Waiting for input**: a pager or editor (`less`, `more`, `vim`, `nano`, `vi`), a password prompt (`ssh`, `sudo`, `gpg`), an `npx` install prompt, or a process blocked reading a terminal → `review` ("Waiting for input · less").
+- **No progress**: CPU time unchanged for ≥ `processes.stuckMinutes` (default 30) and not a known long runner (watch mode, dev server) → `review` ("No progress for 2 h").
+- **Spinning**: ≥ 80 % of one core on average over ≥ 10 minutes → `review` ("Using a full CPU core for 25 min"), with a banner; on battery also a notification (§15.5).
+- **Spinning orphan** (§15.1): listed with the stuck tasks → always `review`, never `safe` (the app cannot tell a leftover from a long job the user started on purpose): "Using a full CPU core for 2 h · its parent has exited · started in a temporary folder". It stops being listed as soon as its CPU use drops under the threshold. Same banner and battery notification as a spinning task. Stopping it is `processTerminate` with process scope only (never its group), behind the confirmation sheet; the identity re-check (invariant 14) also requires that it still matches every condition above.
+
+**c) MCP servers** — matched by command (`mcp-remote`, `*-mcp`, `@modelcontextprotocol/*`, `mcp-proxy*`, `uvx …mcp…`) or as a stdio child of an agent; grouped by normalized command (package + server URL, secrets masked), with the count ("example-mcp · 12 copies · 300 MB").
+- Agent ancestor gone (orphan) → `safe` ("Its agent session has ended").
+- Under a session that is `review` → follows the session (stopped with it).
+- Under an active session or directly under a running agent app → `keep`: stopping it would take tools away from a live session. When an agent app holds several copies of the same server with no session matched, the row suggests "Quit and reopen <app> to clear the extra copies" instead of offering to stop them.
+
+**d) Dev servers** — a process listening on a TCP port with agent ancestry, or an orphan whose cwd is in a project folder, a worktree or `/private/tmp/claude-*`. Shows port, command, cwd → repo/worktree, age.
+- cwd folder gone (for example a removed worktree) → `safe` ("Its folder is gone · port 3000").
+- Orphan or under a `review` session → `review` ("Left running by Claude Code · port 3000 · 21 h").
+- Under an active session → `keep`.
+
+**e) Docker stacks** — running containers grouped by `com.docker.compose.project` (or the Supabase CLI project label), tied to a repo/worktree by `com.docker.compose.project.working_dir` when present, or by `project_id` in `supabase/config.toml`. Only stacks tied to a project folder (§7) or a worktree are listed, or whose working directory is gone and was inside one; a stack the user runs from anywhere else is not listed.
+- Working directory gone → `safe` ("Project folder is gone · 8 containers").
+- Otherwise → `review` ("Running 2 days · tied to my-app"). Containers that belong to no recognizable project are not listed. Stopped containers, images and volumes are never listed (§14).
+
+**f) Sleep blockers** — read-only list from `pmset -g assertions` (`PreventUserIdleSystemSleep`, `NoIdleSleepAssertion`, `PreventSystemSleep`) held by agent apps and their children, with how long they have been held; simulator audio assertions are attributed to the running simulator. No action: a hint such as "Claude has kept the Mac awake for 22 h · quit Claude to release it".
+
+Running simulators stay on the Simulators page (§5.2, unchanged); the Running overview counts them and links there.
+
+### 15.3 Actions
+
+| Action | Used for | How | Undo |
+|---|---|---|---|
+| `processTerminate(pid, start, scope)` | Sessions (scope: their process group), tasks, MCP servers, dev servers (scope: the process) | `SIGTERM`; wait 10 s; still alive → result "Still running" and the row offers **Force stop…** | Nothing is deleted on disk; the agent or tool can start it again |
+| `processKill(pid, start, scope)` | Only after `processTerminate` left it running | `SIGKILL`, behind the checkbox "I understand unsaved work in this process is lost" | Same as above |
+| `dockerStop(ids)` | Docker stacks | `docker stop <id>…` (default grace period) | `docker start` / `supabase start`; volumes and data are kept |
+
+Safety invariants for these actions: §4, invariants 14–21 (unit tested).
+
+### 15.4 Interface
+
+- Sidebar group **Running** with pages: Sessions & tasks, MCP servers, Dev servers, Docker. Rows grouped by agent session, then by repo; every row says why it is listed. Sleep blockers sit in the Overview card.
+- Overview card **"Running now"**: RAM held by `safe`/`review` items, number of processes, CPU over the last hour, sleep blockers; at most 4 rows sorted by CPU over the last hour, then RAM.
+- Confirmation sheet "Stop N processes?" (§8): what stops, the child processes that stop with it, ports freed; "Not affected: files on disk, the agent's transcript". A session active within the last hour adds the checkbox "I understand <agent> may lose a task in progress". Docker: "Stop N containers?" with "Volumes and data are kept". Cancel is the default button.
+- Menu bar: one line "Left running · 2.1 GB RAM · 23 processes" when `safe`/`review` items exist.
+- `--scan-json --categories processes` lists the items read-only (masked commands).
+
+### 15.5 Battery mode
+
+- On switching to battery power (and every `battery.recheckMinutes`, default 30, while on battery): take a snapshot. If any of these holds — a spinning task, a Docker stack listed, an unheld Booted simulator, ≥ 1 GB RAM in `safe`/`review` processes, a sleep blocker held > 2 h — post **one** notification: "On battery: 2 simulators, 5 Docker stacks and 3 dev servers still running", button **Review…** (opens the Running page). It never stops anything.
+- At most one notification per unplug and per 2 hours; nothing on AC power. `battery.alerts` (on by default; read-only).
+- The app does not estimate battery minutes or mAh: it ranks by CPU time and RSS, which it can measure.
+
+### 15.6 Performance
+
+- Snapshot on each scan, on a power source change, every 10 s only while a Running page is visible, otherwise with the disk check (every 15 minutes, §9). `ps` + `lsof` + `pmset` stay under 300 ms; Docker only when its socket exists. The group must not become a battery drain itself.
+
+### 15.7 Settings
+
+| Key | Type | Default |
+|---|---|---|
+| `processes.enabled` | Bool | `true` |
+| `processes.idleHours` | Int (1–72) | `6` |
+| `processes.stuckMinutes` | Int (5–240) | `30` |
+| `battery.alerts` | Bool | `true` |
+| `battery.recheckMinutes` | Int (10–120) | `30` |
+
+### 15.8 Decisions and open questions
+
+Settled (20/12/2026):
+
+- **Matching a Claude Code process to its transcript** (`--args-from-env` hides the session id from `ps`): by working directory + start time. The transcript folder of the cwd (`~/.claude/projects/<encoded cwd>/`) whose transcript starts closest after the process start time is the match; two candidates equally close, or none within a few minutes → "activity unknown" (never "idle").
+- **Duplicated MCP servers under a live agent app**: kept as above; only orphans are `safe`.
+- **Supabase CLI stacks**: tied to a repo through `project_id` in `supabase/config.toml` of the repos in the project folders (§7); the labels are checked with `docker inspect` (read-only) before building.
+- **Sessions held by Claude Desktop**: until it is known how Claude Desktop shows a session whose process was stopped, `processTerminate` is only offered for sessions started from a terminal and for orphans; a session held by an agent app is listed with a hint ("Quit and reopen <app>") and no stop button.
+
+Still open:
+
+- How real stops are tested when invariant 21 refuses them even with the real-actions flag (proposal: `tools/demo-processes.sh` starts look-alike processes, and a dev-only flag allows signals to descendants of that script only).
+- Which Docker sockets are read: Docker Desktop only, or also OrbStack and Colima.
+- `processes.enabled` on by default means the app reads the command line of the user's processes after an update: the privacy page of the guide must say so; whether to ask in onboarding instead.
+- Which Settings tab holds the §15.7 keys.
