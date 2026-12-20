@@ -82,6 +82,8 @@ protocol ScanProvider: AnyObject {
     func diskStatus() -> DiskStatus?
     /// Recent history (newest last), for the overview's "Cleanup history".
     func recentHistory() -> [HistoryEntry]
+    /// The whole history, for "Total since you started" on the share card (SPEC §9.3).
+    func allHistory() -> [HistoryEntry]
     /// The Executor every clean goes through. Adapters register category re-checks here.
     func makeExecutor() -> Executor
     /// Where free-space samples and per-scan category totals are kept (overview chart, sparklines).
@@ -100,6 +102,7 @@ extension ScanProvider {
     var displayHome: String { AppEnvironment.current.home }
     func diskStatus() -> DiskStatus? { DiskStatus.startupVolume() }
     func recentHistory() -> [HistoryEntry] { Array(HistoryStore().load().suffix(200)) }
+    func allHistory() -> [HistoryEntry] { HistoryStore().load() }
     func makeTrendStore() -> TrendStore { TrendStore.standard() }
     /// Growth watching (SPEC §9.2): nil for the sample data and tests that do not need it.
     var ledger: SizeLedger? { nil }

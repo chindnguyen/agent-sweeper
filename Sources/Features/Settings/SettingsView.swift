@@ -286,6 +286,10 @@ struct GeneralSettingsPage: View {
                                 subtitle: L("Uses git branch -d only, which refuses unmerged branches · asks for confirmation when turned on")) {
                         PillToggle(isOn: model.deleteMergedBranches, label: L("Delete merged branches")) { model.setDeleteMergedBranches($0) }
                     }
+                    SettingsRow(L("Suggest sharing after a clean"),
+                                subtitle: L("When a clean reclaims 5 GB or more · nothing is sent automatically")) {
+                        PillToggle(isOn: model.sharePrompt, label: L("Suggest sharing after a clean")) { model.sharePrompt = $0 }
+                    }
                     SettingsRow(L("Open at login"), subtitle: L("Runs in the background, rescans every \(model.settings.rescanIntervalHours) hours")) {
                         PillToggle(isOn: model.launchAtLogin, label: L("Open at login")) { model.setLaunchAtLogin($0) }
                     }

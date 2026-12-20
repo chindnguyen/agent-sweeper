@@ -12368,6 +12368,413 @@
           }
         }
       }
+    },
+    "I just reclaimed %@ my AI coding agents left behind: %@. Cleaned with Agent Sweeper → %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mình vừa lấy lại %@ ổ đĩa mà các AI coding agent bỏ lại: %@. Dọn bằng Agent Sweeper → %@"
+          }
+        }
+      }
+    },
+    "%@ of old git worktrees": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ git worktree cũ"
+          }
+        }
+      }
+    },
+    "%@ of iOS simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulator iOS"
+          }
+        }
+      }
+    },
+    "%@ of caches": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ cache"
+          }
+        }
+      }
+    },
+    "%@ of Xcode build data": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dữ liệu build Xcode"
+          }
+        }
+      }
+    },
+    "%@ of old session history": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ lịch sử session cũ"
+          }
+        }
+      }
+    },
+    "%@ of unused agent data": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ dữ liệu agent không dùng"
+          }
+        }
+      }
+    },
+    "%@ of old installers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bộ cài đặt cũ"
+          }
+        }
+      }
+    },
+    "%@ of old screenshots": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ảnh chụp màn hình cũ"
+          }
+        }
+      }
+    },
+    "Dry run": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy thử"
+          }
+        }
+      }
+    },
+    "Reclaimed %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lấy lại %@"
+          }
+        }
+      }
+    },
+    "Show your teammates?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khoe với đồng đội?"
+          }
+        }
+      }
+    },
+    "Copied": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã chép"
+          }
+        }
+      }
+    },
+    "Copy": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chép"
+          }
+        }
+      }
+    },
+    "Save Image…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lưu ảnh…"
+          }
+        }
+      }
+    },
+    "Share…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chia sẻ…"
+          }
+        }
+      }
+    },
+    "Total since you started:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tổng từ khi bắt đầu dùng:"
+          }
+        }
+      }
+    },
+    "over %@ cleanups": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "qua %@ lần dọn"
+          }
+        }
+      }
+    },
+    "Don't suggest sharing again": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đừng gợi ý chia sẻ nữa"
+          }
+        }
+      }
+    },
+    "I just reclaimed": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mình vừa lấy lại"
+          }
+        }
+      }
+    },
+    "that my AI coding agents left behind": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "mà các AI coding agent bỏ lại"
+          }
+        }
+      }
+    },
+    "share": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "chia sẻ"
+          }
+        }
+      }
+    },
+    "Suggest sharing after a clean": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gợi ý chia sẻ sau khi dọn"
+          }
+        }
+      }
+    },
+    "When a clean reclaims 5 GB or more · nothing is sent automatically": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khi một lần dọn lấy lại từ 5 GB · không gì được gửi tự động"
+          }
+        }
+      }
+    },
+    "Cleanup done · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dọn xong · %@"
+          }
+        }
+      }
+    },
+    "Reclaimed": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lấy lại"
+          }
+        }
+      }
+    },
+    "%@ cleaned · %@ skipped · %@ errors": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn %@ · bỏ qua %@ · %@ lỗi"
+          }
+        }
+      }
+    },
+    "free on %@:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trống trên %@:"
+          }
+        }
+      }
+    },
+    "on your first cleanup": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trong lần dọn đầu tiên"
+          }
+        }
+      }
+    },
+    "Cleaning… · %@ of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang dọn… · %@ / %@"
+          }
+        }
+      }
+    },
+    "Cleaned": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dọn"
+          }
+        }
+      }
+    },
+    "of %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "trên %@"
+          }
+        }
+      }
+    },
+    "Now:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang xử lý:"
+          }
+        }
+      }
+    },
+    "Each item is checked again first; anything just used is skipped.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi mục được kiểm tra lại trước; mục nào vừa được dùng sẽ bỏ qua."
+          }
+        }
+      }
+    },
+    "You'll get back about %@ now.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ ngay."
+          }
+        }
+      }
+    },
+    "You'll get back about %@ when you empty the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ khi dọn Thùng rác."
+          }
+        }
+      }
+    },
+    "You'll get back about %@ now, %@ more when you empty the Trash.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bạn sẽ lấy lại khoảng %@ ngay, thêm %@ khi dọn Thùng rác."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

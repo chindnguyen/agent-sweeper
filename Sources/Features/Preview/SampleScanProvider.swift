@@ -88,6 +88,9 @@ final class SampleScanProvider: ScanProvider {
         return t
     }
 
+    /// Sample data only: never the real history file.
+    func allHistory() -> [HistoryEntry] { recentHistory() }
+
     func recentHistory() -> [HistoryEntry] {
         let cal = Calendar(identifier: .gregorian)
         let at = cal.date(bySettingHour: 8, minute: 20, second: 0, of: now) ?? now

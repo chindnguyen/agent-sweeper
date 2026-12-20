@@ -14,7 +14,20 @@ struct OverviewView: View {
                 RescanButton(store: store)
             }
             PageScroll(padding: EdgeInsets(top: 28, leading: 24, bottom: 20, trailing: 24), spacing: 16) {
-                if let r = store.report { ReportBanner(report: r) { store.report = nil } }
+                if let progress = store.cleanProgress {
+                    CleanProgressCard(progress: progress)
+                } else if let share = store.share {
+                    // SPEC §9.3: a manual clean of 5 GB or more gets the share card instead of the banner.
+                    ShareCard(summary: share, onClose: {
+                        store.dismissShare()
+                        store.report = nil
+                    }, onDisable: {
+                        store.disableSharePrompt()
+                        store.report = nil
+                    })
+                } else if let r = store.report {
+                    ReportBanner(report: r) { store.report = nil }
+                }
                 hero(stats)
                 // Same 3-column grid as the category cards: chart spans 2 columns, fast growth 1. Cleanup
                 // history is the last card of the page.
