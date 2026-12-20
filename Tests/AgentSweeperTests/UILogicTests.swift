@@ -96,6 +96,40 @@ final class UILogicTests: XCTestCase {
         XCTAssertFalse(state.isCollapsed(groups[0]))
     }
 
+    /// The header counts what the filter shows; what it hides is named under the rows.
+    func testGroupHeaderFollowsTheFilterAndNamesHiddenItems() {
+        let scan = CategoryScan(category: .simulators, items: [
+            item("r1", .review, category: .simulators, repo: "/r/huapp", bytes: 3_000_000_000),
+            item("k1", .keep, category: .simulators, repo: "/r/huapp", bytes: 9_000_000_000),
+            item("k2", .keep, category: .simulators, repo: "/r/huapp", bytes: 1_000_000_000),
+            item("o1", .keep, category: .simulators),
+        ], noRepoTitle: "No repo")
+        let review = CategoryGrouping.groups(for: scan, filter: .review, groupBy: .repo, home: home)
+        XCTAssertEqual(review[0].rows.map(\.id), ["r1"])
+        XCTAssertEqual(review[0].shownBytes, 3_000_000_000)
+        XCTAssertEqual(review[0].filteredOut.map(\.id), ["k1", "k2"])
+        let amount = CategoryCopy.groupAmount(.simulators, review[0])
+        XCTAssertEqual(amount, "1 simulator · " + Fmt.groupBytes(3_000_000_000))
+        let line = CategoryCopy.filteredOutLine(review[0])
+        XCTAssertEqual(line, "Not shown here: 2 kept · " + Fmt.groupBytes(10_000_000_000))
+        XCTAssertTrue(review[1].isContext)
+        XCTAssertNil(CategoryCopy.filteredOutLine(review[1]), "a context group shows every row")
+
+        let all = CategoryGrouping.groups(for: scan, filter: .all, groupBy: .repo, home: home)
+        XCTAssertEqual(CategoryCopy.groupAmount(.simulators, all[0]), "3 simulators · " + Fmt.groupBytes(13_000_000_000))
+        XCTAssertNil(CategoryCopy.filteredOutLine(all[0]), "nothing hidden under All")
+    }
+
+    /// Every page follows the same rule: a folder-grouped page shows the size of its shown rows.
+    func testFolderGroupHeaderFollowsTheFilterOnEveryPage() {
+        let scan = CategoryScan(category: .caches, items: [
+            item("a", .safe, bytes: 2_000_000), item("b", .review, bytes: 5_000_000),
+        ])
+        let safe = CategoryGrouping.groups(for: scan, filter: .safe, groupBy: .folder, home: home)
+        XCTAssertEqual(CategoryCopy.groupAmount(.caches, safe[0]), Fmt.groupBytes(2_000_000))
+        XCTAssertEqual(CategoryCopy.filteredOutLine(safe[0]), "Not shown here: 1 to review · " + Fmt.groupBytes(5_000_000))
+    }
+
     func testKeepFilterDropsGroupsWithoutKeptItems() {
         let scan = CategoryScan(category: .caches, items: [item("a", .safe), item("b", .keep, path: "/Users/x/Library/Caches/foo/b")])
         let groups = CategoryGrouping.groups(for: scan, filter: .keep, groupBy: .folder, home: home)

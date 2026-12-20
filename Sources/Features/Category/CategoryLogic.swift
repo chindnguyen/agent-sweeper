@@ -143,6 +143,13 @@ struct DisplayGroup: Identifiable, Equatable {
     var isContext: Bool
 
     var totalBytes: Int64 { allItems.reduce(0) { $0 + ($1.bytes ?? 0) } }
+    /// Size of the rows shown under the current filter: what the header's amount reports.
+    var shownBytes: Int64 { rows.reduce(0) { $0 + ($1.bytes ?? 0) } }
+    /// Items of the group the current filter hides (none for a context group, which shows them all).
+    var filteredOut: [CleanItem] {
+        let shown = Set(rows.map(\.id))
+        return allItems.filter { !shown.contains($0.id) }
+    }
     var selectableRows: [CleanItem] { rows.filter(\.isSelectable) }
     var hasSelectable: Bool { !selectableRows.isEmpty }
 

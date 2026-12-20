@@ -197,7 +197,7 @@ Bundle IDs used to check whether an app is running (`NSRunningApplication.runnin
 ## 6. Grouping by repo / folder
 
 - Every category page has a **Group by** menu: Repo / Folder / No grouping. Default: Repo for Git worktrees, Simulators, Sessions, Xcode build cache; Folder for Caches and Agent data. (Installers group by App and Screenshots by Month instead, §5.7, §5.8.)
-- A repo group header shows: repo name (link opening the folder), current branch (mono chip), path, remote (normalized `git@github.com:o/r.git` → `github.com/o/r`, link opening the browser), "Reveal in Finder", item count, total size, tier badges. The group checkbox selects every selectable item in the group.
+- A repo group header shows: repo name (link opening the folder), current branch (mono chip), path, remote (normalized `git@github.com:o/r.git` → `github.com/o/r`, link opening the browser), "Reveal in Finder", the count and size of the rows shown under the current filter, tier badges (for the whole group). Items the filter hides are named under the rows ("Not shown here: 7 kept · 57.6 GB", with "Show all"). The group checkbox selects every selectable item in the group.
 - Items that belong to no repo → the "No repo" group (by owning folder/app).
 
 ### 6.1 Interaction on a category page
