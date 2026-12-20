@@ -109,6 +109,8 @@ final class AppServices: ObservableObject {
         disk.onChecked = { [weak self] readings in
             guard let self else { return }
             growth.freeChecked(readings)
+            // SPEC §15.6: what runs is read with the disk check (processes only, never Docker).
+            if store.runningEnabled { store.refreshRunning() }
             // Sizes still being measured are last scan's: not a reason to start a run.
             let measuring = autoClean.config.categories.contains { self.store.isMeasuring($0) }
             autoClean.evaluate(freeBytes: readings.map(\.freeBytes).min(), reclaimableBytes: measuring ? nil : reclaimableBytes)
@@ -298,7 +300,8 @@ final class AppServices: ObservableObject {
             isDev: environment.isDev,
             updateVersion: updates.available, updateReady: updates.ready != nil,
             growthLine: settings.growthEnabled ? GrowthCopy.menuLine(store.growth.unseen) : nil,
-            shareBytes: store.share?.bytes)
+            shareBytes: store.share?.bytes,
+            runningLine: store.runningOverview?.menuLine)
     }
 
     /// The menu bar growth line: the window at the largest unseen finding (all unseen are marked seen).
@@ -309,6 +312,12 @@ final class AppServices: ObservableObject {
         showMainWindow()
         growth.markSeen(unseen.map(\.key))
         growth.open(itemID: top.itemID, category: top.category)
+    }
+
+    /// The menu's "Left running" line: the window at the Running page that holds the most.
+    func openRunning() {
+        store.route = .running(store.runningOverview?.rows.first?.page ?? .sessions)
+        showMainWindow()
     }
 
     /// The menu's "Reclaimed X GB · share" row: the window at the Overview, where the card is.
@@ -330,6 +339,7 @@ final class AppServices: ObservableObject {
             openUpdate: { [weak self] in self?.updates.menuRowAction() },
             openGrowth: { [weak self] in self?.openTopGrowth() },
             openShare: { [weak self] in self?.openShareCard() },
+            openRunning: { [weak self] in self?.openRunning() },
             quit: { NSApp.terminate(nil) })
     }
 }

@@ -687,6 +687,22 @@ final class ActivityLedgerTests: XCTestCase {
         XCTAssertEqual(l.entry(id)?.lastProgress, t0.addingTimeInterval(37_200))
     }
 
+    func testCPUOverTheLastHour() {
+        let start = t0.addingTimeInterval(-5 * 3600)
+        func p(_ s: ProcessSnapshot) -> RunningProcess { s.processes[42]! }
+        let first = snap(0, cpu: 10, start: start)
+        var l = ActivityLedger().recording(first)
+        XCTAssertNil(l.cpuLastHour(p(first), now: t0), "seen once and older than an hour: unknown")
+        let second = snap(1_200, cpu: 40, start: start)
+        l = l.recording(second)
+        XCTAssertEqual(l.cpuLastHour(p(second), now: t0.addingTimeInterval(1_200)), 30, "since first seen, under an hour")
+        let third = snap(4_800, cpu: 100, start: start)
+        l = l.recording(third)
+        XCTAssertEqual(l.cpuLastHour(p(third), now: t0.addingTimeInterval(4_800)), 60, "since the sample an hour back")
+        let young = snap(0, cpu: 7, start: t0.addingTimeInterval(-600))
+        XCTAssertEqual(ActivityLedger().cpuLastHour(p(young), now: t0), 7, "younger than an hour: its whole life")
+    }
+
     func testAReusedPidIsANewProcess() {
         var l = ActivityLedger().recording(snap(0, cpu: 10))
         l = l.recording(snap(60, cpu: 0, start: t0.addingTimeInterval(30)))

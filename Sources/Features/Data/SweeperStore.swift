@@ -649,6 +649,13 @@ final class SweeperStore: ObservableObject {
 
     func runningItems(_ page: RunningPage) -> [CleanItem] { running?.items(on: page) ?? [] }
 
+    /// The Overview card and the menu bar line; nil while the group is off or nothing was read yet.
+    var runningOverview: RunningOverview? {
+        guard runningEnabled, let running else { return nil }
+        let booted = scan(.simulators).items.filter { $0.simulator?.booted == true }.count
+        return RunningOverview.make(running, bootedSimulators: booted)
+    }
+
     func runningPage(_ page: RunningPage) -> RunningPageState {
         runningPages[page] ?? RunningPageState(page: page, items: runningItems(page))
     }

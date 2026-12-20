@@ -82,6 +82,13 @@ final class MenuBarSnapshotTests: XCTestCase {
 
                 // Screen 4: disk below the warning threshold, auto clean on.
                 written.append(try render(MenuBarFrame(state: menu(s), palette: palette), palette: palette, name: "04-menubar-\(suffix)"))
+                // Screen 4 with the "Left running" line (SPEC §15.4).
+                s.applyRunning(SampleScanProvider.sampleRunning(now: Self.scanDate))
+                var running = menu(s)
+                running.runningLine = s.runningOverview?.menuLine
+                XCTAssertNotNil(running.runningLine)
+                written.append(try render(MenuBarFrame(state: running, palette: palette), palette: palette,
+                                          name: "04-menubar-running-\(suffix)"))
                 // Screen 4 during the 60-second notice.
                 let plan = AutoCleanPlan(items: AutoCleanSelector.select(s.scans.values.flatMap(\.items), categories: [.caches, .build]))
                 XCTAssertFalse(plan.items.isEmpty)

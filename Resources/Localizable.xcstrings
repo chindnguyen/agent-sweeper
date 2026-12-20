@@ -1,6 +1,127 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Running now": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy"
+          }
+        }
+      }
+    },
+    "Left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bị bỏ chạy"
+          }
+        }
+      }
+    },
+    "Review all": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xem tất cả"
+          }
+        }
+      }
+    },
+    "RAM held by items to review": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAM đang bị giữ bởi mục cần xem"
+          }
+        }
+      }
+    },
+    "CPU in the last hour": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU trong giờ qua"
+          }
+        }
+      }
+    },
+    "simulator booted": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simulator đang bật"
+          }
+        }
+      }
+    },
+    "simulators booted": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "simulator đang bật"
+          }
+        }
+      }
+    },
+    "CPU 1 h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CPU 1 giờ"
+          }
+        }
+      }
+    },
+    "Nothing agents left running needs a look.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có gì agent bỏ chạy cần xem."
+          }
+        }
+      }
+    },
+    "%@ · %@ sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ session"
+          }
+        }
+      }
+    },
+    "%@ · %@ left running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ · %2$@ bị bỏ chạy"
+          }
+        }
+      }
+    },
     "1 child process keeps running": {
       "extractionState": "manual",
       "localizations": {

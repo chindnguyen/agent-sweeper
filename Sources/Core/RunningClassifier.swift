@@ -133,6 +133,9 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var duration: TimeInterval? = nil
     /// What a stop of this row reaches, for the confirmation sheet; nil when unknown (old data).
     var reach: StopReach? = nil
+    /// CPU time of the process and everything under it over the last hour (SPEC §15.4); nil until
+    /// the app has seen the process in two snapshots (or it is younger than an hour).
+    var cpuLastHour: TimeInterval? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -191,6 +194,8 @@ struct ActivityLedger: Equatable {
     static let spinShare = 0.8
     /// SPEC §15.1: a spinning orphan needs ≥ 80 % of a core over ≥ 30 minutes, measured across snapshots.
     static let orphanSpinWindow: TimeInterval = 1800
+    /// SPEC §15.4: the Overview card and the CPU column show CPU over the last hour.
+    static let hourWindow: TimeInterval = 3600
     /// Samples closer together than this are not kept (the 10-second refresh would keep hundreds).
     static let sampleSpacing: TimeInterval = 60
 
@@ -216,7 +221,7 @@ struct ActivityLedger: Equatable {
             } else {
                 e.samples.append(sample)
             }
-            let longest = max(Self.spinWindow, Self.orphanSpinWindow)
+            let longest = max(Self.spinWindow, Self.orphanSpinWindow, Self.hourWindow)
             while e.samples.count >= 2, e.samples[1].at <= t.addingTimeInterval(-longest) { e.samples.removeFirst() }
             next.entries[p.identity] = e
         }
@@ -229,6 +234,19 @@ struct ActivityLedger: Equatable {
     func quietSince(_ id: ProcessIdentity, now: Date) -> Date? {
         guard let e = entries[id], e.firstSeen < now else { return nil }
         return e.lastProgress ?? e.firstSeen
+    }
+
+    /// CPU time used over the last hour: since the newest sample at least an hour old, or the whole
+    /// life of a process younger than an hour. A process seen for less than an hour gets what it used
+    /// since it was first seen (a lower bound); nil when it was first seen in this very snapshot and
+    /// is older than that, since nothing is known yet.
+    func cpuLastHour(_ p: RunningProcess, now: Date) -> TimeInterval? {
+        let start = now.addingTimeInterval(-Self.hourWindow)
+        if p.start >= start { return p.cpuTime }
+        guard let e = entries[p.identity] else { return nil }
+        let base = e.samples.last(where: { $0.at <= start }) ?? e.samples.first
+        guard let b = base, b.at < now else { return nil }
+        return max(0, p.cpuTime - b.cpu)
     }
 
     /// Average share of one core over at least `window`, and over how long: from the samples, or (only
@@ -736,6 +754,7 @@ enum RunningClassifier {
                                   group: StopReach.Part(count: inGroup.count, rssBytes: inGroup.reduce(0) { $0 + $1.rssBytes },
                                                         ports: Array(Set(inGroup.flatMap { snap.ports(of: $0.pid) })).sorted()),
                                   outsideGroup: tree.filter { $0.pgid != p.pgid }.map(\.executableName))
+            let hour = tree.map { ledger.cpuLastHour($0, now: now) }
             var item = RunningItem(id: RunningItem.id(p.identity), group: group, safety: .review, reason: .sessionEnded,
                                identity: p.identity, pgid: p.pgid, title: title, command: p.maskedArgs, cwd: p.cwd,
                                ports: Array(Set(tree.flatMap { snap.ports(of: $0.pid) })).sorted(),
@@ -743,6 +762,9 @@ enum RunningClassifier {
                                processCount: tree.count, agent: nil, heldBy: nil, sessionID: nil, groupKey: nil,
                                copies: 1, canStop: true, hint: nil)
             item.reach = reach
+            // Members that just appeared count as nothing yet; the row is unknown only when its own
+            // process is.
+            item.cpuLastHour = hour.first.flatMap { $0 }.map { _ in hour.reduce(0) { $0 + ($1 ?? 0) } }
             return item
         }
 

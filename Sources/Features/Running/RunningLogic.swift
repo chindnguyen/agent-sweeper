@@ -303,7 +303,7 @@ enum RunningCopy {
         return nil
     }
 
-    /// CPU time of the row's process and everything under it: "0 s", "12 s", "4 min", "2.5 h".
+    /// CPU time ("0 s", "12 s", "4 min", "2.5 h"); "—" when unknown.
     static func cpu(_ seconds: TimeInterval?) -> String {
         guard let s = seconds else { return "—" }
         if s < 60 { return L("\(String(Int(s.rounded()))) s") }

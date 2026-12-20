@@ -30,9 +30,11 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(s.items(on: .mcp).count, 4)
         XCTAssertEqual(s.items(on: .dev).count, 3)
         XCTAssertEqual(s.items(on: .docker).count, 1)
-        for i in s.items {
+        for i in s.items where i.process?.group != .sleepBlocker {
             XCTAssertEqual(RunningPage.allCases.filter { $0.contains(i) }.count, 1, i.title)
         }
+        XCTAssertFalse(s.items.contains { $0.process?.group == .sleepBlocker && RunningPage.allCases.contains(where: { p in p.contains($0) }) },
+                       "sleep blockers sit in the Overview card only")
         XCTAssertEqual(s.dockerStacks, 1)
         XCTAssertEqual(RunningPage.docker.groupOptions, [.repo, .none])
     }
@@ -262,6 +264,47 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(empty.gain?.title, "Nothing to stop right now")
     }
 
+    // MARK: Running now (Overview card, menu bar)
+
+    func testRunningNowSummarizesWhatCanBeStopped() {
+        let o = RunningOverview.make(state, bootedSimulators: 2)
+        XCTAssertEqual(o.ramBytes, 1_592 * mb)
+        XCTAssertEqual(o.processes, 11)
+        XCTAssertEqual(o.stacks, 1)
+        XCTAssertEqual(o.cpuLastHour, 1_505, "rows a listed session started are inside it")
+        XCTAssertEqual(o.bootedSimulators, 2)
+        XCTAssertEqual(o.rows.map(\.title), ["vite", "Claude Code · 3 sessions", "browser-mcp", "docs-mcp"],
+                       "by CPU over the last hour, then RAM; at most four")
+        XCTAssertEqual(o.rows[1].bytes, 1_344 * mb)
+        XCTAssertEqual(o.rows[1].detail, "demo-app, web-app")
+        XCTAssertEqual(o.rows[1].page, .sessions)
+        XCTAssertEqual(o.rows[0].page, .dev)
+        XCTAssertEqual(o.rows[0].safety, .safe)
+        XCTAssertEqual(o.rows[1].safety, .review)
+        XCTAssertFalse(o.rows.contains { $0.safety == .keep })
+        XCTAssertEqual(o.blockers.count, 1)
+        XCTAssertTrue(o.blockers[0].hasPrefix("Claude has kept the Mac awake"))
+        XCTAssertTrue(o.blockers[0].hasSuffix("Quit Claude to release it"))
+        XCTAssertEqual(o.menuLine, "Left running · \(Fmt.bytes(1_592 * mb)) RAM · 11 processes · 1 stack")
+    }
+
+    func testRunningNowGroupsDockerAndCopies() {
+        let rows = RunningOverview.rows(state.items(on: .docker) + [row("docs-mcp", .safe), row("docs-mcp", .safe)])
+        XCTAssertEqual(rows.map(\.title), ["docs-mcp · 2 left running", "Docker · 1 stack"])
+        XCTAssertEqual(rows.last?.detail, "web-app · 3 containers")
+        XCTAssertNil(rows.last?.cpu)
+    }
+
+    func testNothingToStopHasNoMenuLine() {
+        var kept = state
+        kept.items.removeAll { $0.safety != .keep }
+        let o = RunningOverview.make(kept)
+        XCTAssertTrue(o.rows.isEmpty)
+        XCTAssertNil(o.menuLine)
+        XCTAssertFalse(o.isEmpty, "the sleep blocker still shows")
+        XCTAssertEqual(o.ramBytes, 0)
+    }
+
     // MARK: Store
 
     func testStoreKeepsDockerWhenOnlyProcessesWereRead() {
@@ -271,6 +314,7 @@ final class RunningPageTests: XCTestCase {
         processesOnly.items.removeAll { $0.docker != nil }
         processesOnly.docker = nil
         store.applyRunning(processesOnly, readDocker: false)
+        XCTAssertNotNil(store.runningOverview?.menuLine)
         XCTAssertEqual(store.runningItems(.docker).count, 1)
         XCTAssertNotNil(store.running?.docker)
         XCTAssertFalse(store.isReadingRunning)
