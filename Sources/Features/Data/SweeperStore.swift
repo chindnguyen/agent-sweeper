@@ -14,7 +14,7 @@ struct PageState: Equatable {
     var filter: ItemFilter
     var groupBy: GroupBy
     var selection: Selection
-    /// User overrides of the default (groups start collapsed, the "No grouping" list open).
+    /// User overrides of the default (the first 3 groups and the "No grouping" list open, others collapsed).
     var collapsed: [String: Bool] = [:]
     /// Groups showing every row instead of the first `rowLimit`.
     var expanded: Set<String> = []
@@ -24,6 +24,8 @@ struct PageState: Equatable {
     var sort: ColumnSort
 
     static let rowLimit = 6
+    /// Groups open when a page is first shown (DESIGN §4).
+    static let openByDefault = 3
 
     init(category: Category, items: [CleanItem]) {
         filter = ItemFilter.defaultFor(items)
@@ -32,9 +34,21 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4). The single
-    /// group of "No grouping" starts open, since closing the whole list hides it behind one more click.
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? (g.kind != .flat) }
+    /// The first `openByDefault` groups start open, the rest collapsed; what the user opens or closes is
+    /// remembered for the page (DESIGN §4). The single group of "No grouping" always starts open.
+    func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
+        collapsed[g.id] ?? (g.kind != .flat && index >= PageState.openByDefault)
+    }
+
+    /// True when every group shown is open (the toolbar then offers "Collapse all").
+    func allExpanded(_ groups: [DisplayGroup]) -> Bool {
+        groups.enumerated().allSatisfy { !isCollapsed($0.element, at: $0.offset) }
+    }
+
+    /// Expand all / Collapse all for the groups shown.
+    mutating func setCollapsed(_ groups: [DisplayGroup], _ value: Bool) {
+        for g in groups { collapsed[g.id] = value }
+    }
 }
 
 /// A manual clean while it runs (SPEC §9.3): the progress card at the top of the page, which turns
@@ -313,7 +327,7 @@ final class SweeperStore: ObservableObject {
             p.detail = itemID
             p.filter = .all
         }
-        // Groups start collapsed: open the item's group, and show all its rows if it sits past the limit.
+        // Its group may be collapsed: open it, and show all its rows if it sits past the limit.
         if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
             let index = g.rows.firstIndex { $0.id == itemID } ?? 0
             update(c) { p in

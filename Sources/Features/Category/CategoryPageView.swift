@@ -41,14 +41,16 @@ struct CategoryPageView: View {
                 if let why = scan.problem {
                     Banner(kind: .danger, text: why + " " + L("Rescan to try again."))
                 }
+                // Warnings and notes sit at the top, above the summary (DESIGN §4).
+                if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
+                if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
                 PageSummaryView(state: PageSummaryBuilder.build(category: category, items: scan.items, scanning: pending,
                                                                 history: store.history, now: store.now())) { action in
                     store.applySummaryAction(action, in: category)
                 }
-                if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
-                if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
                 // Filter and grouping sit right above the list they act on (DESIGN §4).
-                ListToolbar {
+                ListToolbar(allExpanded: groups.isEmpty ? nil : page.allExpanded(groups),
+                            onToggleAll: { let all = page.allExpanded(groups); store.update(category) { $0.setCollapsed(groups, all) } }) {
                     FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
                               selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
                 } groupBy: {
@@ -66,8 +68,8 @@ struct CategoryPageView: View {
                         .font(Typo.body).foregroundColor(p.secondary).padding(.vertical, 20)
                 }
                 Group {
-                    ForEach(groups) { g in
-                        GroupSection(store: store, category: category, group: g, scan: scan, page: page)
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                        GroupSection(store: store, category: category, group: g, index: i, scan: scan, page: page)
                     }
                 }
                 // Previous results stay readable but faded, and cannot be acted on until the scan ends.
@@ -98,12 +100,13 @@ struct GroupSection: View {
     @ObservedObject var store: SweeperStore
     let category: Category
     let group: DisplayGroup
+    let index: Int
     let scan: CategoryScan
     let page: PageState
     @Environment(\.palette) private var p
 
     var body: some View {
-        let collapsed = page.isCollapsed(group)
+        let collapsed = page.isCollapsed(group, at: index)
         GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: group.repo?.branch,
                   status: group.status, meta: meta, amount: CategoryCopy.groupAmount(category, group), badge: group.badge,
                   check: page.selection.state(of: group), checkDisabled: !group.hasSelectable, collapsed: collapsed,

@@ -379,6 +379,9 @@ struct ColumnsLayout: Layout {
 /// menu on the right (DESIGN §4). It acts on the list below it, so it lives with it, not in the header.
 struct ListToolbar<Filter: View, GroupBy: View>: View {
     @Environment(\.palette) private var p
+    /// True when every group shown is open; nil hides Expand all / Collapse all (no groups).
+    var allExpanded: Bool?
+    var onToggleAll: () -> Void = {}
     @ViewBuilder var filter: () -> Filter
     @ViewBuilder var groupBy: () -> GroupBy
 
@@ -386,6 +389,18 @@ struct ListToolbar<Filter: View, GroupBy: View>: View {
         HStack(spacing: 12) {
             filter()
             Spacer(minLength: 12)
+            if let all = allExpanded {
+                Button(action: onToggleAll) {
+                    HStack(spacing: 5) {
+                        Image(systemName: all ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold))
+                        Text(all ? L("Collapse all") : L("Expand all")).font(Typo.small)
+                    }
+                    .foregroundColor(p.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
             HStack(spacing: 6) {
                 Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
                 groupBy()

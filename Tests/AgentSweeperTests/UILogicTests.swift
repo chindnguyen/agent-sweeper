@@ -92,12 +92,17 @@ final class UILogicTests: XCTestCase {
         XCTAssertTrue(groups[1].isContext, "an all-kept group stays visible as context")
         XCTAssertFalse(groups[1].hasSelectable)
         let state = PageState(category: .simulators, items: scan.items)
-        XCTAssertTrue(state.isCollapsed(groups[1]))
-        XCTAssertTrue(state.isCollapsed(groups[0]), "every group starts collapsed")
-        var opened = state
-        opened.collapsed[groups[0].id] = false
-        XCTAssertFalse(opened.isCollapsed(groups[0]), "opening a group is remembered")
-        XCTAssertTrue(opened.isCollapsed(groups[1]))
+        XCTAssertFalse(state.isCollapsed(groups[0], at: 0), "the first three groups start open")
+        XCTAssertFalse(state.isCollapsed(groups[1], at: 1))
+        XCTAssertTrue(state.isCollapsed(groups[1], at: PageState.openByDefault), "later groups start collapsed")
+        var closed = state
+        closed.collapsed[groups[0].id] = true
+        XCTAssertTrue(closed.isCollapsed(groups[0], at: 0), "closing a group is remembered")
+        XCTAssertFalse(closed.allExpanded(groups))
+        closed.setCollapsed(groups, false)
+        XCTAssertTrue(closed.allExpanded(groups), "Expand all")
+        closed.setCollapsed(groups, true)
+        XCTAssertTrue(closed.isCollapsed(groups[0], at: 0) && closed.isCollapsed(groups[1], at: 1), "Collapse all")
     }
 
     /// The header counts what the filter shows; what it hides is named under the rows.

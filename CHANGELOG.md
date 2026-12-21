@@ -20,7 +20,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
 - The Safe / To review / Kept / All filter and **Group by** sit in a toolbar right above the list, on category pages and Running pages.
-- Groups start collapsed; a group you open stays open while you use the app.
+- Only the first three groups start open, with **Expand all** / **Collapse all** next to Group by; what you open or close stays that way while you use the app.
+- Warnings and notes on category pages sit at the top, above the three-column summary.
 - **Running now** shows its figures in one row, with the processes listed below.
 - Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.
 
