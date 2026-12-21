@@ -9,14 +9,16 @@ Agent Sweeper can also look for what agents leave **running**: agent sessions no
 
 ## Where to find it
 
-The sidebar group **Free up RAM & energy** shows the memory held by what agents left running, and has four pages:
+The sidebar group **Free up RAM & energy** shows the memory held by what agents left running (rows that are safe or to review), and has four pages. Next to each page is how many sessions, MCP servers, dev servers or Docker stacks it lists, kept ones included.
 
 - **Sessions & tasks**: agent sessions and the commands they started, grouped by session.
 - **MCP servers**: tool servers agents started, often one copy per session.
 - **Dev servers**: servers an agent left listening on a port.
 - **Docker**: Compose and Supabase stacks tied to your projects. Docker is asked only when you open this page or click Refresh on it, never in the background, so the app does not keep a resting Docker awake.
 
-Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds; the time of the last read shows next to **Refresh**.
+Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". An MCP server a session started says which session uses it (its folder), and is kept while that session is.
+
+When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then says the same. Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds; the time of the last read shows next to **Refresh**.
 
 ## Overview and menu bar
 

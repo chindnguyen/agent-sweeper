@@ -16085,6 +16085,127 @@
           }
         }
       }
+    },
+    "session in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "session ở %@"
+          }
+        }
+      }
+    },
+    "Started by %@ sessions, listed on Sessions & tasks": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Do các session %@ khởi chạy, xem ở Session & tác vụ"
+          }
+        }
+      }
+    },
+    "Up to %@ RAM back after reopening %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy lại tới %1$@ RAM sau khi mở lại %2$@"
+          }
+        }
+      }
+    },
+    "Up to %@ RAM back after reopening the apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lấy lại tới %@ RAM sau khi mở lại các app"
+          }
+        }
+      }
+    },
+    "Extra copies to clear": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có bản thừa cần dọn"
+          }
+        }
+      }
+    },
+    "One copy of each server may still serve a live chat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mỗi server có thể vẫn còn một bản phục vụ cuộc trò chuyện đang mở."
+          }
+        }
+      }
+    },
+    "Quit and reopen %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại %@"
+          }
+        }
+      }
+    },
+    "Quit and reopen the apps that hold them": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại các app đang giữ chúng"
+          }
+        }
+      }
+    },
+    "Copies an app holds can't be stopped from here: stopping one could break a live chat.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dừng được ở đây các bản do app giữ: dừng một bản có thể làm hỏng cuộc trò chuyện đang mở."
+          }
+        }
+      }
+    },
+    "1 process running, in use": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 process đang chạy, đang được dùng"
+          }
+        }
+      }
+    },
+    "%@ processes running, all in use": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ process đang chạy, đều đang được dùng"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

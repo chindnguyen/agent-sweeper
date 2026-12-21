@@ -263,7 +263,10 @@ enum RunningGrouping {
         } else if key.hasPrefix("agent:") {
             let agent = String(key.dropFirst("agent:".count))
             title = agent
-            subtitle = L("Started by \(agent), not tied to a session listed here")
+            // Rows of sessions listed on another page (MCP servers of a session) say where they are.
+            subtitle = rows.allSatisfy({ $0.process?.sessionID != nil })
+                ? L("Started by \(agent) sessions, listed on Sessions & tasks")
+                : L("Started by \(agent), not tied to a session listed here")
         } else if key.hasPrefix("repo:") {
             let path = String(key.dropFirst("repo:".count))
             title = (path as NSString).lastPathComponent
@@ -315,7 +318,9 @@ enum RunningCopy {
     static func detail(_ item: CleanItem) -> String {
         var parts = [item.reason]
         if let p = item.process {
-            if p.copies > 1, p.group == .mcpServer { parts.append(L("\(p.copies) copies")) }
+            if let place = p.sessionPlace, p.group == .mcpServer { parts.append(L("session in \(place)")) }
+            // An app's copies already say how many in their reason.
+            if p.copies > 1, p.group == .mcpServer, p.reason.kind != "extraCopies" { parts.append(L("\(p.copies) copies")) }
             if !p.ports.isEmpty, p.group != .devServer {
                 parts.append(p.ports.count == 1 ? L("port \(String(p.ports[0]))") : L("ports \(p.ports.map(String.init).joined(separator: ", "))"))
             }

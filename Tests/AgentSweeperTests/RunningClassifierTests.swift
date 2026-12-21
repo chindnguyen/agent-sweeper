@@ -145,8 +145,8 @@ final class RunningClassifierTests: XCTestCase {
             (1111, .session, .keep, .activeRecently(ago: 5 * 60)),
             (1210, .mcpServer, .keep, .usedByLiveSession),
             (1211, .mcpServer, .keep, .usedByLiveSession),
-            (600, .mcpServer, .keep, .extraCopies(app: "Claude", copies: 2)),
-            (601, .mcpServer, .keep, .extraCopies(app: "Claude", copies: 2)),
+            // Both copies the app holds, in one row on the older copy.
+            (600, .mcpServer, .review, .extraCopies(app: "Claude", copies: 2)),
             (2000, .mcpServer, .safe, .sessionEnded),
             (2002, .mcpServer, .safe, .sessionEnded),
             (3002, .session, .review, .noActivity(duration: 20 * h, rssBytes: 200 * mb + 11 * 10 * mb, children: 11)),
@@ -168,7 +168,7 @@ final class RunningClassifierTests: XCTestCase {
             XCTAssertEqual(item.reason, reason, "\(pid): \(item.reason.text)")
         }
         XCTAssertEqual(Set(items.map(\.identity.pid)), Set(expected.map(\.0)), "nothing else is listed")
-        XCTAssertEqual(items.count, expected.count, "one row per process")
+        XCTAssertEqual(items.count, expected.count, "one row per process, one for all the copies an app holds")
     }
 
     // MARK: Details of the fixture
@@ -204,6 +204,15 @@ final class RunningClassifierTests: XCTestCase {
         let held = try XCTUnwrap(items.first { $0.identity.pid == 600 })
         XCTAssertEqual(held.groupKey, "sample-mcp-server --stdio")
         XCTAssertEqual(held.hint, "Quit and reopen Claude to clear the extra copies")
+        XCTAssertEqual(held.copies, 2)
+        XCTAssertEqual(held.rssBytes, 60 * mb, "the row holds every copy")
+        XCTAssertEqual(held.processCount, 2)
+        XCTAssertEqual(held.safety, .review)
+        XCTAssertFalse(held.canStop)
+        XCTAssertFalse(held.isSelectable, "only quitting the app clears them")
+        XCTAssertNil(items.first { $0.identity.pid == 601 })
+
+        XCTAssertEqual(first.sessionPlace, "demo-app", "the row says which session uses it")
 
         let orphan = try XCTUnwrap(items.first { $0.identity.pid == 2000 })
         XCTAssertEqual(orphan.title, "@modelcontextprotocol/server-demo")
@@ -215,7 +224,30 @@ final class RunningClassifierTests: XCTestCase {
         let remote = try XCTUnwrap(items.first { $0.identity.pid == 2002 })
         XCTAssertFalse(remote.command.contains("abc123"))
         XCTAssertFalse(remote.groupKey?.contains("abc123") ?? true)
-        XCTAssertEqual(remote.title, "mcp-remote")
+        XCTAssertEqual(remote.title, "mcp-remote · mcp.example.com")
+    }
+
+    /// Claude Desktop runs Claude Code from a bundle in Application Support (`…/claude.app/Contents/MacOS/
+    /// claude`): each of those is a session held by the app, and the MCP servers each one starts are
+    /// that session's, not copies the app holds.
+    func testBundledClaudeCodeIsASessionNotAnApp() throws {
+        let cli = "/Users/me/Library/Application Support/Claude/claude-code/9.9.9/claude.app/Contents/MacOS/claude --args-from-env"
+        let app = "/Applications/Claude.app/Contents"
+        var rows = [proc(1, 0, "/sbin/launchd", uid: 0), proc(10, 1, app + "/MacOS/Claude")]
+        for i: Int32 in 0..<3 {
+            rows.append(proc(20 + i, 10, app + "/Helpers/disclaimer --pgroup -- " + cli))
+            rows.append(proc(30 + i, 20 + i, cli, age: h, cwd: repo, pgid: 20 + i))
+            rows.append(proc(40 + i, 30 + i, "uv tool uvx sample-mcp-proxy --region x", age: h, pgid: 20 + i))
+        }
+        let snap = ProcessSnapshot(takenAt: now, uid: uid, processes: rows, listeningPorts: [:], sleepAssertions: [])
+        let items = RunningClassifier.classify(snap, context: RunningContext(selfPID: 99))
+        XCTAssertNil(RunningClassifier.agentApp(cli))
+        let sessions = items.filter { $0.group == .session }
+        XCTAssertEqual(Set(sessions.map(\.identity.pid)), [30, 31, 32])
+        XCTAssertTrue(sessions.allSatisfy { $0.heldBy == "Claude" && !$0.canStop && $0.groupScope })
+        let servers = items.filter { $0.group == .mcpServer }
+        XCTAssertEqual(servers.count, 3, "one per session")
+        XCTAssertTrue(servers.allSatisfy { $0.reason == .usedByLiveSession && $0.sessionID != nil && $0.copies == 3 })
     }
 
     func testDevServerTitles() {
@@ -594,6 +626,7 @@ final class RunningRecognizerTests: XCTestCase {
         XCTAssertEqual(RunningClassifier.agentApp("/Applications/Cursor.app/Contents/MacOS/Cursor"), "Cursor")
         XCTAssertNil(RunningClassifier.agentApp("/Applications/Safari.app/Contents/MacOS/Safari"))
         XCTAssertNil(RunningClassifier.agentApp("/Users/me/.local/bin/claude"))
+        XCTAssertNil(RunningClassifier.agentApp("/Users/me/Library/Application Support/Claude/claude-code/1.0.0/claude.app/Contents/MacOS/claude"))
     }
 
     func testLooksLikeMCP() {
