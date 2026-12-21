@@ -24,11 +24,17 @@ struct CategoryPageView: View {
         let counts = CategoryGrouping.counts(scan.items)
         let selected = store.selectedItems(category)
         let pending = store.isPending(category)
+        let scanNote = CategoryCopy.scanNote(scannedAt: store.scannedAt[category],
+                                             changed: store.changed[category] != nil, now: store.now())
 
         VStack(spacing: 0) {
             PageHeader(title: CategoryCopy.title(category),
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
-                       progress: pending ? store.headerProgress : nil) {
+                       progress: pending ? store.headerProgress : nil,
+                       subtitleHelp: pending ? nil : CategoryCopy.subtitleDetail(category, items: scan.items)) {
+                if let scanNote, !pending, let at = store.scannedAt[category] {
+                    ScanStamp(text: scanNote.text, stale: scanNote.stale, help: Fmt.dayTime(at, now: store.now()))
+                }
                 RescanButton(store: store)
             }
 

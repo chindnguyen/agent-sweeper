@@ -28,6 +28,9 @@ struct RunningPageView: View {
             PageHeader(title: page.title,
                        subtitle: loading ? L("Reading what runs…") : RunningCopy.subtitle(page, state: store.running, now: store.now()),
                        progress: store.isReadingRunning && loading ? 0.5 : nil) {
+                if !loading, let at = store.running?.at {
+                    ScanStamp(text: RunningCopy.updated(at, now: store.now()), help: Fmt.dayTime(at, now: store.now()))
+                }
                 Button(L("Refresh")) { store.refreshRunning(docker: page == .docker) }
                     .buttonStyle(.sweep(.secondary))
                     .disabled(store.isReadingRunning || store.isCleaning)

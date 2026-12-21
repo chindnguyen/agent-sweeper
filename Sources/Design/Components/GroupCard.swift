@@ -149,6 +149,8 @@ struct PageHeader<Trailing: View>: View {
     var progress: Double? = nil
     /// Tint for the subtitle when no scan runs (e.g. `review` when the last scan is getting old).
     var subtitleColor: Color? = nil
+    /// Tooltip of the subtitle: the longer description a narrow header has no room for.
+    var subtitleHelp: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -162,6 +164,8 @@ struct PageHeader<Trailing: View>: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
+            // Anywhere on the title and subtitle: the full line and its description.
+            .help([subtitle, subtitleHelp].compactMap { $0 }.joined(separator: "\n"))
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             trailing()

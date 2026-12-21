@@ -373,6 +373,7 @@ final class SweeperStore: ObservableObject {
             scans[c] = nil
             pages[c] = nil
             changed[c] = nil
+            scannedAt[c] = nil
             pendingScan.remove(c)
             scanning.remove(c)
         }
@@ -451,7 +452,7 @@ final class SweeperStore: ObservableObject {
             pendingScan.remove(scan.category)
             changed[scan.category] = nil
             scans[scan.category] = scan
-            scannedAt[scan.category] = Date()
+            scannedAt[scan.category] = now()
             if var page = pages[scan.category] {
                 page.selection.prune(to: scan.items)
                 pages[scan.category] = page
