@@ -629,6 +629,7 @@ final class SpinningOrphanTests: XCTestCase {
         let tool = try XCTUnwrap(items.first)
         XCTAssertEqual(tool.reason, .spinningOrphan(duration: 1800, place: .temporaryFolder, viaShell: true))
         XCTAssertEqual(tool.hint, "Started through a shell that is still waiting for it")
+        XCTAssertTrue(tool.reason.text.contains("its agent has exited"))
         XCTAssertTrue(tool.canStop)
         XCTAssertFalse(tool.groupScope, "the tool alone, never the shell's group")
     }

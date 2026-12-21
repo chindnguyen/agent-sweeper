@@ -785,7 +785,19 @@
           }
         }
       }
-    },    "Using a full CPU core for %@ · its agent has exited · %@": {
+    },
+    "A shell is never stopped from here": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ dừng một shell từ đây"
+          }
+        }
+      }
+    },
+    "Using a full CPU core for %@ · its agent has exited · %@": {
       "extractionState": "manual",
       "localizations": {
         "vi": {

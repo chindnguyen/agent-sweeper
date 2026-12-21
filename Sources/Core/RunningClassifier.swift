@@ -764,7 +764,10 @@ enum RunningClassifier {
                 item.reason = .spinningOrphan(duration: spin, place: place, viaShell: !isOrphan(p))
                 if !isOrphan(p) { item.hint = L("Started through a shell that is still waiting for it") }
                 // The Executor never stops a shell: do not offer a stop it would refuse.
-                if RunningClassifier.shells.contains(p.executableName) { item.canStop = false }
+                if RunningClassifier.shells.contains(p.executableName) {
+                    item.canStop = false
+                    item.hint = L("A shell is never stopped from here")
+                }
                 items.append(item)
             }
 
