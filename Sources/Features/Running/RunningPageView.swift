@@ -53,7 +53,7 @@ struct RunningPageView: View {
                 if store.isReopening {
                     Banner(kind: .info, text: L("Waiting for the app to quit…"))
                 } else if let note = store.reopenNote {
-                    Banner(kind: .info, text: note)
+                    Banner(kind: store.reopenFailed ? .warning : .info, text: note)
                 }
                 if let why = store.running?.problem, page == .docker {
                     Banner(kind: .warning, text: why)

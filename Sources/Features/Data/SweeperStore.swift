@@ -757,6 +757,8 @@ final class SweeperStore: ObservableObject {
     @Published var isReopening = false
     /// What the last "Quit and reopen" did.
     @Published var reopenNote: String?
+    /// The last "Quit and reopen" did not quit or reopen the app.
+    @Published var reopenFailed = false
     private var runningTimer: Timer?
     private var runningTimerPage: RunningPage?
     /// A read asked for while another was in flight (true: with Docker); run when that one lands.
@@ -908,6 +910,7 @@ final class SweeperStore: ObservableObject {
                 refreshRunning(docker: false)
             }
             isReopening = false
+            reopenFailed = outcome == .didNotQuit || outcome == .couldNotOpen
             reopenNote = AppRelaunch.text(outcome, app: app.displayName)
         }
     }
