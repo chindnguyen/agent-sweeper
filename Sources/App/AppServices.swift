@@ -346,7 +346,12 @@ final class AppServices: ObservableObject {
     /// The menu bar growth line: the window at the largest unseen finding (all unseen are marked seen).
     func openTopGrowth() {
         let unseen = store.growth.unseen
-        guard let top = unseen.filter({ $0.kind != .driveDrop }).max(by: { $0.delta < $1.delta })
+        // An item cleaned or removed since has no page to open: open the largest one still there.
+        let open = unseen.filter { f in
+            guard let id = f.itemID, let c = f.category else { return true }
+            return store.goneStatus(itemID: id, category: c) == nil
+        }
+        guard let top = open.filter({ $0.kind != .driveDrop }).max(by: { $0.delta < $1.delta })
                 ?? unseen.first?.causes.first ?? unseen.first else { return }
         showMainWindow()
         growth.markSeen(unseen.map(\.key))

@@ -344,10 +344,13 @@ final class SweeperStore: ObservableObject {
         case gone
     }
 
-    /// nil while the item is listed, or while it is not known yet (no finished scan of its category).
+    /// nil while the item is listed, while it is not known yet (no finished scan of its category, or
+    /// one that could not read its list), or when its folder is still there (an unplugged project
+    /// drive, a folder no longer scanned). While a rescan runs, the last finished scan decides.
     func goneStatus(itemID: String, category c: Category) -> GoneStatus? {
-        guard let s = scans[c], s.complete, !isPending(c), !s.items.contains(where: { $0.id == itemID }) else { return nil }
+        guard let s = scans[c], s.complete, s.problem == nil, !s.items.contains(where: { $0.id == itemID }) else { return nil }
         let entry = provider.ledger?.snapshot.items[itemID]
+        if let path = entry?.path, FS.exists(path) { return nil }
         let since = entry?.points.last?.t ?? .distantPast
         if let path = entry?.path,
            let h = history.last(where: { $0.category == c && $0.path == path && $0.result == .done

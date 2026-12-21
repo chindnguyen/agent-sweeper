@@ -213,6 +213,12 @@ final class GrowthTests: ScannerTestCase {
             HistoryEntry(date: t0, category: .caches, path: "/x/" + id, action: kind, bytes: 6 * gb, result: .done,
                          reason: "", trigger: .manual, dryRun: dryRun)
         }
+        // Not listed, but its folder is still there (a project drive unplugged): not gone.
+        ledger.update { d in
+            d.items["unplugged"] = LedgerEntry(category: Category.caches.rawValue, title: "unplugged",
+                                               points: [SizePoint(t: measured, b: 6 * gb)], isNew: false, profile: nil,
+                                               path: env.base)
+        }
         let provider = LedgerProvider(ledger: ledger, history: [entry("cleaned", .delete), entry("trashed", .trash),
                                                                  entry("dry", .delete, dryRun: true)])
         let store = SweeperStore(provider: provider)
@@ -229,7 +235,12 @@ final class GrowthTests: ScannerTestCase {
         XCTAssertEqual(store.goneStatus(itemID: "trashed", category: .caches), .trashed)
         XCTAssertEqual(store.goneStatus(itemID: "gone", category: .caches), .gone)
         XCTAssertEqual(store.goneStatus(itemID: "dry", category: .caches), .gone, "a dry run cleaned nothing")
+        XCTAssertNil(store.goneStatus(itemID: "unplugged", category: .caches), "its folder is still on disk")
         XCTAssertNil(store.goneStatus(itemID: "gone", category: .simulators), "no scan of that category yet")
+
+        listing.problem = "could not read the list"
+        store.load([listing], at: t0)
+        XCTAssertNil(store.goneStatus(itemID: "gone", category: .caches), "a list that could not be read proves nothing")
     }
 
     func testLedgerKeepsEachItemsPath() {
