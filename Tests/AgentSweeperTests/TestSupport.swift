@@ -74,6 +74,7 @@ final class RecordingFileOps: FileOperating {
     private(set) var removed: [String] = []
     func trash(_ path: String) throws -> String? { trashed.append(path); return nil }
     func remove(_ path: String) throws { removed.append(path) }
+    func removeEmptyDirectory(_ path: String) throws { removed.append(path) }
     var touched: [String] { trashed + removed }
 }
 

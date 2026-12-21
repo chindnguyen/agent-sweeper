@@ -254,7 +254,7 @@ struct StopReportBanner: View {
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             Image(systemName: report.failed > 0 ? "exclamationmark.circle" : "checkmark.circle")
-                .foregroundColor(report.failed > 0 ? p.review : p.safe)
+                .foregroundColor(report.failed > 0 ? p.danger : p.safe)
             VStack(alignment: .leading, spacing: 4) {
                 Text(report.summary).font(Typo.bodySemibold).foregroundColor(p.text)
                 ForEach(report.notes, id: \.self) { n in
@@ -273,6 +273,6 @@ struct StopReportBanner: View {
                 .accessibilityLabel(L("Close"))
         }
         .padding(12)
-        .card()
+        .resultCard(failed: report.failed > 0)
     }
 }
