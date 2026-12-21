@@ -190,7 +190,8 @@ struct CleanItem: Identifiable, Hashable, Codable {
     /// "Erase data…" (SPEC §5.2). Any safety, `keep` included: an erase keeps the device.
     var canErase: Bool {
         guard category == .simulators, UUID(uuidString: id) != nil, let u = simulator else { return false }
-        return !u.booted && u.runtime != nil && u.isAvailable != false
+        // Only a device at rest: not Booted, nor Booting / Shutting Down / Creating.
+        return !u.booted && (u.state == nil || u.state == "Shutdown") && u.runtime != nil && u.isAvailable != false
     }
 
     /// The request the Executor runs for "Erase data…": the item as scanned, with the erase action.

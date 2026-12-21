@@ -252,6 +252,7 @@ struct SimulatorScanner: Scanner {
             safety = .keep; reason = L("Xcode default device") + installed
         }
         var info = usage ?? SimulatorUsage(booted: d.state == "Booted")
+        info.state = d.state
         info.runtime = runtime
         info.isAvailable = d.isAvailable
         info.installed = appNames

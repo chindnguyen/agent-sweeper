@@ -303,7 +303,7 @@ final class Executor {
         case .unverifiable(let why): return skip(item, why)
         case .current(let cur):
             guard let u = cur.simulator else { return skip(item, L("No simulator re-check available")) }
-            if u.booted { return skip(item, L("Running now; shut it down first")) }
+            if u.booted || (u.state != nil && u.state != "Shutdown") { return skip(item, L("Running now; shut it down first")) }
             if u.isAvailable == false { return skip(item, L("Runtime not available right now")) }
             // An app installed since the scan: someone is using it, and the sheet did not list it.
             if let now = cur.lastUsed, item.lastUsed.map({ now.timeIntervalSince($0) > 1 }) ?? true {

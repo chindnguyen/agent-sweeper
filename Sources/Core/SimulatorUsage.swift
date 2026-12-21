@@ -31,6 +31,8 @@ struct SimulatorRunningApp: Codable, Hashable {
 /// and Erase confirmations.
 struct SimulatorUsage: Codable, Hashable {
     var booted: Bool
+    /// simctl's `state` ("Shutdown", "Booted", "Booting", "Shutting Down"…); nil when not read.
+    var state: String? = nil
     var clients: [SimulatorClient] = []
     var apps: [SimulatorRunningApp] = []
     /// The runtime, as people read it ("iOS 26.1"); nil when not read (sample data).

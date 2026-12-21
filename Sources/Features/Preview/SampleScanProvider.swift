@@ -221,7 +221,7 @@ final class SampleScanProvider: ScanProvider {
             usage.installed = []
             items.append(CleanItem(id: udid, category: cat, title: name,
                                    path: "\(home)/Library/Developer/CoreSimulator/Devices/\(udid)",
-                                   repoPath: nil, safety: .keep, reason: reason, bytes: ksizes[i],
+                                   repoPath: nil, safety: .keep, reason: reason, bytes: i == 2 ? 25_100 * MB : ksizes[i],
                                    lastUsed: daysAgo(Double(i % 12)), action: nil, simulator: usage))
             details[udid] = runtime + " · " + (SimulatorUsageCopy.line(usage) ?? reason)
         }
