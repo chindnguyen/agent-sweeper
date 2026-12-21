@@ -18,23 +18,60 @@ jobs:
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
+        with:
+          # A pull request checks out its merge commit: HEAD^1 is the base, for the change list below.
+          fetch-depth: 2
+      - name: Look for changes that need a build
+        id: changes
+        # `test` is a required check, so a docs-only pull request still runs this job (and passes)
+        # instead of being skipped by paths-ignore. Pushes to main always build.
+        run: |
+          if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
+            echo "build=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          CHANGED="$(git diff --name-only HEAD^1 HEAD)"
+          echo "$CHANGED"
+          if [ -n "$CHANGED" ] && ! echo "$CHANGED" | grep -qvE '^(docs/|[^/]+\.md$|LICENSE$|NOTICE$)'; then
+            echo "Only docs changed: nothing to build or test."
+            echo "build=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "build=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Select the newest Xcode on the runner
+        if: steps.changes.outputs.build == 'true'
         run: |
           XCODE="$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
       - name: Install XcodeGen
+        if: steps.changes.outputs.build == 'true'
         run: brew install xcodegen
       - name: Generate the Xcode project
+        if: steps.changes.outputs.build == 'true'
         run: xcodegen generate
+      - name: Restore Swift packages
+        # Sparkle's checkout and binary: fetching them took ~20 s of every run.
+        if: steps.changes.outputs.build == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/spm
+          key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
+          restore-keys: spm-${{ runner.os }}-
       - name: Test
+        if: steps.changes.outputs.build == 'true'
         # The snapshot tests render every screen (dark/light, EN/VI) into SNAPSHOT_DIR; xcodebuild
         # hands TEST_RUNNER_-prefixed environment variables to the test process without the prefix.
+        # No index store: nothing reads it on CI, and writing it slows the compile.
         env:
           TEST_RUNNER_SNAPSHOT_DIR: ${{ runner.temp }}/snapshots
-        run: xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper CODE_SIGNING_ALLOWED=NO
+        run: |
+          xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper \
+            -destination 'platform=macOS,arch=arm64' \
+            -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
+            CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
       - name: Upload the snapshots
-        if: always()
+        if: always() && steps.changes.outputs.build == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: snapshots
