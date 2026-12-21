@@ -20,6 +20,8 @@ Every row says why it is listed, for example "No activity for 8 h" or "Its agent
 
 A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link.
 
+A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell.
+
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then says the same.

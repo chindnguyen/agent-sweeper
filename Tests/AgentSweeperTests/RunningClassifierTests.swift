@@ -589,6 +589,45 @@ final class SpinningOrphanTests: XCTestCase {
         XCTAssertEqual(items.last?.reason, .spinningOrphan(duration: 1800, place: .projectFolder))
     }
 
+    /// `sh -c "ffmpeg … && …"`: the agent exited, the shell is left waiting for the tool, which spins.
+    func testToolUnderAnOrphanedShellIsListed() throws {
+        let tmp = "/private/var/folders/ab/cd12ef/T/voice"
+        let shellRows = [
+            proc(30, 1, "/bin/zsh -c ffmpeg -i \(tmp)/a.wav -af apad \(tmp)/out.wav && rm \(tmp)/a.wav"),
+            proc(31, 30, "ffmpeg -i \(tmp)/a.wav -af apad \(tmp)/out.wav"),
+            // A shell under a terminal, and a shell whose parent is alive: not orphans.
+            proc(40, 1, "/bin/sh -c ffmpeg -i /tmp/x.wav /tmp/y.wav", tty: "ttys002"),
+            proc(41, 40, "ffmpeg -i /tmp/x.wav /tmp/y.wav"),
+            proc(50, 1, "/Users/me/bin/runner", cwd: "/Users/me/elsewhere"),
+            proc(51, 50, "/bin/sh -c ffmpeg -i /tmp/x.wav /tmp/z.wav"),
+            proc(52, 51, "ffmpeg -i /tmp/x.wav /tmp/z.wav"),
+        ]
+        var ledger = ActivityLedger()
+        var last: ProcessSnapshot?
+        var offset: TimeInterval = -2400
+        while offset <= 0 {
+            let elapsed = 2400 + offset
+            let current = shellRows.map { p -> RunningProcess in
+                var p = p
+                // Only the tools spin; the shells wait.
+                p.cpuTime = p.executableName == "ffmpeg" ? 100 + elapsed * 0.95 : 1
+                return p
+            }
+            let snap = ProcessSnapshot(takenAt: now.addingTimeInterval(offset), uid: uid, processes: current)
+            ledger = ledger.recording(snap)
+            last = snap
+            offset += 300
+        }
+        let context = RunningContext(selfPID: 99, agentFolders: ["/Users/me/code"], temporaryFolders: [])
+        let items = RunningClassifier.classify(last!, ledger: ledger, context: context)
+        XCTAssertEqual(items.map(\.identity.pid), [31])
+        let tool = try XCTUnwrap(items.first)
+        XCTAssertEqual(tool.reason, .spinningOrphan(duration: 1800, place: .temporaryFolder))
+        XCTAssertEqual(tool.hint, "Started through a shell that is still waiting for it")
+        XCTAssertTrue(tool.canStop)
+        XCTAssertFalse(tool.groupScope, "the tool alone, never the shell's group")
+    }
+
     func testUnderThirtyMinutesIsNotListed() {
         XCTAssertEqual(classify(minutes: 20), [])
     }

@@ -16228,6 +16228,17 @@
           }
         }
       }
+    },
+    "Started through a shell that is still waiting for it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy qua một shell vẫn đang chờ nó"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
