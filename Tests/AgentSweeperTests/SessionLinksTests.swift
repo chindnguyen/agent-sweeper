@@ -64,6 +64,22 @@ final class SessionLinksTests: XCTestCase {
                       "two processes in the folder: no link")
     }
 
+    /// Desktop reopened the session later (not at its own launch): its file was written then, while
+    /// `lastActivityAt` stayed days old.
+    func testSessionReopenedLaterMatchesByItsFileWrite() {
+        let cwd = "/Users/me/code/demo-app"
+        var row = session(heldBy: "Claude", id: nil)
+        row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 500_000))
+        row.heldBySince = Date(timeIntervalSince1970: 100)
+        var s = DesktopSession(id: desktopID, title: "Fix the login form", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 1_000))
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].openLink, "nothing recent: no guess")
+        s.written = Date(timeIntervalSince1970: 500_010)
+        XCTAssertEqual(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].sessionName, "Fix the login form")
+        s.written = Date(timeIntervalSince1970: 590_000)
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].openLink,
+                     "written long after the process started (a rename): not a sign of this process")
+    }
+
     /// Desktop reopens its sessions at launch: none was active since the process started.
     func testReopenedDesktopSessionMatchesByFolder() {
         let cwd = "/Users/me/code/demo-app"
@@ -125,7 +141,10 @@ final class SessionLinksTests: XCTestCase {
                                               ofItemAtPath: dir + "/local_stale.json")
         try write("notes.json", ["sessionId": "local_other", "cliSessionId": "33333333-3333-4333-8333-333333333333"])
         let index = ClaudeDesktopSessionIndex(root: root)
-        XCTAssertEqual(index.session(cliSessionID: cli.uppercased()),
+        var read = index.session(cliSessionID: cli.uppercased())
+        XCTAssertNotNil(read?.written, "the file's write time is kept")
+        read?.written = nil
+        XCTAssertEqual(read,
                        DesktopSession(id: desktopID, title: "Fix the login form", cwd: "/x", lastActivity: Date(timeIntervalSince1970: 1_800_000_000)))
         XCTAssertEqual(index.sessions(cwd: "/x").map(\.id), [desktopID])
         XCTAssertFalse(index.session(cliSessionID: "44444444-4444-4444-8444-444444444444")?.title?.contains("abc123") ?? true,
