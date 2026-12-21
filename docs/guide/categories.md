@@ -5,7 +5,7 @@ description: Every category Agent Sweeper scans, what it finds and how it decide
 
 # What it cleans
 
-In the sidebar, the categories sit under **Free up disk**, which shows how much space the agent categories could free (safe and to-review items; kept items and your own files never count), with your own files as a subgroup. Items are grouped by repo or folder, and every row says why it is listed. The header of each page says when that category was last scanned; it is highlighted after 30 minutes, or once its folders changed, as a hint to rescan. Hover the title to see where the page looks and how it cleans. The thresholds below are the defaults; you can change them in Settings.
+In the sidebar, the categories sit under **Free up disk**, which shows how much space the agent categories could free (safe and to-review items; kept items and your own files never count), with your own files as a subgroup. Items are grouped by repo or folder, and every row says why it is listed. Next to **Rescan**, each page says when that category was last scanned; it is highlighted after 30 minutes, or once its folders changed, as a hint to rescan. Hover the title to see where the page looks and how it cleans. The thresholds below are the defaults; you can change them in Settings.
 
 ## Git worktrees
 

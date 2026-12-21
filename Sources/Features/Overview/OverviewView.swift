@@ -10,7 +10,11 @@ struct OverviewView: View {
         let stats = store.overview
         VStack(spacing: 0) {
             PageHeader(title: L("Overview"), subtitle: subtitle, progress: store.headerProgress,
-                       subtitleColor: isStale ? p.review : nil) {
+                       subtitleColor: !store.changed.isEmpty && store.scanStatusText == nil ? p.review : nil) {
+                if store.scanStatusText == nil, let d = store.lastScan {
+                    ScanStamp(text: L("Scanned \(ScanAge.text(d, now: store.now()))"), stale: isStale,
+                              help: Fmt.dayTime(d, now: store.now()))
+                }
                 RescanButton(store: store)
             }
             PageScroll(padding: EdgeInsets(top: 28, leading: 24, bottom: 20, trailing: 24), spacing: 16) {
@@ -69,9 +73,10 @@ struct OverviewView: View {
 
     private var subtitle: String {
         if let s = store.scanStatusText { return s }
-        guard let d = store.lastScan else { return L("Not scanned yet") }
+        guard store.lastScan != nil else { return L("Not scanned yet") }
+        // When it ran sits next to Rescan (`ScanStamp`).
         let n = store.categories.filter(store.isEnabled).count
-        var out = L("Scanned \(ScanAge.text(d, now: store.now())) · \(n) categories")
+        var out = L("\(n) categories")
         let changed = store.changed.count
         if changed > 0 {
             out += L(" · \(changed) changed since the scan")
@@ -79,7 +84,7 @@ struct OverviewView: View {
         return out
     }
 
-    /// Results older than 30 minutes: the subtitle turns `review`.
+    /// Results older than 30 minutes, or a category changed: the scan time turns `review`.
     private var isStale: Bool {
         guard store.scanStatusText == nil, let d = store.lastScan else { return false }
         return store.now().timeIntervalSince(d) > ScanAge.staleAfter || !store.changed.isEmpty

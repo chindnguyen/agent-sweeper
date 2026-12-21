@@ -82,12 +82,12 @@ enum CategoryCopy {
         }
     }
 
-    /// When this category was last read, after the header's subtitle: "scanned 12 min ago", plus
-    /// "changed since" when its folders were written to after that. `stale` (past 30 minutes, or
-    /// changed) tints it `review`, like the Overview subtitle (SPEC §6.2). Nil before its first scan.
+    /// When this category was last read, next to Rescan: "Scanned 12 min ago", plus "changed since"
+    /// when its folders were written to after that. `stale` (past 30 minutes, or changed) tints it
+    /// `review`, like the Overview (SPEC §6.2). Nil before its first scan.
     static func scanNote(scannedAt: Date?, changed: Bool, now: Date) -> (text: String, stale: Bool)? {
         guard let d = scannedAt else { return nil }
-        var text = L("scanned \(ScanAge.text(d, now: now))")
+        var text = L("Scanned \(ScanAge.text(d, now: now))")
         if changed { text += " · " + L("changed since") }
         return (text, changed || now.timeIntervalSince(d) > ScanAge.staleAfter)
     }

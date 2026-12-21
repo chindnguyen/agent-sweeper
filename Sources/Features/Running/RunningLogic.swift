@@ -332,14 +332,13 @@ enum RunningCopy {
             parts.append(processes(scoped.processCount))
             parts.append(L("\(Fmt.bytes(RunningState.heldBytes(items))) RAM"))
         }
-        parts.append(updated(state.at, now: now))
         return parts.joined(separator: " · ")
     }
 
     static func updated(_ at: Date, now: Date) -> String {
         let s = max(0, Int(now.timeIntervalSince(at)))
-        if s < 60 { return L("updated \(s) s ago") }
-        return L("updated \(s / 60) min ago")
+        if s < 60 { return L("Updated \(s) s ago") }
+        return L("Updated \(s / 60) min ago")
     }
 }
 

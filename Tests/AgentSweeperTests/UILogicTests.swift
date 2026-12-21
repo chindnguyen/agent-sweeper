@@ -679,12 +679,12 @@ final class UILogicTests: XCTestCase {
         let now = Date(timeIntervalSince1970: 1_800_000_000)
         XCTAssertNil(CategoryCopy.scanNote(scannedAt: nil, changed: false, now: now), "never scanned")
         let fresh = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-12 * 60), changed: false, now: now)
-        XCTAssertEqual(fresh?.text, "scanned 12 min ago")
+        XCTAssertEqual(fresh?.text, "Scanned 12 min ago")
         XCTAssertEqual(fresh?.stale, false)
         XCTAssertEqual(CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-31 * 60), changed: false, now: now)?.stale, true,
                        "past 30 minutes")
         let changed = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-60), changed: true, now: now)
-        XCTAssertEqual(changed?.text, "scanned 1 min ago · changed since")
+        XCTAssertEqual(changed?.text, "Scanned 1 min ago · changed since")
         XCTAssertEqual(changed?.stale, true)
     }
 

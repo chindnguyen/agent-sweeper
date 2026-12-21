@@ -151,11 +151,6 @@ struct PageHeader<Trailing: View>: View {
     var subtitleColor: Color? = nil
     /// Tooltip of the subtitle: the longer description a narrow header has no room for.
     var subtitleHelp: String? = nil
-    /// A short note after the subtitle (e.g. "scanned 12 min ago"): when the line is too long, the
-    /// note is shortened before the subtitle's facts.
-    var note: String? = nil
-    /// Tint for `note` (default: the subtitle's colour).
-    var noteColor: Color? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -164,23 +159,13 @@ struct PageHeader<Trailing: View>: View {
                 Text(title).font(Typo.pageTitle).foregroundColor(p.text).lineLimit(1)
                 HStack(spacing: 6) {
                     if progress != nil { Spinner(size: 10) }
-                    HStack(spacing: 0) {
-                        // The facts keep their width first; the note gives way next, so a very
-                        // narrow header never overflows (nothing here has a fixed size).
-                        Text(subtitle).font(progress != nil ? Typo.sans(11.5, .medium) : Typo.caption)
-                            .foregroundColor(progress != nil ? p.accent : (subtitleColor ?? p.secondary))
-                            .lineLimit(1).truncationMode(.tail).layoutPriority(1)
-                        if let note, progress == nil {
-                            Text(" · ").font(Typo.caption).foregroundColor(subtitleColor ?? p.secondary)
-                                .lineLimit(1).layoutPriority(2)
-                            Text(note).font(Typo.caption).foregroundColor(noteColor ?? subtitleColor ?? p.secondary)
-                                .lineLimit(1).truncationMode(.tail)
-                        }
-                    }
+                    Text(subtitle).font(progress != nil ? Typo.sans(11.5, .medium) : Typo.caption)
+                        .foregroundColor(progress != nil ? p.accent : (subtitleColor ?? p.secondary))
+                        .lineLimit(1).truncationMode(.tail)
                 }
             }
-            // Anywhere on the title and subtitle: the full line, its description and the note.
-            .help([subtitle + ((progress == nil ? note : nil).map { " · " + $0 } ?? ""), subtitleHelp].compactMap { $0 }.joined(separator: "\n"))
+            // Anywhere on the title and subtitle: the full line and its description.
+            .help([subtitle, subtitleHelp].compactMap { $0 }.joined(separator: "\n"))
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             trailing()

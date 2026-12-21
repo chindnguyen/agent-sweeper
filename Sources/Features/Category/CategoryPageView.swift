@@ -30,14 +30,16 @@ struct CategoryPageView: View {
             PageHeader(title: CategoryCopy.title(category),
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
                        progress: pending ? store.headerProgress : nil,
-                       subtitleHelp: pending ? nil : CategoryCopy.subtitleDetail(category, items: scan.items),
-                       note: scanNote?.text, noteColor: scanNote?.stale == true ? p.review : nil) {
+                       subtitleHelp: pending ? nil : CategoryCopy.subtitleDetail(category, items: scan.items)) {
                 FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
                           selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
                 HStack(spacing: 6) {
                     Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
                     SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
                                selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
+                }
+                if let scanNote, !pending, let at = store.scannedAt[category] {
+                    ScanStamp(text: scanNote.text, stale: scanNote.stale, help: Fmt.dayTime(at, now: store.now()))
                 }
                 RescanButton(store: store)
             }

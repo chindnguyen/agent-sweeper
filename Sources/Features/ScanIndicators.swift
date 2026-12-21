@@ -36,6 +36,21 @@ struct RescanButton: View {
     }
 }
 
+/// When the page's data was read, next to its Rescan / Refresh button: "Scanned 12 min ago".
+/// `review` once it is getting old; the exact time in the tooltip. Gives way first in a narrow header.
+struct ScanStamp: View {
+    @Environment(\.palette) private var p
+    let text: String
+    var stale = false
+    var help: String? = nil
+
+    var body: some View {
+        Text(text).font(Typo.small).foregroundColor(stale ? p.review : p.secondary)
+            .lineLimit(1).truncationMode(.tail)
+            .help(help ?? text)
+    }
+}
+
 /// Small "scanning" tag for a card or row: spinner + label.
 /// "● CHANGED" on a card whose folders were written to after its scan.
 struct ChangedTag: View {
