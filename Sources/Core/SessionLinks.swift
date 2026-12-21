@@ -32,7 +32,8 @@ protocol DesktopSessionReading {
 }
 
 /// Reads `~/Library/Application Support/Claude/claude-code-sessions/<account>/<org>/local_<uuid>.json`.
-/// Each file is read again only when it changed; files over 256 KB, links and other names are skipped.
+/// Each file is read again only when it changed. Files over 4 MB, files not changed for 30 days, links and
+/// other names are skipped (Desktop keeps a session's messages in its file too, so a few hundred KB is common).
 final class ClaudeDesktopSessionIndex: DesktopSessionReading {
     let root: String
     private let lock = NSLock()
@@ -43,7 +44,9 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
     /// The list is listed again at most this often (the Running pages refresh every 10 s).
     var relist: TimeInterval = 30
 
-    static let maxFileSize = 256 * 1024
+    static let maxFileSize = 4 * 1024 * 1024
+    /// A session file Desktop has not written for this long is not a session that is running now.
+    static let maxAge: TimeInterval = 30 * 24 * 3600
 
     init(root: String) { self.root = root }
 
@@ -85,7 +88,8 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
                     guard let attrs = try? fm.attributesOfItem(atPath: path),
                           (attrs[.type] as? FileAttributeType) == .typeRegular,
                           let size = attrs[.size] as? Int, size <= Self.maxFileSize,
-                          let modified = attrs[.modificationDate] as? Date else { continue }
+                          let modified = attrs[.modificationDate] as? Date,
+                          Date().timeIntervalSince(modified) <= Self.maxAge else { continue }
                     if let old = cache[path], old.modified == modified { seen[path] = old; continue }
                     let parsed = (try? Data(contentsOf: path.fileURL)).flatMap(Self.parse)
                     seen[path] = (modified, parsed?.cli, parsed?.session)
@@ -182,9 +186,9 @@ enum SessionLinks {
             return r
         }
         // A session Desktop brought back keeps writing to an old transcript, so no transcript matches
-        // its process. Its folder still does: when exactly one Desktop session of that folder was active
-        // since the process started, and exactly one such process in that folder has no link, they are
-        // the same session.
+        // its process. Its folder still does, when exactly one Desktop-held process of that folder has no
+        // link: the only Desktop session of that folder; else the only one active since the process
+        // started; else, when none was (Desktop reopened them all at launch), the most recently active.
         guard let desktop else { return out }
         let used = Set(out.compactMap(\.openLink?.url))
         let open = out.indices.filter {
@@ -194,9 +198,17 @@ enum SessionLinks {
         for (cwd, members) in Dictionary(grouping: open, by: { out[$0].cwd! }) where members.count == 1 {
             let i = members[0]
             let start = out[i].identity.start
-            let candidates = desktop.sessions(cwd: cwd).filter { s in
+            let all = desktop.sessions(cwd: cwd).filter { s in
                 isDesktopID(s.id) && !used.contains("claude://code/continue?session=" + s.id)
-                    && (s.lastActivity.map { $0 >= start.addingTimeInterval(-60) } ?? false)
+            }
+            let recent = all.filter { s in s.lastActivity.map { $0 >= start.addingTimeInterval(-60) } ?? false }
+            let candidates: [DesktopSession]
+            if all.count <= 1 || !recent.isEmpty {
+                candidates = all.count <= 1 ? all : recent
+            } else {
+                let times = all.compactMap(\.lastActivity)
+                let newest = times.max()
+                candidates = newest.map { n in all.filter { $0.lastActivity == n } } ?? []
             }
             guard candidates.count == 1 else { continue }
             out[i].openLink = SessionLink(url: "claude://code/continue?session=" + candidates[0].id, app: "Claude")
