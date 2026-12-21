@@ -80,6 +80,9 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(review.last?.isContext, true, "the kept session stays as context")
         XCTAssertTrue(review.last?.rows.allSatisfy { $0.safety == .keep } ?? false)
         XCTAssertTrue(review.dropLast().allSatisfy { !$0.isContext })
+        let keptOnly = items.filter { $0.safety == .keep }
+        XCTAssertEqual(RunningGrouping.groups(keptOnly, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome), [],
+                       "nothing safe: no kept groups shown as if they were")
 
         let safe = RunningGrouping.groups(items, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome)
         XCTAssertEqual(safe.count, 1, "no session is safe: only the kept one stays, as context")

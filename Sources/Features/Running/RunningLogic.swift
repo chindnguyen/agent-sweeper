@@ -170,7 +170,8 @@ enum RunningGrouping {
     /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
     /// agent app with no session under the app; orphans together), by repo, or one flat group.
     /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
-    /// review, which stay at the end, starting collapsed, as context (as on the disk pages).
+    /// review, which stay at the end, starting collapsed, as context (as on the disk pages); only
+    /// next to groups that match: alone they read as rows of that filter that cannot be selected.
     static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
                        home: String) -> [DisplayGroup] {
         let buckets = bucket(items, page: page, groupBy: groupBy, home: home)
@@ -186,7 +187,7 @@ enum RunningGrouping {
                 context.append(g)
             }
         }
-        return main + context
+        return main.isEmpty ? [] : main + context
     }
 
     /// A session first, then its rows by RAM.
