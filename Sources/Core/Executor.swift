@@ -373,18 +373,35 @@ final class Executor {
         return nil
     }
 
-    /// Folders of a worktree that hold only agent files: every parent folder of a noise file and every
-    /// untracked folder git lists that is not the user's, deepest first (absolute paths).
-    static func agentNoiseFolders(untracked: [String], real: [String], noise: [String], in wt: String) -> [String] {
+    /// Folders of a worktree that may hold only agent files: every parent folder of a noise file, the
+    /// folders agents write into (`.claude`), and every untracked folder git lists that is not the
+    /// user's (relative paths). Only those left empty are ever removed.
+    static func agentNoiseFolders(untracked: [String], real: [String], noise: [String]) -> [String] {
         var rels: Set<String> = []
-        for f in noise {
+        for f in noise + Array(WorktreeInspector.agentNoise) {
             var parts = f.split(separator: "/").dropLast()
             while !parts.isEmpty { rels.insert(parts.joined(separator: "/")); parts = parts.dropLast() }
         }
         for u in untracked where u.hasSuffix("/") && !real.contains(u) { rels.insert(String(u.dropLast())) }
-        return rels.filter { !$0.isEmpty && !$0.split(separator: "/").contains("..") }
-            .sorted { ($0.split(separator: "/").count, $0) > ($1.split(separator: "/").count, $1) }
-            .map { wt + "/" + $0 }
+        return rels.filter { !$0.isEmpty && !$0.split(separator: "/").contains("..") && !real.contains($0 + "/") }.sorted()
+    }
+
+    /// Those folders that exist inside the worktree, with the folders below them (no symlinks, at most
+    /// 50 each), deepest first (absolute paths).
+    static func agentNoiseFolderTree(_ rels: [String], in wt: String) -> [String] {
+        var dirs: Set<String> = []
+        for rel in rels {
+            let top = wt + "/" + rel
+            guard FS.kind(top) == .directory else { continue }
+            dirs.insert(top)
+            guard let e = FileManager.default.enumerator(atPath: top) else { continue }
+            var n = 0
+            while let f = e.nextObject() as? String, n < 50 {
+                let p = top + "/" + f
+                if FS.kind(p) == .directory { dirs.insert(p); n += 1 }
+            }
+        }
+        return dirs.sorted { ($0.split(separator: "/").count, $0) > ($1.split(separator: "/").count, $1) }
     }
 
     private func perform(_ item: CleanItem, _ action: CleanAction, trigger: Trigger, prunedRepos: inout Set<String>) -> ExecutionOutcome {
@@ -422,7 +439,8 @@ final class Executor {
                 // Folders left empty (`.claude/`) go too: with `core.untrackedCache` git still lists an
                 // empty untracked folder, and `git worktree remove` refuses over it. Only empty folders,
                 // deepest first, never the worktree itself.
-                for dir in Self.agentNoiseFolders(untracked: st.untracked, real: split.real, noise: split.noise, in: path) {
+                for dir in Self.agentNoiseFolderTree(Self.agentNoiseFolders(untracked: st.untracked, real: split.real,
+                                                                               noise: split.noise), in: path) {
                     guard FS.kind(dir) == .directory, (FS.realpath(dir) ?? "").hasPrefix(root),
                           let entries = try? FileManager.default.contentsOfDirectory(atPath: dir),
                           entries.allSatisfy({ removed.contains(dir + "/" + $0) }) else { continue }

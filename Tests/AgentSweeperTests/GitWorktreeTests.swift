@@ -108,6 +108,9 @@ final class GitWorktreeTests: XCTestCase {
         try git.git(wt, "config", "core.untrackedCache", "true")
         try env.mkdir(wt + "/.claude")
         try env.write(wt + "/.claude/settings.local.json", "{}")
+        // Folders changed in the same second as the index are re-read by git: age them first so the
+        // cache is really used.
+        try backdate([wt, wt + "/.claude"])
         _ = try git.git(wt, "status", "--porcelain")   // fills the untracked cache
         let item = try scanItem(repo: repo, wt: wt)
         XCTAssertEqual(item.safety, .safe, item.reason)
@@ -121,6 +124,7 @@ final class GitWorktreeTests: XCTestCase {
         try git.git(wt2, "config", "core.untrackedCache", "true")
         try env.mkdir(wt2 + "/.claude/sub")
         try env.write(wt2 + "/.claude/sub/settings.local.json", "{}")
+        try backdate([wt2, wt2 + "/.claude", wt2 + "/.claude/sub"])
         _ = try git.git(wt2, "status", "--porcelain")
         try FileManager.default.removeItem(atPath: wt2 + "/.claude/sub/settings.local.json")
         let item2 = try scanItem(repo: repo, wt: wt2)
@@ -130,12 +134,28 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertFalse(FS.exists(wt2))
     }
 
-    /// Only folders that hold agent files are emptied, deepest first; a folder with the user's file stays.
-    func testAgentNoiseFoldersAreDeepestFirstAndSkipTheUsersFolders() {
-        let dirs = Executor.agentNoiseFolders(untracked: [".claude/", "notes/", "empty/"], real: ["notes/"],
-                                              noise: [".claude/settings.local.json", ".claude/a/launch.json"],
-                                              in: "/w")
-        XCTAssertEqual(dirs, ["/w/.claude/a", "/w/empty", "/w/.claude"])
+    private func backdate(_ paths: [String]) throws {
+        for p in paths {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -30)], ofItemAtPath: p)
+        }
+    }
+
+    /// Candidate folders: parents of agent files, `.claude`, untracked folders that are not the user's.
+    func testAgentNoiseFoldersSkipTheUsersFolders() {
+        let rels = Executor.agentNoiseFolders(untracked: [".claude/", "notes/", "empty/"], real: ["notes/"],
+                                              noise: [".claude/settings.local.json", ".claude/a/launch.json"])
+        XCTAssertEqual(rels, [".claude", ".claude/a", "empty"])
+        XCTAssertEqual(Executor.agentNoiseFolders(untracked: [".claude/"], real: [".claude/"], noise: []), [])
+    }
+
+    /// The tree walk returns folders deepest first and never follows a symlink.
+    func testAgentNoiseFolderTreeIsDeepestFirst() throws {
+        let wt = try env.mkdir(env.base + "/tree")
+        try env.mkdir(wt + "/.claude/a/b")
+        try env.mkdir(env.base + "/elsewhere/inner")
+        try FileManager.default.createSymbolicLink(atPath: wt + "/.claude/link", withDestinationPath: env.base + "/elsewhere")
+        XCTAssertEqual(Executor.agentNoiseFolderTree([".claude", "missing"], in: wt),
+                       [wt + "/.claude/a/b", wt + "/.claude/a", wt + "/.claude"])
     }
 
     /// The dry run records an emptied folder instead of removing it.
