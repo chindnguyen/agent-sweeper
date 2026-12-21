@@ -475,10 +475,15 @@ enum RunningClassifier {
         let name = ProcessTable.executableName(args).lowercased()
         if devRunners.contains(name) { return true }
         guard name == "node", let script = words.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return false }
-        if script.contains("/node_modules/.bin/") { return true }
         let base = ((script as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
-        return devRunners.contains(base) || ["npm-cli", "npx-cli", "pnpm", "yarn", "yarnpkg"].contains(base)
+        return nodeRunnerScripts.contains(base)
     }
+
+    /// Scripts `node` runs that are package managers or dev tools, never process managers (`forever`,
+    /// `pm2-runtime`, even from `node_modules/.bin`).
+    static let nodeRunnerScripts: Set<String> = ["npm-cli", "npx-cli", "npm", "npx", "pnpm", "pnpx", "yarn", "yarnpkg",
+                                                 "turbo", "concurrently", "nodemon", "bun", "bunx", "next", "vite",
+                                                 "nuxt", "astro", "webpack", "tsx", "ts-node"]
 
     static let launchers: Set<String> = ["node", "npx", "npm", "exec", "uvx", "uv", "run", "tool", "python", "python3",
                                          "bun", "bunx", "deno", "pnpm", "dlx", "yarn", "pipx", "env"]

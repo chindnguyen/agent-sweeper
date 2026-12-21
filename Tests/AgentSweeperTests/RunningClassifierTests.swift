@@ -500,6 +500,11 @@ final class RunningReviewTests: XCTestCase {
             proc(831, 830, "node server.js", cwd: repo),
         ]
         XCTAssertFalse(classify(forever, ports: [831: [3000]]).contains { $0.identity.pid == 830 }, "a node process manager is not a runner")
+        let local = [
+            proc(832, 1, "node /Users/me/code/demo-app/node_modules/.bin/forever server.js", cwd: repo),
+            proc(833, 832, "node server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(local, ports: [833: [3000]]).contains { $0.identity.pid == 832 }, "not even from node_modules/.bin")
     }
 
     func testLeftOverReloaderAndNodeRunnerAreRows() {
