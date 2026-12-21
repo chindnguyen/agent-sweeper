@@ -58,16 +58,54 @@ enum PageSummaryBuilder {
         let review = items.filter { $0.safety == .review && $0.isSelectable }
         let kept = items.filter { $0.safety == .keep }
 
+        // Running pages: copies an app holds (SPEC §15.2 c), to review but with no stop. Only
+        // quitting their app clears them, so the header says that instead of "Nothing to do".
+        let hinted = c.isRunning
+            ? items.filter { $0.safety == .review && !$0.isSelectable && $0.process?.reason.kind == "extraCopies" } : []
+
         let button: PageSummary.Action?
         if !safe.isEmpty { button = .selectSafe(safe.count) }
         else if !review.isEmpty { button = .review(review.count) }
+        else if !hinted.isEmpty { button = .review(hinted.count) }
         else if !kept.isEmpty { button = .showKept(kept.count) }
         else { button = nil }
 
+        if safe.isEmpty, review.isEmpty, !hinted.isEmpty {
+            return .ready(PageSummary(problem: problem(c, items: items),
+                                      gain: quitGain(hinted, now: now), action: quitAction(hinted), button: button))
+        }
         return .ready(PageSummary(problem: problem(c, items: items),
                                   gain: gain(c, safe: safe, review: review, history: history, now: now),
                                   action: action(c, button: button),
                                   button: button))
+    }
+
+    /// The apps that hold the rows, in the order they first appear.
+    private static func holders(_ rows: [CleanItem]) -> [String] {
+        var out: [String] = []
+        for r in rows { if let a = r.process?.heldBy ?? r.process?.agent, !out.contains(a) { out.append(a) } }
+        return out
+    }
+
+    /// "What you get" when the only rows to review are held by an app.
+    static func quitGain(_ rows: [CleanItem], now: Date) -> PageSummary.Column {
+        let bytes = RunningState(items: rows, problem: nil, docker: nil, at: now).reclaimableBytes
+        let apps = holders(rows)
+        let title: String
+        if bytes > 0 {
+            title = apps.count == 1 ? L("Up to \(Fmt.bytes(bytes)) RAM back after reopening \(apps[0])")
+                : L("Up to \(Fmt.bytes(bytes)) RAM back after reopening the apps")
+        } else {
+            title = L("Extra copies to clear")
+        }
+        return .init(title: title, detail: L("One copy of each server may still serve a live chat."))
+    }
+
+    /// "What to do" when the only rows to review are held by an app.
+    static func quitAction(_ rows: [CleanItem]) -> PageSummary.Column {
+        let apps = holders(rows)
+        return .init(title: apps.count == 1 ? L("Quit and reopen \(apps[0])") : L("Quit and reopen the apps that hold them"),
+                     detail: L("Copies an app holds can't be stopped from here: stopping one could break a live chat."))
     }
 
     // MARK: The problem
@@ -100,6 +138,9 @@ enum PageSummaryBuilder {
         case .processes:
             if items.allSatisfy({ $0.docker != nil }) {
                 title = n == 1 ? L("1 Docker stack left running") : L("\(n) Docker stacks left running")
+            } else if items.allSatisfy({ $0.safety == .keep }) {
+                // Everything is in use: nothing was left behind.
+                title = n == 1 ? L("1 process running, in use") : L("\(n) processes running, all in use")
             } else {
                 title = n == 1 ? L("1 process left running") : L("\(n) processes left running")
             }

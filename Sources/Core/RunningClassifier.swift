@@ -136,6 +136,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     /// CPU time of the process and everything under it over the last hour (SPEC §15.4); nil until
     /// the app has seen the process in two snapshots (or it is younger than an hour).
     var cpuLastHour: TimeInterval? = nil
+    /// MCP servers under a session: the session's folder name, so the row says which session uses it.
+    var sessionPlace: String? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -351,8 +353,11 @@ enum RunningClassifier {
     // MARK: Recognizers
 
     /// The agent app a process belongs to (its main process or a helper inside its bundle).
+    /// Claude Code's own CLI can ship as a bundle (`…/Application Support/Claude/claude-code…/claude.app/
+    /// Contents/MacOS/claude`): that process is a session, not an app.
     static func agentApp(_ args: String) -> String? {
         guard args.contains(".app/"), let (name, kind) = ToolRecognizer.match(args), kind == .agent else { return nil }
+        if agentCLI(args) == "Claude Code" { return nil }
         return name
     }
 
@@ -496,7 +501,12 @@ enum RunningClassifier {
             words.removeFirst()
         }
         let names = words.map { $0.hasPrefix("-") ? $0 : displayName($0) }
-        let title = names.first { !$0.hasPrefix("-") } ?? ProcessTable.executableName(args)
+        var title = names.first { !$0.hasPrefix("-") } ?? ProcessTable.executableName(args)
+        // A proxy to a remote server (`mcp-remote https://mcp.example.com/sse`) is named by its host too,
+        // so two proxies to different servers can be told apart.
+        if let host = names.lazy.compactMap({ URL(string: $0)?.host }).first(where: { !$0.isEmpty }) {
+            title += " · " + host
+        }
         return (names.joined(separator: " "), title)
     }
 
@@ -589,14 +599,14 @@ enum RunningClassifier {
             }
             var mcpInfo: [Int32: (key: String, title: String, owner: Owner)] = [:]
             var keyCount: [String: Int] = [:]
-            var appCopies: [String: Int] = [:]
+            var appCopies: [String: [Int32]] = [:]
             for pid in mcpRoots {
                 let o = owner(of: pid)
                 if case .unrelated = o { continue }
                 let k = RunningClassifier.mcpKey(procs[pid]!.args)
                 mcpInfo[pid] = (k.key, k.title, o)
                 keyCount[k.key, default: 0] += 1
-                if case .app(let app) = o { appCopies[app + "\u{0}" + k.key, default: 0] += 1 }
+                if case .app(let app) = o { appCopies[app + "\u{0}" + k.key, default: []].append(pid) }
             }
             for pid in mcpInfo.keys.sorted() {
                 let info = mcpInfo[pid]!
@@ -609,6 +619,7 @@ enum RunningClassifier {
                     let session = sessionItems[s]!
                     item.sessionID = session.id
                     item.agent = session.title
+                    item.sessionPlace = session.cwd.map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
                     item.canStop = false
                     if session.safety == .review { item.safety = .review; item.reason = .followsSession }
                     else { item.safety = .keep; item.reason = .usedByLiveSession }
@@ -616,9 +627,23 @@ enum RunningClassifier {
                     item.agent = app
                     item.safety = .keep
                     item.canStop = false
-                    let n = appCopies[app + "\u{0}" + info.key] ?? 1
-                    if n > 1 {
-                        item.reason = .extraCopies(app: app, copies: n)
+                    let copies = appCopies[app + "\u{0}" + info.key] ?? [pid]
+                    if copies.count > 1 {
+                        // SPEC §15.2 c: one row for every copy the app holds, to review, with no stop:
+                        // only quitting the app clears them. The row stands on the oldest copy (the
+                        // newest is the likeliest to be in use).
+                        let ordered = copies.sorted { (procs[$0]!.start, $0) < (procs[$1]!.start, $1) }
+                        guard pid == ordered[0] else { continue }
+                        let rows = ordered.map { baseItem(procs[$0]!, group: .mcpServer, title: info.title, stopAt: sessions) }
+                        item.rssBytes = rows.reduce(0) { $0 + $1.rssBytes }
+                        item.cpuTime = rows.reduce(0) { $0 + $1.cpuTime }
+                        item.processCount = rows.reduce(0) { $0 + $1.processCount }
+                        item.ports = Array(Set(rows.flatMap(\.ports))).sorted()
+                        let hours = rows.map(\.cpuLastHour)
+                        item.cpuLastHour = hours.contains { $0 == nil } ? nil : hours.reduce(0) { $0 + ($1 ?? 0) }
+                        item.copies = ordered.count
+                        item.safety = .review
+                        item.reason = .extraCopies(app: app, copies: ordered.count)
                         item.hint = L("Quit and reopen \(app) to clear the extra copies")
                     } else {
                         item.reason = .heldByApp(app: app)

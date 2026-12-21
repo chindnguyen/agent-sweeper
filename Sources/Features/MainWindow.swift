@@ -201,12 +201,13 @@ struct Sidebar: View {
         }
     }
 
-    /// RAM for the process pages, the number of stacks for Docker ("—" until read).
+    /// The number of sessions, MCP servers and dev servers listed, the number of stacks for Docker
+    /// ("—" until read). The group header above holds the RAM that can be freed.
     private func runningValue(_ page: RunningPage, _ running: RunningState?) -> String {
         guard let running else { return "—" }
         let items = running.items(on: page)
         switch page {
-        case .sessions: return Fmt.bytes(RunningState(items: items, problem: nil, docker: nil, at: running.at).reclaimableBytes)
+        case .sessions: return "\(items.filter { $0.process?.group == .session }.count)"
         case .mcp, .dev: return "\(items.count)"
         case .docker:
             guard case .running? = running.docker else { return "—" }

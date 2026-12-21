@@ -262,6 +262,40 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let empty) = PageSummaryBuilder.build(category: .processes, items: items.filter { $0.safety == .keep },
                                                                 scanning: false, now: now) else { return XCTFail("a summary") }
         XCTAssertEqual(empty.gain?.title, "Nothing to stop right now")
+        XCTAssertEqual(empty.problem.title, "1 process running, in use", "nothing was left behind")
+    }
+
+    /// SPEC §15.2 c: copies an app holds are one row to review with no stop; the header says to quit
+    /// and reopen the app, not "Nothing to do".
+    func testCopiesAnAppHoldsAskToReopenTheApp() throws {
+        var p = try XCTUnwrap(row("browser-mcp").process)
+        p.safety = .review
+        p.reason = .extraCopies(app: "Claude", copies: 3)
+        p.copies = 3
+        p.canStop = false
+        p.agent = "Claude"
+        p.rssBytes = 90 * mb
+        p.hint = "Quit and reopen Claude to clear the extra copies"
+        let held = RunningScanner.item(p, repoRoot: { _ in nil })
+        XCTAssertFalse(held.isSelectable)
+        XCTAssertEqual(RunningCopy.detail(held), "3 copies held by Claude · Quit and reopen Claude to clear the extra copies",
+                       "the count is said once")
+        let kept = state.items(on: .mcp).filter { $0.safety == .keep }
+        guard case .ready(let s) = PageSummaryBuilder.build(category: .processes, items: kept + [held], scanning: false, now: now) else {
+            return XCTFail("a summary")
+        }
+        XCTAssertEqual(s.problem.title, "2 processes left running")
+        XCTAssertEqual(s.gain?.title, "Up to \(Fmt.bytes(90 * mb)) RAM back after reopening Claude")
+        XCTAssertEqual(s.action?.title, "Quit and reopen Claude")
+        XCTAssertEqual(s.button, .review(1), "switches to To review, selects nothing")
+
+        // A row that follows its session is not a copy: no "reopen" advice for it.
+        var follower = p
+        follower.reason = .followsSession
+        follower.hint = nil
+        guard case .ready(let f) = PageSummaryBuilder.build(category: .processes, items: kept + [RunningScanner.item(follower, repoRoot: { _ in nil })],
+                                                            scanning: false, now: now) else { return XCTFail("a summary") }
+        XCTAssertEqual(f.gain?.title, "Nothing to stop right now")
     }
 
     // MARK: Running now (Overview card, menu bar)

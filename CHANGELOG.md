@@ -6,6 +6,16 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Changed
+
+- MCP servers: several copies of the same server held by an agent app are now one row to review, with how many there are and the RAM they hold, and the page summary says to quit and reopen the app instead of "Nothing to do". They still cannot be stopped from the app. A page where everything is in use says so.
+- MCP servers a session started name that session's folder; proxies to a remote server show its host.
+- The sidebar shows how many sessions the Sessions & tasks page lists, like the other pages, instead of RAM that can be freed (still shown on the group header).
+
+### Fixed
+
+- Claude Code sessions started by Claude Desktop from its bundled CLI were taken for the app itself: the Sessions & tasks page missed them, and the MCP server each session starts was shown as an extra copy held by the app.
+
 ## [1.1.0] - 2026-12-21
 
 Full release notes: [docs/release-notes/1.1.0.md](docs/release-notes/1.1.0.md).
