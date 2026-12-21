@@ -334,6 +334,29 @@ final class SweeperStore: ObservableObject {
         if let id = itemID { focus(itemID: id, in: c) }
     }
 
+    /// What became of a Fast growth item that the latest scan of its category no longer lists.
+    enum GoneStatus: Equatable {
+        /// Moved to the Trash by Agent Sweeper.
+        case trashed
+        /// Cleaned by Agent Sweeper (deleted, `git worktree remove`, `simctl delete`…).
+        case cleaned
+        /// Removed outside the app.
+        case gone
+    }
+
+    /// nil while the item is listed, or while it is not known yet (no finished scan of its category).
+    func goneStatus(itemID: String, category c: Category) -> GoneStatus? {
+        guard let s = scans[c], s.complete, !isPending(c), !s.items.contains(where: { $0.id == itemID }) else { return nil }
+        let entry = provider.ledger?.snapshot.items[itemID]
+        let since = entry?.points.last?.t ?? .distantPast
+        if let path = entry?.path,
+           let h = history.last(where: { $0.category == c && $0.path == path && $0.result == .done
+                                         && $0.dryRun != true && $0.date >= since }) {
+            return h.action == .trash ? .trashed : .cleaned
+        }
+        return .gone
+    }
+
     /// An item's size history from the ledger (detail chart), with its latest profile.
     func growthHistory(_ itemID: String) -> (points: [SizePoint], profile: ItemProfile?) {
         guard let e = provider.ledger?.snapshot.items[itemID] else { return ([], nil) }

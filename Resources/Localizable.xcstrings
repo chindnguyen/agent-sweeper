@@ -158,6 +158,61 @@
         }
       }
     },
+    "In Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trong Thùng rác"
+          }
+        }
+      }
+    },
+    "Gone": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn"
+          }
+        }
+      }
+    },
+    "Moved to the Trash by Agent Sweeper.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Sweeper đã chuyển vào Thùng rác."
+          }
+        }
+      }
+    },
+    "Cleaned by Agent Sweeper.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Agent Sweeper đã dọn."
+          }
+        }
+      }
+    },
+    "No longer on disk: removed outside Agent Sweeper.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn trên ổ đĩa: đã bị xoá bên ngoài Agent Sweeper."
+          }
+        }
+      }
+    },
     "%@ agent tasks": {
       "extractionState": "manual",
       "localizations": {

@@ -4,6 +4,23 @@ import SwiftUI
 // detail panel section and the menu bar line. Read only: nothing here cleans anything.
 
 extension GrowthCopy {
+    /// Badge on a Fast growth row whose item is no longer on disk.
+    static func goneLabel(_ s: SweeperStore.GoneStatus) -> String {
+        switch s {
+        case .trashed: return L("In Trash")
+        case .cleaned: return L("Cleaned")
+        case .gone: return L("Gone")
+        }
+    }
+
+    static func goneHelp(_ s: SweeperStore.GoneStatus) -> String {
+        switch s {
+        case .trashed: return L("Moved to the Trash by Agent Sweeper.")
+        case .cleaned: return L("Cleaned by Agent Sweeper.")
+        case .gone: return L("No longer on disk: removed outside Agent Sweeper.")
+        }
+    }
+
     /// "External lost 12.3 GB in an hour · mostly worktree clever-gould" (overview card footer).
     static func dropLine(_ f: GrowthFinding) -> String {
         let span = f.window <= 3600 ? L("in an hour") : L("in 24 hours")
@@ -71,22 +88,31 @@ struct GrowthCard: View {
         let points = f.itemID.map { store.growthHistory($0).points } ?? []
         let weekAgo = store.now().addingTimeInterval(-7 * GrowthDetector.day)
         let series = points.filter { $0.t >= weekAgo }.map { Double($0.b) }
+        // Cleaned or removed since it grew: still listed (it was growth), but there is nothing to open.
+        let gone = f.itemID.flatMap { id in f.category.flatMap { store.goneStatus(itemID: id, category: $0) } }
         return Button { store.openGrowth(itemID: f.itemID, category: f.category) } label: {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(f.title).font(Typo.body).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
+                    HStack(spacing: 8) {
+                        Text(f.title).font(Typo.body).foregroundColor(gone == nil ? p.text : p.secondary)
+                            .lineLimit(1).truncationMode(.middle)
+                        if let gone { Badge(text: GrowthCopy.goneLabel(gone), fg: p.secondary, bg: p.control) }
+                    }
                     Text(subtitle(f)).font(Typo.small).foregroundColor(p.secondary).lineLimit(1).truncationMode(.middle)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                GrowthPill(text: "+" + Fmt.bytes(f.delta), flagged: flagged)
-                Sparkline(values: series, color: flagged ? p.review : p.secondary, size: CGSize(width: 64, height: 22))
+                GrowthPill(text: "+" + Fmt.bytes(f.delta), flagged: flagged && gone == nil)
+                Sparkline(values: series, color: flagged && gone == nil ? p.review : p.secondary, size: CGSize(width: 64, height: 22))
             }
             .padding(.vertical, 9)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .pointer()
-        .accessibilityLabel("\(f.title), +\(Fmt.bytes(f.delta))")
+        .disabled(gone != nil)
+        .pointer(gone == nil)
+        .help(gone.map(GrowthCopy.goneHelp) ?? "")
+        .accessibilityLabel(gone.map { "\(f.title), +\(Fmt.bytes(f.delta)), \(GrowthCopy.goneLabel($0))" }
+                            ?? "\(f.title), +\(Fmt.bytes(f.delta))")
     }
 
     /// "Git worktree · demo-app · build/ 7.1 GB".

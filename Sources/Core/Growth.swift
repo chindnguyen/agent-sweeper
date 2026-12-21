@@ -66,6 +66,9 @@ struct LedgerEntry: Codable, Equatable {
     var profile: ItemProfile?
     /// The big files of the measurement before the latest (nil: no earlier measurement had a profile).
     var previousBigFiles: [BigFile]? = nil
+    /// Where the item was at its latest measurement: tells a cleanup in the history apart from an item
+    /// removed outside the app (nil in ledgers written before it was recorded).
+    var path: String? = nil
 }
 
 /// Everything the growth rules read, and what was already notified.
@@ -118,12 +121,13 @@ struct LedgerData: Codable, Equatable {
 
     /// After a category finished measuring: each item's size, the category total.
     mutating func record(_ c: Category, sizes: [String: Int64], titles: [String: String],
-                         profiles: [String: ItemProfile], at now: Date) {
+                         paths: [String: String] = [:], profiles: [String: ItemProfile], at now: Date) {
         let measuredBefore = !(categories[c.rawValue] ?? []).isEmpty
         for (id, b) in sizes {
             if var e = items[id] {
                 e.points.append(SizePoint(t: now, b: b))
                 e.title = titles[id] ?? e.title
+                e.path = paths[id] ?? e.path
                 if let p = profiles[id] {
                     e.previousBigFiles = e.profile?.bigFiles
                     e.profile = p
@@ -131,7 +135,8 @@ struct LedgerData: Codable, Equatable {
                 items[id] = e
             } else {
                 items[id] = LedgerEntry(category: c.rawValue, title: titles[id] ?? (id as NSString).lastPathComponent,
-                                        points: [SizePoint(t: now, b: b)], isNew: measuredBefore, profile: profiles[id])
+                                        points: [SizePoint(t: now, b: b)], isNew: measuredBefore, profile: profiles[id],
+                                        path: paths[id])
             }
         }
         categories[c.rawValue, default: []].append(SizePoint(t: now, b: sizes.values.reduce(0, +)))

@@ -234,14 +234,16 @@ struct ScanAssembler {
         let measured = sizes[c] ?? [:]
         var fresh: [String: Int64] = [:]
         var titles: [String: String] = [:]
+        var paths: [String: String] = [:]
         for i in list {
             guard let b = measured[i.id] ?? i.bytes else { continue }
             fresh[i.id] = b
             titles[i.id] = i.title
+            paths[i.id] = i.path
         }
         guard !fresh.isEmpty else { return }
         let found = profiles?.take(Set(fresh.keys)) ?? [:]
-        ledger.update { $0.record(c, sizes: fresh, titles: titles, profiles: found, at: now) }
+        ledger.update { $0.record(c, sizes: fresh, titles: titles, paths: paths, profiles: found, at: now) }
     }
 
     /// Returns the updated scan for the event's category, or nil when nothing changed.

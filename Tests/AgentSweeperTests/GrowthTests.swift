@@ -194,4 +194,74 @@ final class GrowthTests: ScannerTestCase {
         XCTAssertGreaterThan(sizes[w] ?? 0, 1_900_000)
         XCTAssertEqual(engine.profiles?.take([w])[w]?.bigFiles.count, 1)
     }
+
+    // MARK: Fast growth rows of items that are gone
+
+    /// A Fast growth item the latest finished scan no longer lists gets a status badge (and is not
+    /// opened): cleaned or trashed by the app (from the history, by its path), or removed outside it.
+    @MainActor func testGoneStatusOfFastGrowthItems() {
+        let ledger = SizeLedger(directory: nil)
+        let measured = t0.addingTimeInterval(-3600)
+        ledger.update { d in
+            for id in ["present", "cleaned", "trashed", "gone", "dry"] {
+                d.items[id] = LedgerEntry(category: Category.caches.rawValue, title: id,
+                                          points: [SizePoint(t: measured, b: 6 * gb)], isNew: false, profile: nil,
+                                          path: "/x/" + id)
+            }
+        }
+        func entry(_ id: String, _ kind: CleanAction.Kind, dryRun: Bool? = nil) -> HistoryEntry {
+            HistoryEntry(date: t0, category: .caches, path: "/x/" + id, action: kind, bytes: 6 * gb, result: .done,
+                         reason: "", trigger: .manual, dryRun: dryRun)
+        }
+        let provider = LedgerProvider(ledger: ledger, history: [entry("cleaned", .delete), entry("trashed", .trash),
+                                                                 entry("dry", .delete, dryRun: true)])
+        let store = SweeperStore(provider: provider)
+        let present = CleanItem(id: "present", category: .caches, title: "present", path: "/x/present", repoPath: nil,
+                                safety: .safe, reason: "", bytes: 6 * gb, lastUsed: nil, action: .delete(["/x/present"]))
+        var listing = CategoryScan(category: .caches, items: [present])
+        store.load([listing], at: t0)
+        XCTAssertNil(store.goneStatus(itemID: "cleaned", category: .caches), "not known until the scan is complete")
+
+        listing.complete = true
+        store.load([listing], at: t0)
+        XCTAssertNil(store.goneStatus(itemID: "present", category: .caches))
+        XCTAssertEqual(store.goneStatus(itemID: "cleaned", category: .caches), .cleaned)
+        XCTAssertEqual(store.goneStatus(itemID: "trashed", category: .caches), .trashed)
+        XCTAssertEqual(store.goneStatus(itemID: "gone", category: .caches), .gone)
+        XCTAssertEqual(store.goneStatus(itemID: "dry", category: .caches), .gone, "a dry run cleaned nothing")
+        XCTAssertNil(store.goneStatus(itemID: "gone", category: .simulators), "no scan of that category yet")
+    }
+
+    func testLedgerKeepsEachItemsPath() {
+        var d = LedgerData()
+        d.record(.caches, sizes: ["a": gb], titles: ["a": "a"], paths: ["a": "/x/a"], profiles: [:], at: t0)
+        XCTAssertEqual(d.items["a"]?.path, "/x/a")
+        d.record(.caches, sizes: ["a": 2 * gb], titles: [:], profiles: [:], at: t0.addingTimeInterval(3600))
+        XCTAssertEqual(d.items["a"]?.path, "/x/a", "kept when a measurement has no path")
+    }
+}
+
+/// The sample data with a ledger and a history of its own (growth tests that go through the store).
+private final class LedgerProvider: ScanProvider {
+    private let base = SampleScanProvider(stepDelay: 0)
+    let ledger: SizeLedger?
+    private let entries: [HistoryEntry]
+
+    init(ledger: SizeLedger, history: [HistoryEntry]) {
+        self.ledger = ledger
+        entries = history
+    }
+
+    var isSample: Bool { true }
+    var displayHome: String { base.displayHome }
+    func scan(categories: [Category]) -> AsyncStream<UIScanEvent> { base.scan(categories: categories) }
+    func diskStatus() -> DiskStatus? { nil }
+    func recentHistory() -> [HistoryEntry] { entries }
+    func allHistory() -> [HistoryEntry] { entries }
+    func makeExecutor() -> Executor { base.makeExecutor() }
+    func makeTrendStore() -> TrendStore { base.makeTrendStore() }
+    func watchChanges(_ categories: [Category], onChange: @escaping (Category) -> Void) -> AnyObject? { nil }
+    var enabledCategories: Set<Category> { base.enabledCategories }
+    func setEnabled(_ c: Category, _ on: Bool) { base.setEnabled(c, on) }
+    var processesEnabled: Bool { false }
 }

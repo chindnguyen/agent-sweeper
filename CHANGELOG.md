@@ -19,6 +19,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
+- In **Fast growth** on the Overview, an item that was cleaned or removed since shows an **In Trash**, **Cleaned** or **Gone** badge and can no longer be clicked.
 - The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
 - The Safe / To review / Kept / All filter and **Group by** sit in a toolbar right above the list, on category pages and Running pages.
 - Only the first three groups start open, with **Expand all** / **Collapse all** next to Group by; what you open or close stays that way while you use the app.
