@@ -8,16 +8,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
+- MCP servers: when the only thing to do is clear copies an app holds, the page summary has a **Quit and reopen** button (with a confirmation) that quits the app as with ⌘Q and opens it again.
 - Sessions & tasks: a session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link that brings it up there; sessions in Cursor get **Open in Cursor**.
 
 ### Changed
 
 - MCP servers: several copies of the same server held by an agent app are now one row to review, with how many there are and the RAM they hold, and the page summary says to quit and reopen the app instead of "Nothing to do". They still cannot be stopped from the app. A page where everything is in use says so.
+- MCP servers that an idle session started are now kept (**With session**) instead of to review: they stop with their session.
+- Session groups show their time in short lowercase ("active 2h ago").
 - MCP servers a session started name that session's folder; proxies to a remote server show its host.
 - The sidebar shows how many sessions the Sessions & tasks page lists, like the other pages, instead of RAM that can be freed (still shown on the group header).
 
 ### Fixed
 
+- A dev server or tool run by the `python3` of python.org or Homebrew was never seen as left behind: that Python runs from inside an app bundle, and was taken for an app.
+- Under the Safe filter, a Running page with nothing safe showed its kept sessions as if they were rows that could not be selected.
 - A tool left spinning after its agent exited (for example `ffmpeg` started with `sh -c "… && …"`) was missed when the shell it was started through was still waiting for it. It is now listed to review, and only the tool is stopped.
 
 - Claude Code sessions started by Claude Desktop from its bundled CLI were taken for the app itself: the Sessions & tasks page missed them, and the MCP server each session starts was shown as an extra copy held by the app.

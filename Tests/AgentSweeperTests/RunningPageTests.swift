@@ -80,10 +80,12 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(review.last?.isContext, true, "the kept session stays as context")
         XCTAssertTrue(review.last?.rows.allSatisfy { $0.safety == .keep } ?? false)
         XCTAssertTrue(review.dropLast().allSatisfy { !$0.isContext })
+        let keptOnly = items.filter { $0.safety == .keep }
+        XCTAssertEqual(RunningGrouping.groups(keptOnly, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome), [],
+                       "nothing safe: no kept groups shown as if they were")
 
         let safe = RunningGrouping.groups(items, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome)
-        XCTAssertEqual(safe.count, 1, "no session is safe: only the kept one stays, as context")
-        XCTAssertEqual(safe.first?.isContext, true)
+        XCTAssertEqual(safe, [], "no session is safe: kept ones are not shown as context on their own")
     }
 
     func testRowsWithoutAListedSessionGoUnderTheirAgentOrTheOrphanGroup() {
@@ -112,7 +114,7 @@ final class RunningPageTests: XCTestCase {
         let unknown = sessions.first { if case .activityUnknown? = $0.process?.reason { return true }; return false }!
         let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
         let kept = sessions.first { $0.safety == .keep }!
-        var model = StopModel(items: [idle, unknown, kept, row("docs-mcp", .review)])
+        var model = StopModel(items: [idle, unknown, kept, state.items.first { $0.title == "docs-mcp" && $0.process?.reason == .followsSession }!])
         XCTAssertEqual(model.items.map(\.id), [idle.id, unknown.id], "kept and follower rows are dropped")
         XCTAssertEqual(model.required, [.sessionMayLoseWork(agent: "Claude Code")])
         XCTAssertFalse(model.canConfirm)
@@ -256,13 +258,13 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let summary) = PageSummaryBuilder.build(category: .processes, items: items, scanning: false, now: now) else {
             return XCTFail("a summary")
         }
-        // Safe: the two orphan servers (84 MB); the follower cannot be stopped on its own.
+        // Safe: the two orphan servers (84 MB); the follower is kept: it stops with its session.
         XCTAssertEqual(summary.gain?.title.hasPrefix("≈ "), true)
         XCTAssertEqual(summary.button, .selectSafe(2))
         guard case .ready(let empty) = PageSummaryBuilder.build(category: .processes, items: items.filter { $0.safety == .keep },
                                                                 scanning: false, now: now) else { return XCTFail("a summary") }
         XCTAssertEqual(empty.gain?.title, "Nothing to stop right now")
-        XCTAssertEqual(empty.problem.title, "1 process running, in use", "nothing was left behind")
+        XCTAssertEqual(empty.problem.title, "2 processes running, all in use", "nothing was left behind")
     }
 
     /// SPEC §15.2 c: copies an app holds are one row to review with no stop; the header says to quit
@@ -284,10 +286,10 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let s) = PageSummaryBuilder.build(category: .processes, items: kept + [held], scanning: false, now: now) else {
             return XCTFail("a summary")
         }
-        XCTAssertEqual(s.problem.title, "2 processes left running")
+        XCTAssertEqual(s.problem.title, "1 server has extra copies held by Claude")
         XCTAssertEqual(s.gain?.title, "Up to \(Fmt.bytes(90 * mb)) RAM back after reopening Claude")
         XCTAssertEqual(s.action?.title, "Quit and reopen Claude")
-        XCTAssertEqual(s.button, .review(1), "switches to To review, selects nothing")
+        XCTAssertEqual(s.button, .quitAndReopen(app: "Claude"), "asks to reopen the app, selects nothing")
 
         // A row that follows its session is not a copy: no "reopen" advice for it.
         var follower = p
@@ -296,6 +298,21 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let f) = PageSummaryBuilder.build(category: .processes, items: kept + [RunningScanner.item(follower, repoRoot: { _ in nil })],
                                                             scanning: false, now: now) else { return XCTFail("a summary") }
         XCTAssertEqual(f.gain?.title, "Nothing to stop right now")
+    }
+
+    func testGroupTimeIsShortAndLowercase() {
+        XCTAssertEqual(RunningCopy.compact(30), "1m", "never seconds, like the row")
+        XCTAssertEqual(RunningCopy.compact(150), "2m")
+        XCTAssertEqual(RunningCopy.compact(2 * 3600 + 60), "2h")
+        XCTAssertEqual(RunningCopy.compact(50 * 3600), "2d")
+        let kept = sessions.first { $0.safety == .keep }!
+        let group = DisplayGroup(id: "s", kind: .flat, title: "demo-app", repo: nil, subtitle: nil, rows: [kept], allItems: [kept], isContext: false)
+        XCTAssertNotNil(RunningCopy.groupTime(group), "a kept session group shows its time")
+        if case .activeRecently(let ago)? = kept.process?.reason {
+            XCTAssertEqual(RunningCopy.groupTime(group), "active \(RunningCopy.compact(ago)) ago")
+        } else if case .startedRecently(let age)? = kept.process?.reason {
+            XCTAssertEqual(RunningCopy.groupTime(group), "started \(RunningCopy.compact(age)) ago")
+        }
     }
 
     // MARK: Running now (Overview card, menu bar)

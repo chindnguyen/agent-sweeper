@@ -138,7 +138,7 @@ final class RunningClassifierTests: XCTestCase {
         var expected: [(Int32, RunningGroup, Safety, RunningReason)] = []
         for i in 0..<10 {
             expected.append((1100 + Int32(i), .session, .review, .noActivity(duration: 19 * h, rssBytes: 325 * mb, children: 1)))
-            expected.append((1200 + Int32(i), .mcpServer, .review, .followsSession))
+            expected.append((1200 + Int32(i), .mcpServer, .keep, .followsSession))
         }
         expected += [
             (1110, .session, .keep, .startedRecently(age: 0.5 * h)),
@@ -634,6 +634,23 @@ final class SpinningOrphanTests: XCTestCase {
         XCTAssertTrue(tool.reason.text.contains("its agent has exited"))
         XCTAssertTrue(tool.canStop)
         XCTAssertFalse(tool.groupScope, "the tool alone, never the shell's group")
+    }
+
+    /// python.org and Homebrew Python run from a bundle inside their framework: still a command-line tool.
+    func testFrameworkPythonIsNotAnApp() {
+        let org = "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m http.server 8000"
+        let brew = "/opt/homebrew/Cellar/python@3.13/3.13.1/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python serve.py"
+        for args in [org, brew] {
+            XCTAssertFalse(RunningClassifier.isBundledCommand(args), args)
+            XCTAssertEqual(ProcessTable.executableName(args), "python3")
+        }
+        XCTAssertTrue(RunningClassifier.isBundledCommand("/Applications/Some.app/Contents/MacOS/Some --x"))
+        XCTAssertTrue(RunningClassifier.isBundledCommand(
+            "/Applications/Some.app/Contents/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python x.py"),
+            "an app's own embedded Python stays part of the app")
+        XCTAssertTrue(RunningClassifier.isBundledCommand(
+            "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m idlelib"), "IDLE is the user's")
+        XCTAssertNil(RunningClassifier.agentApp(org))
     }
 
     func testOnlyCommandShells() {

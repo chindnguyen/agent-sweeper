@@ -611,6 +611,8 @@ final class SweeperStore: ObservableObject {
                 page.filter = .review
             case .showKept:
                 page.filter = .keep
+            case .quitAndReopen:
+                break
             }
         }
     }
@@ -750,6 +752,13 @@ final class SweeperStore: ObservableObject {
     @Published private(set) var stillRunning: [CleanItem] = []
     /// The result of the last stop, shown on the Running pages.
     @Published var runningReport: CleanReport?
+    /// "Quit and reopen <app>…" waiting for its confirmation.
+    @Published var reopenApp: KnownApp?
+    @Published var isReopening = false
+    /// What the last "Quit and reopen" did.
+    @Published var reopenNote: String?
+    /// The last "Quit and reopen" did not quit or reopen the app.
+    @Published var reopenFailed = false
     private var runningTimer: Timer?
     private var runningTimerPage: RunningPage?
     /// A read asked for while another was in flight (true: with Docker); run when that one lands.
@@ -876,7 +885,33 @@ final class SweeperStore: ObservableObject {
                 s.selection.set(items.filter { $0.safety == .safe }, selected: true)
             case .review: s.filter = .review
             case .showKept: s.filter = .keep
+            case .quitAndReopen: break
             }
+        }
+        if case .quitAndReopen(let name) = action, canReopen, let app = AppRelaunch.app(named: name) { reopenApp = app }
+    }
+
+    /// Not while a reopen or a stop is under way, or the stop sheet is open.
+    var canReopen: Bool { !isReopening && !isCleaning && stop == nil }
+
+    /// "Quit and reopen <app>…": confirmed, then the app is asked to quit (as with ⌘Q) and opened again.
+    func confirmReopen(_ app: KnownApp) {
+        reopenApp = nil
+        guard canReopen else { return }
+        isReopening = true
+        reopenNote = nil
+        // The dev build never quits an app, even with real actions in a fake HOME (SPEC §4 invariant 21).
+        let dryRun = AppEnvironment.current.isDev || AppEnvironment.current.actionGate.isDryRun
+        Task { @MainActor in
+            let outcome = await AppRelaunch.quitAndReopen(app, dryRun: dryRun)
+            if outcome == .reopened {
+                // The app starts its servers again over a few seconds.
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                refreshRunning(docker: false)
+            }
+            isReopening = false
+            reopenFailed = outcome == .didNotQuit || outcome == .couldNotOpen
+            reopenNote = AppRelaunch.text(outcome, app: app.displayName)
         }
     }
 

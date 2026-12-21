@@ -24,7 +24,9 @@ A command-line tool that keeps using a full CPU core for 30 minutes or more afte
 
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 
-When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then says the same.
+When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then has a **Quit and reopen** button: after you confirm, the app quits as with ⌘Q and opens again. Its chats and sessions come back, but a task a session is doing at that moment is interrupted. If the app does not quit within 30 seconds (for example it asks you first and you cancel), it is not reopened. The button is offered for Claude, Cursor and Windsurf; for another app, quit and reopen it yourself.
+
+An MCP server that an idle session started is kept, marked **With session**: it stops when you stop that session on Sessions & tasks.
 
 ## Overview and menu bar
 

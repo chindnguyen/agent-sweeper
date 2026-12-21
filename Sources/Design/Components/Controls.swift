@@ -87,10 +87,12 @@ struct Badge: View {
     let text: String
     var fg: Color
     var bg: Color
+    /// false: the text as written (a lowercase time such as "active 2h ago").
+    var uppercase = true
 
     var body: some View {
         Text(text)
-            .monoLabel()
+            .font(Typo.monoLabel).tracking(0.55).textCase(uppercase ? .uppercase : nil)
             .foregroundColor(fg)
             .lineLimit(1)
             .fixedSize()
@@ -105,10 +107,11 @@ struct SafetyBadge: View {
     let safety: Safety
     /// Overrides the tier name, e.g. "22 to review", "Cursor is open".
     var text: String? = nil
+    var uppercase = true
 
     var body: some View {
         let c = p.color(for: safety)
-        Badge(text: text ?? safety.title, fg: c.fg, bg: c.bg)
+        Badge(text: text ?? safety.title, fg: c.fg, bg: c.bg, uppercase: uppercase)
     }
 }
 

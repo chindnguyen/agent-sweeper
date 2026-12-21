@@ -421,7 +421,7 @@ enum RunningClassifier {
 
     /// Inside an app, app extension or framework bundle: apps and their helpers have ppid 1 too.
     static func isBundled(_ executable: String) -> Bool {
-        executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
+        return executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
     }
 
     /// Pagers and editors: always waiting for someone.
@@ -457,6 +457,7 @@ enum RunningClassifier {
     /// is still seen whole. An argument that is a bundle path also counts (conservative).
     static func isBundledCommand(_ args: String) -> Bool {
         guard args.hasPrefix("/") else { return false }
+        if ProcessTable.isPythonInterpreter(args) { return false }
         let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
         return isBundled(head)
     }
@@ -660,7 +661,8 @@ enum RunningClassifier {
                     item.agent = session.title
                     item.sessionPlace = session.cwd.map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
                     item.canStop = false
-                    if session.safety == .review { item.safety = .review; item.reason = .followsSession }
+                    // Nothing to do on this row: it goes when its session is stopped (Sessions & tasks).
+                    if session.safety == .review { item.safety = .keep; item.reason = .followsSession }
                     else { item.safety = .keep; item.reason = .usedByLiveSession }
                 case .app(let app):
                     item.agent = app

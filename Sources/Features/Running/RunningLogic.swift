@@ -170,7 +170,8 @@ enum RunningGrouping {
     /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
     /// agent app with no session under the app; orphans together), by repo, or one flat group.
     /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
-    /// review, which stay at the end, starting collapsed, as context (as on the disk pages).
+    /// review, which stay at the end, starting collapsed, as context (as on the disk pages); only
+    /// next to groups that match: alone they read as rows of that filter that cannot be selected.
     static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
                        home: String) -> [DisplayGroup] {
         let buckets = bucket(items, page: page, groupBy: groupBy, home: home)
@@ -186,7 +187,7 @@ enum RunningGrouping {
                 context.append(g)
             }
         }
-        return main + context
+        return main.isEmpty ? [] : main + context
     }
 
     /// A session first, then its rows by RAM.
@@ -289,6 +290,25 @@ enum RunningGrouping {
 // MARK: - Copy
 
 enum RunningCopy {
+    /// The tag next to a session group's title, short and lowercase: "active 2h ago", "started 5m ago".
+    /// Only when the group's tag would be that time (every row kept for it); nil otherwise.
+    static func groupTime(_ group: DisplayGroup) -> String? {
+        guard group.status != nil, let reason = group.allItems.first?.process?.reason else { return nil }
+        switch reason {
+        case .activeRecently(let ago): return L("active \(compact(ago)) ago")
+        case .startedRecently(let age): return L("started \(compact(age)) ago")
+        default: return nil
+        }
+    }
+
+    /// "2m", "3h", "2d" (at least "1m", like the row's own time).
+    static func compact(_ seconds: TimeInterval) -> String {
+        let s = max(0, seconds)
+        if s < 3600 { return L("\(String(max(1, Int(s / 60))))m") }
+        if s < 48 * 3600 { return L("\(String(Int(s / 3600)))h") }
+        return L("\(String(Int(s / 86_400)))d")
+    }
+
     static func children(_ n: Int) -> String {
         n == 1 ? L("1 child process") : L("\(n) child processes")
     }
