@@ -30,6 +30,7 @@ struct CategoryPageView: View {
             PageHeader(title: CategoryCopy.title(category),
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
                        progress: pending ? store.headerProgress : nil,
+                       subtitleHelp: pending ? nil : CategoryCopy.subtitleDetail(category, items: scan.items),
                        note: scanNote?.text, noteColor: scanNote?.stale == true ? p.review : nil) {
                 FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
                           selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))

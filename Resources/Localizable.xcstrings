@@ -15817,6 +15817,17 @@
           }
         }
       }
+    },
+    "removed with git worktree remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xoá bằng git worktree remove"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
