@@ -76,7 +76,7 @@ struct OverviewView: View {
         guard store.lastScan != nil else { return L("Not scanned yet") }
         // When it ran sits next to Rescan (`ScanStamp`).
         let n = store.categories.filter(store.isEnabled).count
-        var out = L("\(n) categories")
+        var out = n == 1 ? L("1 category") : L("\(n) categories")
         let changed = store.changed.count
         if changed > 0 {
             out += L(" · \(changed) changed since the scan")

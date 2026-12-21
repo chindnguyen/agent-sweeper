@@ -315,7 +315,8 @@ enum RunningCopy {
         return L("\(h < 10 ? L10n.decimal(h, L10n.current) : String(Int(h.rounded()))) h")
     }
 
-    /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM · updated 4 s ago".
+    /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM" (when it was read sits
+    /// next to Refresh, `updated`).
     static func subtitle(_ page: RunningPage, state: RunningState?, now: Date) -> String {
         guard let state else { return page.subtitle }
         let items = state.items(on: page)

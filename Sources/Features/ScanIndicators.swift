@@ -37,7 +37,9 @@ struct RescanButton: View {
 }
 
 /// When the page's data was read, next to its Rescan / Refresh button: "Scanned 12 min ago".
-/// `review` once it is getting old; the exact time in the tooltip. Gives way first in a narrow header.
+/// `review` once it is getting old; the exact time in the tooltip. Shown whole or not at all: in a
+/// narrow header it shares the free width with the title column (same layout priority) and hides
+/// when its share is too small, so the title and the facts are never cut for it.
 struct ScanStamp: View {
     @Environment(\.palette) private var p
     let text: String
@@ -45,9 +47,13 @@ struct ScanStamp: View {
     var help: String? = nil
 
     var body: some View {
-        Text(text).font(Typo.small).foregroundColor(stale ? p.review : p.secondary)
-            .lineLimit(1).truncationMode(.tail)
-            .help(help ?? text)
+        ViewThatFits(in: .horizontal) {
+            Text(text).font(Typo.small).foregroundColor(stale ? p.review : p.secondary)
+                .lineLimit(1).fixedSize()
+                .help(help ?? text)
+            Color.clear.frame(width: 0, height: 0)
+        }
+        .layoutPriority(-1)
     }
 }
 

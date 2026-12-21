@@ -15839,6 +15839,17 @@
           }
         }
       }
+    },
+    "1 category": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hạng mục"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
