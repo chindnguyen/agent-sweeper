@@ -300,6 +300,23 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(f.gain?.title, "Nothing to stop right now")
     }
 
+    /// Sessions an app holds are to review with no stop: the header says to close them there,
+    /// not "Nothing to do".
+    func testSessionsAnAppHoldsSayWhereToCloseThem() throws {
+        var p = try XCTUnwrap(sessions.first { $0.safety == .review }?.process)
+        p.heldBy = "Claude"
+        p.canStop = false
+        let held = RunningScanner.item(p, repoRoot: { _ in nil })
+        XCTAssertFalse(held.isSelectable)
+        let kept = sessions.filter { $0.safety == .keep }
+        guard case .ready(let s) = PageSummaryBuilder.build(category: .processes, items: kept + [held], scanning: false, now: now) else {
+            return XCTFail("a summary")
+        }
+        XCTAssertEqual(s.problem.title, "1 session to review runs in Claude")
+        XCTAssertEqual(s.action?.title, "Close them in their app")
+        XCTAssertEqual(s.button, .review(1))
+    }
+
     func testGroupTimeIsShortAndLowercase() {
         XCTAssertEqual(RunningCopy.compact(30), "1m", "never seconds, like the row")
         XCTAssertEqual(RunningCopy.compact(150), "2m")
