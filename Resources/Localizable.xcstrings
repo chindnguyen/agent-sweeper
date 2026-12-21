@@ -786,6 +786,28 @@
         }
       }
     },
+    "A shell is never stopped from here": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ dừng một shell từ đây"
+          }
+        }
+      }
+    },
+    "Using a full CPU core for %@ · its agent has exited · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng trọn một nhân CPU trong %@ · agent đã thoát · %@"
+          }
+        }
+      }
+    },
     "Its agent session has ended": {
       "extractionState": "manual",
       "localizations": {
@@ -16225,6 +16247,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "Mở session này trong %@. Không gửi gì vào session."
+          }
+        }
+      }
+    },
+    "Started through a shell that is still waiting for it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chạy qua một shell vẫn đang chờ nó"
           }
         }
       }

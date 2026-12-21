@@ -30,7 +30,8 @@ enum RunningReason: Hashable, Codable {
     case waitingForInput(command: String)
     case noProgress(duration: TimeInterval)
     case spinning(duration: TimeInterval)
-    case spinningOrphan(duration: TimeInterval, place: OrphanPlace)
+    /// `viaShell`: its parent is a shell still waiting for it, not launchd.
+    case spinningOrphan(duration: TimeInterval, place: OrphanPlace, viaShell: Bool = false)
     // MCP servers
     case sessionEnded
     case followsSession
@@ -61,8 +62,9 @@ enum RunningReason: Hashable, Codable {
         case .waitingForInput(let cmd): return L("Waiting for input · \(cmd)")
         case .noProgress(let d): return L("No progress for \(F.duration(d))")
         case .spinning(let d): return L("Using a full CPU core for \(F.duration(d))")
-        case .spinningOrphan(let d, let place):
-            return L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
+        case .spinningOrphan(let d, let place, let viaShell):
+            return viaShell ? L("Using a full CPU core for \(F.duration(d)) · its agent has exited · \(place.text)")
+                : L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
         case .sessionEnded: return L("Its agent session has ended")
         case .followsSession: return L("Stops with its session")
         case .usedByLiveSession: return L("Used by a live session")
@@ -440,6 +442,12 @@ enum RunningClassifier {
     /// terminal, and their own helpers, has no agent ancestry.
     static let editors: Set<String> = ["Cursor", "VS Code", "Windsurf"]
 
+    /// A shell started with `-c` (alone or in a cluster such as `-lc`) and without `-i`.
+    static func runsCommand(_ args: String) -> Bool {
+        let flags = commandWords(args).dropFirst().prefix { $0.hasPrefix("-") && !$0.hasPrefix("--") }
+        return flags.contains { $0.contains("c") } && !flags.contains { $0.contains("i") }
+    }
+
     static let shells: Set<String> = ["sh", "zsh", "bash", "fish", "dash", "tcsh", "csh", "ksh", "nu", "-sh", "-zsh", "-bash", "-fish"]
 
     /// Executables of an orphan's first word that are inside a bundle: everything before the first
@@ -753,7 +761,13 @@ enum RunningClassifier {
                 guard let (spin, place) = spinningOrphan(p) else { continue }
                 var item = baseItem(p, group: .task, title: p.executableName)
                 item.safety = .review
-                item.reason = .spinningOrphan(duration: spin, place: place)
+                item.reason = .spinningOrphan(duration: spin, place: place, viaShell: !isOrphan(p))
+                if !isOrphan(p) { item.hint = L("Started through a shell that is still waiting for it") }
+                // The Executor never stops a shell: do not offer a stop it would refuse.
+                if RunningClassifier.shells.contains(p.executableName) {
+                    item.canStop = false
+                    item.hint = L("A shell is never stopped from here")
+                }
                 items.append(item)
             }
 
@@ -898,14 +912,22 @@ enum RunningClassifier {
 
         /// Every condition of SPEC §15.1 "Spinning orphan", or nil.
         func spinningOrphan(_ p: RunningProcess) -> (TimeInterval, OrphanPlace)? {
-            guard p.uid == snap.uid, p.tty == nil, isOrphan(p) else { return nil }
-            let words = RunningClassifier.commandWords(p.args)
-            let exe = words.first ?? ""
-            let paths = [p.cwd ?? "", exe] + words.dropFirst().map { word -> String in
-                // --flag=/path → /path
-                if word.hasPrefix("-"), let eq = word.firstIndex(of: "=") { return String(word[word.index(after: eq)...]) }
-                return word
+            guard p.uid == snap.uid, p.tty == nil else { return nil }
+            // Its own parent exited, or the shell it was started through (`sh -c "ffmpeg … && …"`) is
+            // all that is left above it.
+            let shells: [RunningProcess]
+            if isOrphan(p) { shells = [] }
+            else if let above = orphanedShells(above: p) { shells = above }
+            else { return nil }
+            func words(_ q: RunningProcess) -> [String] {
+                let words = RunningClassifier.commandWords(q.args)
+                return [q.cwd ?? "", words.first ?? ""] + words.dropFirst().map { word -> String in
+                    // --flag=/path → /path
+                    if word.hasPrefix("-"), let eq = word.firstIndex(of: "=") { return String(word[word.index(after: eq)...]) }
+                    return word
+                }
             }
+            let paths = ([p] + shells).flatMap(words)
             let place: OrphanPlace
             if paths.contains(where: isTemporary) { place = .temporaryFolder }
             else if paths.contains(where: { $0.hasPrefix("/") && inAgentFolder($0) }) { place = .projectFolder }
@@ -913,6 +935,23 @@ enum RunningClassifier {
             guard let spin = ledger.cpuShare(p, now: now, window: ActivityLedger.orphanSpinWindow, lifetime: false),
                   spin.share >= ActivityLedger.spinShare else { return nil }
             return (spin.over, place)
+        }
+
+        /// The shells between `p` and launchd, when every one of them is a shell of the current user with
+        /// no terminal and the topmost is an orphan (SPEC §15.1); nil otherwise.
+        func orphanedShells(above p: RunningProcess) -> [RunningProcess]? {
+            var out: [RunningProcess] = []
+            var cur = snap.processes[p.ppid]
+            while let q = cur, out.count < 4 {
+                // Only a shell that runs a command (`sh -c …`, as agents start them), never an interactive
+                // or login shell (`-zsh`, `zsh -i`): those were started by the user.
+                guard q.uid == snap.uid, q.tty == nil, RunningClassifier.shells.contains(q.executableName),
+                      !q.executableName.hasPrefix("-"), RunningClassifier.runsCommand(q.args) else { return nil }
+                out.append(q)
+                if isOrphan(q) { return out }
+                cur = snap.processes[q.ppid]
+            }
+            return nil
         }
 
         /// SPEC §15.1 "Orphan": its own parent is launchd, and it is not a launchd job, an app or

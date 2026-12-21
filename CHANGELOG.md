@@ -18,6 +18,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A tool left spinning after its agent exited (for example `ffmpeg` started with `sh -c "… && …"`) was missed when the shell it was started through was still waiting for it. It is now listed to review, and only the tool is stopped.
+
 - Claude Code sessions started by Claude Desktop from its bundled CLI were taken for the app itself: the Sessions & tasks page missed them, and the MCP server each session starts was shown as an extra copy held by the app.
 
 ## [1.1.0] - 2026-12-21
