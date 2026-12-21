@@ -9,7 +9,7 @@ While a clean you started runs, the top of the page shows its progress: how many
 
 When the clean you started reclaims **5 GB** or more, the top of the Overview shows a **Reclaimed** card instead of the usual result line. It lists how many items were cleaned, skipped or failed, free space before and after, the size per category, and the total Agent Sweeper has reclaimed since you started using it.
 
-Automatic cleaning, shutting down simulators and cleans under 5 GB never show it.
+Automatic cleaning, shutting down or erasing simulators and cleans under 5 GB never show it.
 
 ## The buttons
 

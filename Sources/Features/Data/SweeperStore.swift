@@ -120,12 +120,15 @@ struct CleanReport: Equatable {
     var shutdown = false
     /// True for stopped processes or containers ("Stopped 2 · skipped 0 · failed 1").
     var stop = false
+    /// True for an erased simulator ("Erased 1 · skipped 0 · failed 0 · 25.1 GB").
+    var erase = false
     /// Dev build: nothing was run, only recorded.
     var dryRun = false
 
-    init(outcomes: [ExecutionOutcome], shutdown: Bool = false, stop: Bool = false) {
+    init(outcomes: [ExecutionOutcome], shutdown: Bool = false, stop: Bool = false, erase: Bool = false) {
         self.shutdown = shutdown
         self.stop = stop
+        self.erase = erase
         dryRun = outcomes.contains(where: \.dryRun)
         done = outcomes.filter { $0.result == .done }.count
         skipped = outcomes.filter { $0.result == .skipped }.count
@@ -139,6 +142,9 @@ struct CleanReport: Equatable {
         let tail = dryRun ? L(" · dry run, nothing changed") : ""
         if shutdown { return L("Shut down \(done) · skipped \(skipped) · failed \(failed)") + tail }
         if stop { return L("Stopped \(done) · skipped \(skipped) · failed \(failed)") + tail }
+        if erase {
+            return L("Erased \(done) · skipped \(skipped) · failed \(failed)") + (bytes > 0 ? " · \(Fmt.bytes(bytes))" : "") + tail
+        }
         return tail.isEmpty ? plainSummary : plainSummary + tail
     }
 
@@ -195,6 +201,8 @@ final class SweeperStore: ObservableObject {
     @Published var confirm: ConfirmModel?
     /// The "Shut down simulator?" sheet, if shown. Separate from `confirm`: a shutdown is not a clean.
     @Published var shutdown: ShutdownModel?
+    /// The "Erase <device>?" sheet, if shown. Separate from `confirm`: an erase is not a clean.
+    @Published var erase: EraseModel?
     @Published private(set) var isCleaning = false
     /// The manual clean running now, item by item (nil when none runs).
     @Published private(set) var cleanProgress: CleanProgress?
@@ -737,6 +745,35 @@ final class SweeperStore: ObservableObject {
         // must not take that banner with it when the scan after it finishes.
         share = nil
         report = CleanReport(outcomes: outcomes, shutdown: true)
+        rescan(only: [.simulators])
+    }
+
+    // MARK: Erasing a simulator's data (manual only, through the Executor)
+
+    /// "Erase data…" in a simulator's detail panel. Not tied to the selection: kept rows stay unselectable.
+    func requestErase(_ item: CleanItem) {
+        guard let model = EraseModel(item: item), !isCleaning, !isPending(.simulators) else { return }
+        erase = model
+    }
+
+    func cancelErase() { erase = nil }
+
+    /// Runs the confirmed erase (trigger manual), then rescans the Simulators category.
+    func runErase() {
+        guard let model = erase, model.canConfirm, !isCleaning, let request = model.request else { return }
+        erase = nil
+        isCleaning = true
+        let executor = provider.makeExecutor()
+        Task.detached(priority: .userInitiated) { [weak self] in
+            let outcomes = executor.execute([request], trigger: .manual)
+            await self?.finishErase(outcomes)
+        }
+    }
+
+    func finishErase(_ outcomes: [ExecutionOutcome]) {
+        isCleaning = false
+        share = nil
+        report = CleanReport(outcomes: outcomes, erase: true)
         rescan(only: [.simulators])
     }
 

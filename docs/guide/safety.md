@@ -32,6 +32,7 @@ Warnings about a category sit above that summary. Right above the list, the filt
 | Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `.env` and `node_modules` are lost |
 | Worktree records whose folder is gone | `git worktree prune` | Nothing to undo |
 | iOS simulators | `xcrun simctl delete` | No |
+| A simulator's apps and data (Erase data…) | `xcrun simctl erase`, one simulator at a time | No, but the simulator itself stays |
 
 Space taken by items in the Trash is only freed when you empty the Trash.
 
@@ -47,5 +48,6 @@ Space taken by items in the Trash is only freed when you empty the Trash.
 Cancel is always the default button, and there is no "Don't ask again". Actions that cannot be undone need an extra checkbox:
 
 - Deleting simulators: "I understand this simulator will be deleted permanently".
+- Erasing a simulator's data: "I understand the apps and data in this simulator are deleted permanently".
 - Browser profiles and other sensitive agent data, which may hold cookies, sign-ins and saved passwords: "I understand the agent will have to sign in again".
 - Turning on automatic cleaning, or adding Git worktrees, simulators or merged-branch deletion to it, each has its own confirmation.

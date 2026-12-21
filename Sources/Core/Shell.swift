@@ -162,8 +162,8 @@ enum Shell {
     /// no fsmonitor hook, no hooks at all.
     static let safeGitConfig = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
 
-    /// Defense in depth: one simulator at a time, by UDID. `all` / `booted` / `unavailable` targets and
-    /// `erase` are never run, whatever the caller asks for.
+    /// Defense in depth: one simulator at a time, by UDID. `all` / `booted` / `unavailable` targets are
+    /// never run, whatever the caller asks for, and `erase` only ever takes a single UDID.
     static func forbiddenSimctlReason(_ args: [String]) -> String? {
         guard let sub = args.first else { return nil }
         switch sub {
@@ -172,7 +172,9 @@ enum Shell {
                 return "simctl \(sub) all/booted/unavailable is never allowed"
             }
         case "erase":
-            return "simctl erase is never run by Agent Sweeper"
+            guard args.count == 2, UUID(uuidString: args[1]) != nil else {
+                return "simctl erase only runs on one simulator, by UDID"
+            }
         default: break
         }
         return nil

@@ -103,6 +103,7 @@ enum AutoCleanSelector {
         if item.category.isUserFiles, action.kind != .trash { return L("Your files only go to the Trash") }
         switch action.kind {
         case .simctlShutdown: return L("Auto clean never shuts down simulators")
+        case .simctlErase: return L("Auto clean never erases simulators")
         case .delete: break
         // Permanent beyond caches: only in a category the user turned on separately, with a confirmation.
         case .gitWorktreeRemove where item.category == .worktrees: break

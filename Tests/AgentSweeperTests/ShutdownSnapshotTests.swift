@@ -45,6 +45,19 @@ final class ShutdownSnapshotTests: XCTestCase {
                     if variant == "held-ticked" { s.shutdown?.acknowledged = true; XCTAssertEqual(s.shutdown?.canConfirm, true) }
                     written.append(try render(Frame(store: s), palette: palette, name: "18-shutdown-\(variant)-\(suffix)"))
                 }
+
+                // Kept filter: runtime on the second line, "×2" on the two iPad (A16), "Large" on kept
+                // devices from 5 GB, and the detail panel of the largest one with "Erase data…".
+                let kept = store()
+                kept.update(.simulators) { $0.filter = .keep }
+                let erasable = kept.scan(.simulators).items.filter { $0.canErase && $0.safety == .keep }.sorted { ($0.bytes ?? 0) > ($1.bytes ?? 0) }
+                let big = try XCTUnwrap(erasable.first)
+                XCTAssertTrue(big.isLargeKeptSimulator)
+                kept.update(.simulators) { $0.detail = big.id }
+                written.append(try render(Frame(store: kept), palette: palette, name: "19-simulators-kept-\(suffix)"))
+                kept.requestErase(big)
+                XCTAssertEqual(kept.erase?.canConfirm, false)
+                written.append(try render(Frame(store: kept), palette: palette, name: "20-erase-\(suffix)"))
             }
         }
         print("SHUTDOWN SNAPSHOTS:\n" + written.joined(separator: "\n"))
@@ -78,6 +91,12 @@ private struct Frame: View {
             if let model = store.shutdown {
                 p.scrim
                 ShutdownSheet(model: model, repos: store.scan(.simulators).repos, onCancel: {}, onConfirm: { _ in })
+                    .shadow(color: p.shadow, radius: 30, y: 12)
+                    .padding(.top, 40)
+            }
+            if let model = store.erase {
+                p.scrim
+                EraseSheet(model: model, repos: store.scan(.simulators).repos, onCancel: {}, onConfirm: { _ in })
                     .shadow(color: p.shadow, radius: 30, y: 12)
                     .padding(.top, 40)
             }

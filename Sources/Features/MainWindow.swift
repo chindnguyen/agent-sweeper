@@ -77,6 +77,18 @@ struct MainContent: View {
                     .environment(\.palette, p)
             }
         }
+        .sheet(isPresented: Binding(get: { store.erase != nil && !isSnapshot },
+                                    set: { if !$0 { store.cancelErase() } })) {
+            if let model = store.erase {
+                EraseSheet(model: model, repos: store.scan(.simulators).repos,
+                           onCancel: { store.cancelErase() },
+                           onConfirm: { acked in
+                               store.erase?.acknowledged = acked
+                               store.runErase()
+                           })
+                    .environment(\.palette, p)
+            }
+        }
         .sheet(isPresented: Binding(get: { store.stop != nil && !isSnapshot },
                                     set: { if !$0 { store.cancelStop() } })) {
             if let model = store.stop {

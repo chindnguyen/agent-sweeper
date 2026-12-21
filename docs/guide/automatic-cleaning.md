@@ -28,7 +28,7 @@ If the app cannot post notifications, it does not clean: no notice, no cleaning.
 Only **Safe** items that are deleted (rebuilt on demand), in the categories you enabled:
 
 - **Caches & downloads** and **Xcode build cache**: on by default.
-- **Git worktrees** and **simulators**: off by default; each can be added with its own confirmation. Running simulators are never shut down.
+- **Git worktrees** and **simulators**: off by default; each can be added with its own confirmation. Running simulators are never shut down, and no simulator is ever erased automatically.
 - **Screenshots**: only with **Move to Trash automatically** on (off by default, with its own confirmation). Safe screenshots are then moved to the Trash, never deleted.
 
 ## What it never touches

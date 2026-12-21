@@ -259,7 +259,9 @@ struct GroupSection: View {
                                 onReveal: { store.revealInFinder([item.path]) },
                                 onCopyPath: { store.copyPath(item.path) },
                                 growth: store.growthHistory(item.id),
-                                onRevealFile: { store.revealInFinder([$0]) })
+                                onRevealFile: { store.revealInFinder([$0]) },
+                                onErase: item.canErase ? { store.requestErase(item) } : nil,
+                                eraseDisabled: store.isCleaning)
             }
         }
         // An open row stands out from its neighbours: a lifted background, an accent bar on the
@@ -319,12 +321,13 @@ struct GroupSection: View {
                     HStack(spacing: 8) {
                         Text(item.title).font(Typo.body).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
                         if let tag = item.tag { Badge(text: tag, fg: p.body, bg: p.control).fixedSize() }
+                        if category == .simulators { simulatorBadges(item) }
                         if let f = store.growth.finding(for: item.id) {
                             GrowthPill(text: GrowthCopy.label(f), flagged: true)
                                 .help(L("Grew \(Fmt.bytes(f.delta)) recently"))
                         }
                     }
-                    let detail = RowLine.detail(item, detail: scan.details[item.id] ?? SimulatorUsageCopy.line(item.simulator),
+                    let detail = RowLine.detail(item, detail: scan.details[item.id] ?? SimulatorUsageCopy.rowLine(item),
                                                 home: store.provider.displayHome,
                                                 reasonColumn: CategoryCopy.columns(category).contains { $0.0 == .reason })
                     if !detail.isEmpty {
@@ -346,6 +349,21 @@ struct GroupSection: View {
             Text(Fmt.idle(item.lastUsed)).font(Typo.body).foregroundColor(p.text).lineLimit(1)
         case .safety:
             SafetyBadge(safety: item.safety, text: rowBadge(item))
+        }
+    }
+
+    /// SPEC §5.2: "×2" when other simulators share the name (the tooltip says whether they differ by
+    /// runtime), and "Large" on a kept simulator of 5 GB or more (Erase data… frees it).
+    @ViewBuilder private func simulatorBadges(_ item: CleanItem) -> some View {
+        let copies = SimulatorUsageCopy.sameName(item, in: scan.items)
+        if copies.count > 1 {
+            Badge(text: "×\(copies.count)", fg: p.body, bg: p.control).fixedSize()
+                .help(SimulatorUsageCopy.sameNameHelp(copies))
+        }
+        if item.isLargeKeptSimulator {
+            Badge(text: L("Large"), fg: p.review, bg: p.reviewBg).fixedSize()
+                .help(item.canErase ? L("Kept, and it takes \(Fmt.bytes(item.bytes)). Open the row and choose Erase data… to free the space and keep the device.")
+                                    : L("Kept, and it takes \(Fmt.bytes(item.bytes))."))
         }
     }
 

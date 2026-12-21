@@ -357,10 +357,235 @@ final class SimulatorShutdownTests: ScannerTestCase {
 
     func testShellRefusesBulkSimctl() {
         let r = ScriptedRunner { _ in ShellResult(out: "", err: "", code: 0) }
-        for args in [["shutdown", "all"], ["shutdown", "booted"], ["delete", "unavailable"], ["delete", "all"], ["erase", udid]] {
+        for args in [["shutdown", "all"], ["shutdown", "booted"], ["delete", "unavailable"], ["delete", "all"],
+                     ["erase", "all"], ["erase", "booted"], ["erase"], ["erase", udid, udid], ["erase", "--all"]] {
             XCTAssertEqual(Shell.simctl(args, runner: r).code, Shell.refusedCode, "\(args)")
         }
         XCTAssertTrue(r.calls.isEmpty)
+        // One simulator, by UDID, is the only erase that goes through.
+        XCTAssertEqual(Shell.simctl(["erase", udid], runner: r).code, 0)
+        XCTAssertEqual(r.calls, [["simctl", "erase", udid]])
+    }
+}
+
+// MARK: - Erase data (SPEC §5.2)
+
+final class SimulatorEraseTests: ScannerTestCase {
+    let udid = "5E1B2C3D-4A5B-4C6D-8E7F-901234567890"
+    var state = "Shutdown"
+    var present = true
+    var available = true
+
+    var devDir: String { env.home + "/Library/Developer/CoreSimulator/Devices/" + udid }
+
+    func runner() -> ScriptedRunner {
+        ScriptedRunner { [unowned self] args in
+            if args == ["simctl", "list", "devices", "-j"] {
+                let list: [[String: Any]] = self.present
+                    ? [["udid": self.udid, "name": "iPhone 17", "state": self.state, "isAvailable": self.available,
+                        "deviceTypeIdentifier": "com.apple.CoreSimulator.SimDeviceType.iPhone-17"]] : []
+                let obj: [String: Any] = ["devices": ["com.apple.CoreSimulator.SimRuntime.iOS-26-1": list]]
+                return ShellResult(out: String(decoding: try! JSONSerialization.data(withJSONObject: obj), as: UTF8.self), err: "", code: 0)
+            }
+            if args.first == "simctl", args.dropFirst().first == "erase" { return ShellResult(out: "", err: "", code: 0) }
+            if args == ["simctl", "list", "runtimes", "-j"] {
+                return ShellResult(out: #"{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-26-1"}]}"#, err: "", code: 0)
+            }
+            return ShellResult(out: "", err: "not scripted", code: 1)
+        }
+    }
+
+    let prod = AppEnvironment(bundleID: AppEnvironment.productionBundleID, info: [AppEnvironment.infoKey: "production"], environment: [:])
+
+    func install(_ name: String, folder: String, bundleID: String) throws {
+        let app = devDir + "/data/Containers/Bundle/Application/\(folder)/\(name).app"
+        try env.mkdir(app)
+        let plist: [String: Any] = ["CFBundleIdentifier": bundleID, "CFBundleDisplayName": name]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0)
+            .write(to: URL(fileURLWithPath: app + "/Info.plist"))
+    }
+
+    func scanned(_ r: ScriptedRunner) async throws -> (CleanItem, ScanContext) {
+        try install("DemoBudget", folder: "C1", bundleID: "com.example.demobudget")
+        try age(devDir, days: 2)
+        let c = ctx(runner: r)
+        let items = await scan(SimulatorScanner(), c)
+        return (try XCTUnwrap(items.first), c)
+    }
+
+    func executor(_ r: ScriptedRunner, _ c: ScanContext, environment: AppEnvironment? = nil) -> Executor {
+        let rechecker = DefaultRechecker(idleDays: 7, runner: r)
+        ScanEngine(categories: [.simulators]).installRechecks(on: rechecker) { c }
+        return env.executor(rechecker: rechecker, runner: r, fileOps: RecordingFileOps(), environment: environment ?? prod)
+    }
+
+    func erases(_ r: ScriptedRunner) -> [[String]] { r.calls.filter { $0.first == "simctl" && $0.dropFirst().first == "erase" } }
+
+    func testRuntimeNames() {
+        XCTAssertEqual(SimulatorScanner.runtimeName("com.apple.CoreSimulator.SimRuntime.iOS-26-1"), "iOS 26.1")
+        XCTAssertEqual(SimulatorScanner.runtimeName("com.apple.CoreSimulator.SimRuntime.watchOS-11-0"), "watchOS 11.0")
+        XCTAssertEqual(SimulatorScanner.runtimeName("com.apple.CoreSimulator.SimRuntime.xrOS-2-0"), "xrOS 2.0")
+        XCTAssertEqual(SimulatorScanner.runtimeName("com.apple.CoreSimulator.SimRuntime.iOS-18-0-1"), "iOS 18.0.1")
+        XCTAssertEqual(SimulatorScanner.runtimeName("com.example.Weird-Runtime"), "Weird-Runtime")
+    }
+
+    func testKeptDefaultDeviceCanBeErasedButNotSelected() async throws {
+        let r = runner()
+        let (item, _) = try await scanned(r)
+        XCTAssertEqual(item.safety, .keep, "Xcode default device within the threshold")
+        XCTAssertEqual(item.simulator?.runtime, "iOS 26.1")
+        XCTAssertEqual(item.simulator?.installed, ["DemoBudget"])
+        XCTAssertEqual(SimulatorUsageCopy.rowLine(item), "iOS 26.1 · " + item.reason)
+        XCTAssertTrue(item.canErase)
+        let req = try XCTUnwrap(item.eraseRequest())
+        XCTAssertEqual(req.action, .simctlErase(udid: udid))
+        XCTAssertFalse(req.isSelectable, "an erase never enters the clean selection")
+        var sel = Selection()
+        XCTAssertFalse(sel.toggle(req))
+        XCTAssertTrue(sel.isEmpty)
+        XCTAssertTrue(erases(r).isEmpty, "scanning never erases")
+    }
+
+    func testRunningOrUnavailableCannotBeErased() async throws {
+        state = "Booted"
+        let (booted, _) = try await scanned(runner())
+        XCTAssertFalse(booted.canErase)
+        XCTAssertNil(booted.eraseRequest())
+        XCTAssertNil(EraseModel(item: booted))
+        state = "Shutdown"; available = false
+        let (missing, _) = try await scanned(runner())
+        XCTAssertFalse(missing.canErase, "runtime not available: simctl erase would fail")
+    }
+
+    func testEraseRunsWhenStillShutDown() async throws {
+        let r = runner()
+        let (item, c) = try await scanned(r)
+        let out = executor(r, c).execute([try XCTUnwrap(item.eraseRequest())], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertEqual(erases(r), [["simctl", "erase", udid]])
+        let h = env.history.load()
+        XCTAssertEqual(h.last?.action, .simctlErase)
+        XCTAssertEqual(h.last?.trigger, .manual)
+    }
+
+    func testRecheckSkipsBootedGoneOrUsedSinceTheScan() async throws {
+        let r = runner()
+        let (item, c) = try await scanned(r)
+        let req = try XCTUnwrap(item.eraseRequest())
+        state = "Booted"
+        XCTAssertEqual(executor(r, c).execute([req], trigger: .manual).first?.reason, L("Running now; shut it down first"))
+        state = "Shutdown"; available = false
+        XCTAssertEqual(executor(r, c).execute([req], trigger: .manual).first?.reason, L("Runtime not available right now"))
+        available = true
+        // An app installed after the scan: someone is using it, and the sheet did not list it.
+        try install("Other", folder: "C2", bundleID: "com.example.other")
+        XCTAssertEqual(executor(r, c).execute([req], trigger: .manual).first?.reason, L("Modified since the scan"))
+        present = false
+        XCTAssertEqual(executor(r, c).execute([req], trigger: .manual).first?.reason, L("No longer exists"))
+        XCTAssertTrue(erases(r).isEmpty)
+        XCTAssertEqual(env.history.load().count, 4, "skips are logged")
+    }
+
+    func testRefusesMismatchedOrBadUDIDAndUnverified() async throws {
+        let r = runner()
+        let (item, c) = try await scanned(r)
+        var other = item
+        other.action = .simctlErase(udid: "11111111-1111-1111-1111-111111111111")
+        var notUUID = item
+        notUUID.action = .simctlErase(udid: "all")
+        var notSim = try XCTUnwrap(item.eraseRequest())
+        notSim.category = .caches
+        XCTAssertEqual(executor(r, c).execute([other, notUUID, notSim], trigger: .manual).map(\.result), [.skipped, .skipped, .skipped])
+        // No precise re-check registered: refused.
+        let out = env.executor(runner: r, environment: prod).execute([try XCTUnwrap(item.eraseRequest())], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertTrue(erases(r).isEmpty)
+    }
+
+    func testAutoNeverErases() async throws {
+        let r = runner()
+        let (item, _) = try await scanned(r)
+        let req = try XCTUnwrap(item.eraseRequest())
+        XCTAssertEqual(AutoCleanSelector.refusal(req, categories: Set(Category.allCases)), L("Auto clean never erases simulators"))
+        let ex = env.executor(rechecker: PassThroughRechecker(), runner: r, autoCleanCategories: Set(Category.allCases), environment: prod)
+        let out = ex.execute([req], trigger: .auto)
+        XCTAssertEqual(out.first?.reason, L("Auto clean never erases simulators"))
+        XCTAssertTrue(erases(r).isEmpty)
+    }
+
+    func testDevBuildOnlyRecordsAndConfinedRefuses() async throws {
+        let r = runner()
+        let (item, c) = try await scanned(r)
+        let req = try XCTUnwrap(item.eraseRequest())
+        let dev = AppEnvironment(bundleID: AppEnvironment.productionBundleID + ".dev", info: [AppEnvironment.infoKey: "dev"],
+                                 environment: [:], realHome: env.base + "/real-home")
+        let ex = executor(r, c, environment: dev)
+        let out = ex.execute([req], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done)
+        XCTAssertTrue(out.first?.dryRun == true)
+        XCTAssertTrue(erases(r).isEmpty, "the injected runner is never used in a dry run")
+        XCTAssertEqual((ex.runner as? DryRunCommandRunner)?.log, ["\(Shell.xcrunPath) simctl erase \(udid)"])
+
+        try env.mkdir(env.base + "/real-home")
+        let fake = try env.mkdir(env.base + "/fake-home")
+        let confined = AppEnvironment(bundleID: AppEnvironment.productionBundleID + ".dev", info: [AppEnvironment.infoKey: "dev"],
+                                      environment: ["AGENT_SWEEPER_ALLOW_REAL_ACTIONS": "1", "AGENT_SWEEPER_HOME": fake],
+                                      realHome: env.base + "/real-home")
+        let out2 = executor(r, c, environment: confined).execute([req], trigger: .manual)
+        XCTAssertEqual(out2.first?.reason, L("The dev build never erases simulators"))
+        XCTAssertTrue(erases(r).isEmpty)
+    }
+
+    func testEraseModelNeedsTheCheckbox() async throws {
+        let (item, _) = try await scanned(runner())
+        var m = try XCTUnwrap(EraseModel(item: item))
+        XCTAssertFalse(m.canConfirm)
+        XCTAssertEqual(m.title, L("Erase \("iPhone 17")?"))
+        XCTAssertEqual(m.willBeLost.first, L("\("DemoBudget") and their data"))
+        m.acknowledged = true
+        XCTAssertTrue(m.canConfirm)
+        XCTAssertEqual(m.request?.action, .simctlErase(udid: udid))
+        // Kept and erasable: the detail panel says it is never deleted but can be erased.
+        XCTAssertEqual(ItemDetail.consequence(item).0,
+                       L("Never deleted. Erase data empties it: its apps and their data go for good, the device stays."))
+        var review = m.request!
+        review.safety = .review
+        XCTAssertEqual(ItemDetail.consequence(review).1, true, "the erase itself cannot be undone")
+        let report = CleanReport(outcomes: [ExecutionOutcome(item: m.request!, result: .done, reason: "")], erase: true)
+        XCTAssertTrue(report.summary.hasPrefix(L("Erased \(1) · skipped \(0) · failed \(0)")))
+    }
+}
+
+// MARK: - Same name, Large
+
+final class SimulatorBadgeTests: XCTestCase {
+    func sim(_ id: String, _ name: String, runtime: String?, bytes: Int64 = 1, safety: Safety = .keep) -> CleanItem {
+        CleanItem(id: id, category: .simulators, title: name, path: "/x/" + id, repoPath: nil, safety: safety,
+                  reason: "Xcode default device", bytes: bytes, lastUsed: nil, action: nil,
+                  simulator: SimulatorUsage(booted: false, runtime: runtime, isAvailable: true))
+    }
+
+    func testSameNameOnePerRuntimeOrDuplicates() {
+        let a = sim("A", "iPad (A16)", runtime: "iOS 26.1"), b = sim("B", "iPad (A16)", runtime: "iOS 26.0")
+        let c = sim("C", "iPhone 17", runtime: "iOS 26.1")
+        let copies = SimulatorUsageCopy.sameName(a, in: [a, b, c])
+        XCTAssertEqual(copies.map(\.id), ["B", "A"], "sorted by runtime")
+        XCTAssertEqual(SimulatorUsageCopy.sameName(c, in: [a, b, c]).count, 1)
+        XCTAssertEqual(SimulatorUsageCopy.sameNameHelp(copies),
+                       L("\(2) simulators are named \("iPad (A16)"), one per runtime: \("iOS 26.0, iOS 26.1"). Each has its own apps and data."))
+        let d = sim("D", "iPad (A16)", runtime: "iOS 26.1")
+        XCTAssertEqual(SimulatorUsageCopy.sameNameHelp([a, d]),
+                       L("\(2) simulators are named \("iPad (A16)") on \("iOS 26.1"): duplicates, each with its own apps and data."))
+    }
+
+    func testLargeOnlyForKeptFromFiveGB() {
+        XCTAssertTrue(sim("A", "iPhone 17", runtime: "iOS 26.1", bytes: 25_100_000_000).isLargeKeptSimulator)
+        XCTAssertTrue(sim("A", "iPhone 17", runtime: "iOS 26.1", bytes: 5_000_000_000).isLargeKeptSimulator)
+        XCTAssertFalse(sim("A", "iPhone 17", runtime: "iOS 26.1", bytes: 4_999_999_999).isLargeKeptSimulator)
+        XCTAssertFalse(sim("A", "iPhone 17", runtime: "iOS 26.1", bytes: 9_000_000_000, safety: .review).isLargeKeptSimulator)
+        var unmeasured = sim("A", "iPhone 17", runtime: "iOS 26.1")
+        unmeasured.bytes = nil
+        XCTAssertFalse(unmeasured.isLargeKeptSimulator)
     }
 }
 

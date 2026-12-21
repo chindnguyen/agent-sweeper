@@ -222,7 +222,7 @@ struct SimulatorScanner: Scanner {
         let repo = repo(for: apps, index: ctx.repoIndex)
         let defaultName = defaultName(for: d.deviceType, typeNames: typeNames)
         let customName = d.name != defaultName
-        let runtime = d.runtime.split(separator: ".").last.map { $0.replacingOccurrences(of: "-", with: " ") } ?? d.runtime
+        let runtime = runtimeName(d.runtime)
         // Visible apps: test runners are noise in the reason.
         let shown = apps.filter { !$0.bundleID.hasSuffix(".xctrunner") }
         let appNames = Array(Set(shown.map(\.name))).sorted()
@@ -251,10 +251,25 @@ struct SimulatorScanner: Scanner {
             // is installed on it.
             safety = .keep; reason = L("Xcode default device") + installed
         }
+        var info = usage ?? SimulatorUsage(booted: d.state == "Booted")
+        info.runtime = runtime
+        info.isAvailable = d.isAvailable
+        info.installed = appNames
         return CleanItem(id: d.udid, category: .simulators, title: d.name, path: dir, repoPath: repo?.path,
                          safety: safety, reason: reason, bytes: nil,
                          lastUsed: used,
                          action: safety == .keep ? nil : .simctlDelete(udid: d.udid),
-                         simulator: usage ?? SimulatorUsage(booted: d.state == "Booted"))
+                         simulator: info)
+    }
+
+    /// `com.apple.CoreSimulator.SimRuntime.iOS-26-1` → `iOS 26.1` (the platform, then the version
+    /// with dots). An identifier of another shape is returned from its last part, unchanged.
+    static func runtimeName(_ identifier: String) -> String {
+        let last = identifier.split(separator: ".").last.map(String.init) ?? identifier
+        let parts = last.split(separator: "-").map(String.init)
+        guard parts.count >= 2, parts.dropFirst().allSatisfy({ !$0.isEmpty && $0.allSatisfy(\.isNumber) }) else {
+            return last
+        }
+        return parts[0] + " " + parts.dropFirst().joined(separator: ".")
     }
 }

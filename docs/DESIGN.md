@@ -126,6 +126,7 @@ Artboards are drawn in English only; the app's Vietnamese copy lives in `Resourc
 Built without an artboard (read the views for their layout):
 
 - **Shutting down a simulator**: the "Shut down…" button on Booted rows, the "Running" filter, the "UNHELD" label and "Running · no tool holding it" line, the unheld banner, and the "Shut down <device>?" sheet (`ShutdownSheet.swift`).
+- **Simulator rows**: the runtime first on the second line, a "×N" badge (`control` background, `body` text) when several simulators share the name, a "LARGE" badge (`review` on `reviewBg`) on kept simulators of 5 GB or more; "Erase data…" (secondary button) in the detail panel, and the red "Erase <device>?" sheet (`EraseSheet.swift`).
 - **Gate alerts** for "Also delete merged branches?", "Clean git worktrees automatically?" and "Clean simulators automatically?": red "What happens" box, an "I understand…" checkbox, danger button (`GateConfirmViews.swift`).
 - **Updates**: the two rows in Settings › General (§6) and the two update notifications ("Agent Sweeper X is available" with "View Update", "Agent Sweeper X is ready to install" with "Install Update").
 - **Menu bar banners** for automatic cleaning: the countdown "Cleaning X automatically · in N seconds" with "Cancel this time", and "Cleaning automatically…".

@@ -45,7 +45,7 @@ final class DefaultRechecker: Rechecking {
             var cur = item
             cur.lastUsed = present.compactMap { FS.newestMtime($0, maxDepth: 3) }.max()
             return .current(cur)
-        case .simctlDelete, .simctlShutdown:
+        case .simctlDelete, .simctlShutdown, .simctlErase:
             return .unverifiable(L("No simulator re-check available"))
         case .processTerminate, .processKill, .dockerStop:
             return .unverifiable(L("Processes are re-checked on their own path"))
@@ -211,6 +211,8 @@ final class Executor {
         // Shutting a simulator down deletes nothing, so it is allowed on kept (Booted) rows; it has its
         // own, stricter path.
         if case .simctlShutdown(let udid) = action { return runShutdown(item, udid: udid, trigger: trigger) }
+        // Erasing keeps the device, and it is what a kept Xcode default device offers: own path too.
+        if case .simctlErase(let udid) = action { return runErase(item, udid: udid, trigger: trigger) }
         guard item.safety.isSelectable else { return skip(item, L("Item is kept")) }
         // SPEC §15.3: stopping what runs has its own path (invariants 14–21); nothing on disk changes.
         if action.isRunningAction || item.category.isRunning { return runStop(item, action, trigger: trigger) }
@@ -286,6 +288,35 @@ final class Executor {
         return ExecutionOutcome(item: item, result: .done, reason: L("Simulator shut down"))
     }
 
+    /// `simctl erase <udid>`: manual only, one simulator by UDID, re-checked right before as still
+    /// listed, not running, with its runtime available and not used since the scan. Deletes the apps
+    /// and data inside it; the device itself stays.
+    private func runErase(_ item: CleanItem, udid: String, trigger: Trigger) -> ExecutionOutcome {
+        if trigger == .auto { return skip(item, L("Auto clean never erases simulators")) }
+        guard item.category == .simulators, UUID(uuidString: udid) != nil, udid.caseInsensitiveCompare(item.id) == .orderedSame else {
+            return skip(item, L("Invalid simulator UDID"))
+        }
+        // Simulators are shared machine-wide; a fake HOME does not isolate them.
+        if gate.isConfined { return skip(item, L("The dev build never erases simulators")) }
+        switch rechecker.recheck(item) {
+        case .gone: return skip(item, L("No longer exists"))
+        case .unverifiable(let why): return skip(item, why)
+        case .current(let cur):
+            guard let u = cur.simulator else { return skip(item, L("No simulator re-check available")) }
+            if u.booted { return skip(item, L("Running now; shut it down first")) }
+            if u.isAvailable == false { return skip(item, L("Runtime not available right now")) }
+            // An app installed since the scan: someone is using it, and the sheet did not list it.
+            if let now = cur.lastUsed, item.lastUsed.map({ now.timeIntervalSince($0) > 1 }) ?? true {
+                return skip(item, L("Modified since the scan"))
+            }
+        }
+        let r = Shell.simctl(["erase", udid], runner: runner)
+        guard r.code == 0 else {
+            return ExecutionOutcome(item: item, result: .failed, reason: r.err.isEmpty ? "simctl erase: exit \(r.code)" : r.err)
+        }
+        return ExecutionOutcome(item: item, result: .done, reason: L("Simulator erased"))
+    }
+
     /// Returns why the item must be skipped, or nil if it is still what was scanned.
     private func changedReason(scanned: CleanItem, current: CleanItem, trigger: Trigger) -> String? {
         if current.action?.kind != scanned.action?.kind || !current.safety.isSelectable {
@@ -340,7 +371,7 @@ final class Executor {
             if let b = branch, b.hasPrefix("-") { return L("Invalid branch name") }
         case .gitWorktreePrune:
             break
-        case .simctlDelete(let udid), .simctlShutdown(let udid):
+        case .simctlDelete(let udid), .simctlShutdown(let udid), .simctlErase(let udid):
             if UUID(uuidString: udid) == nil { return L("Invalid simulator UDID") }
         case .processTerminate, .processKill, .dockerStop:
             break   // no path: `runStop` does its own checks
@@ -426,6 +457,8 @@ final class Executor {
 
         case .simctlShutdown:
             return fail(L("Shut down runs on its own path"))   // unreachable: run() routes it to runShutdown
+        case .simctlErase:
+            return fail(L("Erase runs on its own path"))   // unreachable: run() routes it to runErase
         case .processTerminate, .processKill, .dockerStop:
             return fail(L("Processes are stopped on their own path"))   // unreachable: run() routes them to runStop
         }
