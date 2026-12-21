@@ -142,6 +142,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var sessionPlace: String? = nil
     /// Sessions: the agent's id of the session (its transcript's name, or the id it was resumed with).
     var agentSessionID: String? = nil
+    /// Sessions: `agentSessionID` is the name of a transcript matched to the process (not only `--resume`).
+    var transcriptMatched: Bool? = nil
     /// Sessions: the session's name in its app (Claude Desktop's title), when known.
     var sessionName: String? = nil
     /// Sessions: a link that opens the session in the app that holds it (SPEC §15.2 a).
@@ -463,8 +465,20 @@ enum RunningClassifier {
     }
 
     /// Programs that sit between a left-over dev server and launchd (`npm run dev` → `sh -c vite` → `node`).
-    static let devRunners: Set<String> = ["node", "npm", "npx", "pnpm", "yarn", "bun", "bunx", "deno", "turbo",
-                                          "concurrently", "nodemon", "env"]
+    /// `node` counts only when it runs one of these (a package manager's own script); any other node
+    /// script could be the user's process manager (`forever`).
+    static let devRunners: Set<String> = ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "deno", "turbo",
+                                          "concurrently", "nodemon", "env", "uv", "uvx", "go", "cargo"]
+
+    static func isDevRunner(_ args: String) -> Bool {
+        let words = commandWords(args)
+        let name = ProcessTable.executableName(args).lowercased()
+        if devRunners.contains(name) { return true }
+        guard name == "node", let script = words.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return false }
+        if script.contains("/node_modules/.bin/") { return true }
+        let base = ((script as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        return devRunners.contains(base) || ["npm-cli", "npx-cli", "pnpm", "yarn", "yarnpkg"].contains(base)
+    }
 
     static let launchers: Set<String> = ["node", "npx", "npm", "exec", "uvx", "uv", "run", "tool", "python", "python3",
                                          "bun", "bunx", "deno", "pnpm", "dlx", "yarn", "pipx", "env"]
@@ -619,6 +633,7 @@ enum RunningClassifier {
                 // The transcript first: after /clear the session writes to a new one, not the resumed id.
                 item.agentSessionID = transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
                     ?? RunningClassifier.resumeID(p.args)
+                item.transcriptMatched = transcriptPath[pid] != nil
                 sessionItems[pid] = item
                 items.append(item)
             }
@@ -961,8 +976,9 @@ enum RunningClassifier {
                 guard q.uid == snap.uid, q.tty == nil else { return nil }
                 let name = q.executableName
                 let commandShell = RunningClassifier.shells.contains(name) && !name.hasPrefix("-") && RunningClassifier.runsCommand(q.args)
-                let runner = RunningClassifier.devRunners.contains(name.lowercased())
-                guard commandShell || runner else { return nil }
+                // A reloader runs the same command as its child (`python manage.py runserver`, `flask run`).
+                let reloader = RunningClassifier.commandWords(q.args) == RunningClassifier.commandWords(p.args)
+                guard commandShell || reloader || RunningClassifier.isDevRunner(q.args) else { return nil }
                 out.append(q)
                 if isOrphan(q) { return out }
                 cur = snap.processes[q.ppid]

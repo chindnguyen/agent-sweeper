@@ -495,6 +495,24 @@ final class RunningReviewTests: XCTestCase {
             proc(822, 821, "node server.js", cwd: repo),
         ]
         XCTAssertFalse(classify(launcher, ports: [822: [8080]]).contains { $0.identity.pid == 820 }, "never the screen server")
+        let forever = [
+            proc(830, 1, "node /Users/me/.npm-global/lib/node_modules/forever/bin/monitor server.js", cwd: repo),
+            proc(831, 830, "node server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(forever, ports: [831: [3000]]).contains { $0.identity.pid == 830 }, "a node process manager is not a runner")
+    }
+
+    func testLeftOverReloaderAndNodeRunnerAreRows() {
+        let reloader = [
+            proc(840, 1, "python3 manage.py runserver", cwd: repo),
+            proc(841, 840, "python3 manage.py runserver", cwd: repo),
+        ]
+        XCTAssertEqual(classify(reloader, ports: [841: [8000]]).map(\.identity.pid), [840], "the reloader is the orphan")
+        let npm = [
+            proc(850, 1, "node /usr/local/lib/node_modules/npm/bin/npm-cli.js run dev", cwd: repo),
+            proc(851, 850, "node /Users/me/code/demo-app/node_modules/.bin/vite", cwd: repo),
+        ]
+        XCTAssertEqual(classify(npm, ports: [851: [5173]]).map(\.identity.pid), [850])
     }
 
     func testSessionBelowAnMCPServerKeepsItsOwnRows() throws {

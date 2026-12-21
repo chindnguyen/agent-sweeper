@@ -69,8 +69,12 @@ final class SessionLinksTests: XCTestCase {
         let cwd = "/Users/me/code/demo-app"
         var row = session(heldBy: "Claude", id: "11111111-1111-4111-8111-111111111111")
         row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 1_000))
+        row.transcriptMatched = true
         let active = DesktopSession(id: desktopID, title: "Another session", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 5_000))
         XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active]))[0].openLink)
+        row.transcriptMatched = false
+        XCTAssertNotNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active]))[0].openLink,
+                        "an id from --resume only: the folder still decides")
     }
 
     func testFolderSpellingsCompareEqual() {

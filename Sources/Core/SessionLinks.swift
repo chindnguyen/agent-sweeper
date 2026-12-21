@@ -224,7 +224,7 @@ enum SessionLinks {
             out[$0].group == .session && out[$0].agent == "Claude Code" && out[$0].heldBy == "Claude"
                 && out[$0].openLink == nil && out[$0].cwd != nil
                 // A matched transcript that Desktop does not list (archived, removed) means no link.
-                && out[$0].agentSessionID == nil
+                && out[$0].transcriptMatched != true
         }
         for (cwd, members) in Dictionary(grouping: open, by: { folderKey(out[$0].cwd!) }) where members.count == 1 {
             let i = members[0]
