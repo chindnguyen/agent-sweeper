@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Sessions & tasks: a session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link that brings it up there; sessions in Cursor or VS Code get **Open in Cursor** / **Open in VS Code**.
+- Sessions & tasks: a session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link that brings it up there; sessions in Cursor get **Open in Cursor**.
 
 ### Changed
 

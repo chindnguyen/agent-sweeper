@@ -16,6 +16,7 @@ final class SessionLinksTests: XCTestCase {
     struct FakeDesktop: DesktopSessionReading {
         var sessions: [String: DesktopSession]
         func session(cliSessionID: String) -> DesktopSession? { sessions[cliSessionID] }
+        func sessions(cwd: String) -> [DesktopSession] { sessions.values.filter { $0.cwd == cwd }.sorted { $0.id < $1.id } }
     }
 
     func testResumeID() {
@@ -36,6 +37,31 @@ final class SessionLinksTests: XCTestCase {
                      "not in Desktop's list: no link")
         let bad = FakeDesktop(sessions: [cli: DesktopSession(id: "local_x&y=z", title: nil)])
         XCTAssertNil(SessionLinks.resolve(session(heldBy: "Claude", id: cli), desktop: bad), "an id the link would not accept")
+        let elsewhere = FakeDesktop(sessions: [cli: DesktopSession(id: desktopID, title: "Other", cwd: "/Users/me/code/other")])
+        XCTAssertNil(SessionLinks.resolve(session(heldBy: "Claude", id: cli), desktop: elsewhere),
+                     "a transcript matched to the wrong process: the folders disagree")
+    }
+
+    /// A session Desktop brought back has no transcript match: its folder decides, when only one fits.
+    func testResumedDesktopSessionMatchesByFolder() {
+        let cwd = "/Users/me/code/demo-app"
+        var row = session(heldBy: "Claude", id: nil)
+        row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 1_000))
+        let active = DesktopSession(id: desktopID, title: "Fix the login form", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 5_000))
+        let stale = DesktopSession(id: "local_old", title: "Old", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 10))
+        let one = SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active, "b": stale]))
+        XCTAssertEqual(one[0].openLink?.url, "claude://code/continue?session=" + desktopID)
+        XCTAssertEqual(one[0].sessionName, "Fix the login form")
+
+        var other = active
+        other.id = "local_two"
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active, "c": other]))[0].openLink,
+                     "two Desktop sessions could be it: no link")
+        var row2 = row
+        row2.id = "2@1"
+        row2.identity = ProcessIdentity(pid: 2, start: Date(timeIntervalSince1970: 1_000))
+        XCTAssertTrue(SessionLinks.annotate([row, row2], desktop: FakeDesktop(sessions: ["a": active])).allSatisfy { $0.openLink == nil },
+                      "two processes in the folder: no link")
     }
 
     func testEditorAndTerminalSessions() throws {
@@ -45,6 +71,7 @@ final class SessionLinksTests: XCTestCase {
         XCTAssertNil(SessionLinks.resolve(session(heldBy: nil, id: cli), desktop: nil), "a terminal session has no link")
         XCTAssertNil(SessionLinks.resolve(session(heldBy: "Cursor", id: nil), desktop: nil))
         XCTAssertNil(SessionLinks.resolve(session(heldBy: "Cursor", id: "../x"), desktop: nil))
+        XCTAssertNil(SessionLinks.resolve(session(heldBy: "VS Code", id: cli), desktop: nil), "not checked yet")
     }
 
     func testAnnotateNamesTheRow() {
@@ -62,12 +89,19 @@ final class SessionLinksTests: XCTestCase {
         func write(_ name: String, _ obj: [String: Any]) throws {
             try JSONSerialization.data(withJSONObject: obj).write(to: URL(fileURLWithPath: dir + "/" + name))
         }
-        try write(desktopID + ".json", ["sessionId": desktopID, "cliSessionId": cli, "title": "  Fix the login form \n", "cwd": "/x"])
+        try write(desktopID + ".json", ["sessionId": desktopID, "cliSessionId": cli, "title": "  Fix the login form \n", "cwd": "/x",
+                                        "lastActivityAt": 1_800_000_000_000.0])
+        try write("local_secret.json", ["sessionId": "local_secret", "cliSessionId": "44444444-4444-4444-8444-444444444444",
+                                        "title": "Use token=abc123 here"])
         try write("local_archived.json", ["sessionId": "local_archived", "cliSessionId": "22222222-2222-4222-8222-222222222222",
                                           "isArchived": true])
         try write("notes.json", ["sessionId": "local_other", "cliSessionId": "33333333-3333-4333-8333-333333333333"])
         let index = ClaudeDesktopSessionIndex(root: root)
-        XCTAssertEqual(index.session(cliSessionID: cli.uppercased()), DesktopSession(id: desktopID, title: "Fix the login form"))
+        XCTAssertEqual(index.session(cliSessionID: cli.uppercased()),
+                       DesktopSession(id: desktopID, title: "Fix the login form", cwd: "/x", lastActivity: Date(timeIntervalSince1970: 1_800_000_000)))
+        XCTAssertEqual(index.sessions(cwd: "/x").map(\.id), [desktopID])
+        XCTAssertFalse(index.session(cliSessionID: "44444444-4444-4444-8444-444444444444")?.title?.contains("abc123") ?? true,
+                       "titles are masked like command lines")
         XCTAssertNil(index.session(cliSessionID: "22222222-2222-4222-8222-222222222222"), "archived")
         XCTAssertNil(index.session(cliSessionID: "33333333-3333-4333-8333-333333333333"), "not a session file name")
         XCTAssertNil(ClaudeDesktopSessionIndex(root: root + "/missing").session(cliSessionID: cli))

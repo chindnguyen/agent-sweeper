@@ -18,7 +18,7 @@ The sidebar group **Free up RAM & energy** shows the memory held by what agents 
 
 Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds; the time of the last read shows next to **Refresh**.
 
-A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor or VS Code shows **Open in Cursor** or **Open in VS Code**. The link only brings the session up in that app. A session in a terminal has no link.
+A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link.
 
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 

@@ -599,8 +599,9 @@ enum RunningClassifier {
                 var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
                 item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
                 // SPEC §15.2 a: the agent's own id of the session, for a link that opens it in its app.
-                item.agentSessionID = RunningClassifier.resumeID(p.args)
-                    ?? transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+                // The transcript first: after /clear the session writes to a new one, not the resumed id.
+                item.agentSessionID = transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
+                    ?? RunningClassifier.resumeID(p.args)
                 sessionItems[pid] = item
                 items.append(item)
             }
