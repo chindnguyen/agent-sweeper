@@ -16206,6 +16206,28 @@
           }
         }
       }
+    },
+    "Open in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở trong %@"
+          }
+        }
+      }
+    },
+    "Opens this session in %@. Nothing is sent to it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở session này trong %@. Không gửi gì vào session."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

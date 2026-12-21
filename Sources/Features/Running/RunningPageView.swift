@@ -216,6 +216,12 @@ struct RunningGroupSection: View {
                 Text(item.title).font(Typo.mono(12)).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
                 let kind = RunningCopy.kind(item)
                 if !kind.isEmpty { Badge(text: kind, fg: p.body, bg: p.control).fixedSize() }
+                if let link = item.process?.openLink {
+                    Button(L("Open in \(link.app)")) { store.openSession(link) }
+                        .buttonStyle(.plain).font(Typo.small).foregroundColor(p.accent).pointer()
+                        .fixedSize()
+                        .help(L("Opens this session in \(link.app). Nothing is sent to it."))
+                }
             }
             Text(RunningCopy.detail(item)).font(Typo.small).foregroundColor(p.secondary).lineLimit(1).truncationMode(.tail)
         }

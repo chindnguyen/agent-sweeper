@@ -138,6 +138,12 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var cpuLastHour: TimeInterval? = nil
     /// MCP servers under a session: the session's folder name, so the row says which session uses it.
     var sessionPlace: String? = nil
+    /// Sessions: the agent's id of the session (its transcript's name, or the id it was resumed with).
+    var agentSessionID: String? = nil
+    /// Sessions: the session's name in its app (Claude Desktop's title), when known.
+    var sessionName: String? = nil
+    /// Sessions: a link that opens the session in the app that holds it (SPEC §15.2 a).
+    var openLink: SessionLink? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -383,6 +389,21 @@ enum RunningClassifier {
         return nil
     }
 
+    /// The session id an agent CLI was started with: `--resume=<uuid>`, `--resume <uuid>`, `--session-id …`.
+    /// Only a UUID counts.
+    static func resumeID(_ args: String) -> String? {
+        let words = commandWords(args)
+        for (i, w) in words.enumerated() {
+            for flag in ["--resume", "--session-id", "-r"] {
+                var value: String?
+                if w == flag, i + 1 < words.count { value = words[i + 1] }
+                else if w.hasPrefix(flag + "=") { value = String(w.dropFirst(flag.count + 1)) }
+                if let v = value, UUID(uuidString: v) != nil { return v.lowercased() }
+            }
+        }
+        return nil
+    }
+
     /// The command line split into words, keeping `Application Support` in one word
     /// (`/Users/me/Library/Application Support/Claude/claude-code/2.0.0/claude --flag`).
     static func commandWords(_ args: String) -> [String] {
@@ -562,10 +583,12 @@ enum RunningClassifier {
                 if let p = procs[pid], let cwd = p.cwd, let m = transcripts.match(cwd: cwd, processStart: p.start) { matches[pid] = m }
             }
             var transcriptActivity: [Int32: Date] = [:]
+            var transcriptPath: [Int32: String] = [:]
             for (_, group) in Dictionary(grouping: matches, by: { $0.value.path }) {
                 let sorted = group.sorted { abs($0.value.delta) < abs($1.value.delta) }
                 if sorted.count > 1, abs(sorted[1].value.delta) - abs(sorted[0].value.delta) < 1 { continue }
                 transcriptActivity[sorted[0].key] = sorted[0].value.modified
+                transcriptPath[sorted[0].key] = sorted[0].value.path
             }
 
             var items: [RunningItem] = []
@@ -575,6 +598,9 @@ enum RunningClassifier {
                 let holder = heldBy(pid, apps: apps)
                 var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
                 item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
+                // SPEC §15.2 a: the agent's own id of the session, for a link that opens it in its app.
+                item.agentSessionID = RunningClassifier.resumeID(p.args)
+                    ?? transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
                 sessionItems[pid] = item
                 items.append(item)
             }

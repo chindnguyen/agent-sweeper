@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Sessions & tasks: a session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link that brings it up there; sessions in Cursor or VS Code get **Open in Cursor** / **Open in VS Code**.
+
 ### Changed
 
 - MCP servers: several copies of the same server held by an agent app are now one row to review, with how many there are and the RAM they hold, and the page summary says to quit and reopen the app instead of "Nothing to do". They still cannot be stopped from the app. A page where everything is in use says so.

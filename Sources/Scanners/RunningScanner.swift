@@ -14,6 +14,8 @@ struct RunningScanner {
     /// One Docker pass; nil = Docker is not read (the caller asked not to, or no socket was looked for).
     var docker: (() -> DockerState)?
     var transcripts: TranscriptActivityReading = NoTranscriptActivity()
+    /// Claude Desktop's list of Claude Code sessions, for a link that opens a session (nil: not read).
+    var desktopSessions: DesktopSessionReading? = nil
     var settings = RunningSettings()
     var context = RunningContext()
     /// The repo a working directory belongs to (for grouping by repo).
@@ -40,6 +42,7 @@ struct RunningScanner {
         } : nil
         return RunningScanner(snapshot: { ProcessSnapshotReader().read() }, docker: docker,
                               transcripts: ClaudeTranscriptMatcher(projectsDir: home + "/.claude/projects"),
+                              desktopSessions: ClaudeDesktopSessionIndex.shared(home: home),
                               settings: settings, context: context)
     }
 
@@ -50,7 +53,7 @@ struct RunningScanner {
         let recorded = ledger.recording(snap)
         let rows = RunningClassifier.classify(snap, ledger: recorded, transcripts: transcripts, settings: settings,
                                               context: context, now: now)
-        var items = rows.map { Self.item($0, repoRoot: repoRoot) }
+        var items = SessionLinks.annotate(rows, desktop: desktopSessions).map { Self.item($0, repoRoot: repoRoot) }
         let state = docker?()
         var problem: String?
         switch state {
@@ -63,7 +66,7 @@ struct RunningScanner {
 
     /// A process row as an item: RSS stands in for the size; sleep blockers have none.
     static func item(_ r: RunningItem, repoRoot: (String) -> String? = RepoIndex.repoRoot) -> CleanItem {
-        var i = CleanItem(id: "process:" + r.id, category: .processes, title: r.title, path: r.cwd ?? "",
+        var i = CleanItem(id: "process:" + r.id, category: .processes, title: r.sessionName ?? r.title, path: r.cwd ?? "",
                           repoPath: r.cwd.flatMap(repoRoot), safety: r.safety, reason: r.reason.text,
                           bytes: r.group == .sleepBlocker ? nil : r.rssBytes, lastUsed: nil,
                           action: r.canStop && r.group != .sleepBlocker

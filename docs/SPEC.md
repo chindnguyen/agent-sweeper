@@ -429,6 +429,11 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 - Last activity = newest of: CPU time increase between snapshots, mtime of its transcript in `~/.claude/projects` (§5.5) when the session can be matched to it (by cwd + start time, §15.8; not matched → "activity unknown", never "idle").
 - Active within `processes.idleHours` (default 6) → `keep` ("Active 12 min ago").
 - Otherwise → `review` ("No activity for 18 h · 340 MB · 6 child processes"). Never `safe`: the app cannot know whether the user will come back to the session.
+- **Open in its app**: a session row offers a link that brings the session up in the app that holds it (it only opens it; nothing is sent):
+  - held by Claude Desktop → `claude://code/continue?session=local_<id>`. The Claude Code session id is the name of the transcript the session was matched to; Claude Desktop's own list `~/Library/Application Support/Claude/claude-code-sessions/*/*/local_<id>.json` (regular files ≤ 256 KB, only `sessionId`, `cliSessionId`, `title` and `isArchived` read) maps it to Desktop's `local_` id, and its `title` becomes the row's name. Not in the list, archived, or no transcript matched → no link.
+  - held by Cursor or VS Code (Claude Code extension) → `cursor://` / `vscode://anthropic.claude-code/open?session=<uuid>`, with the UUID the process was started with (`--resume`, `--session-id`).
+  - in a terminal → no link (no app can bring that terminal back).
+  - Only ids of the expected shape are used (`local_[A-Za-z0-9-]{1,64}`, a UUID), and only `claude`, `cursor` and `vscode` links are opened. The environment of the process (which holds Desktop's session id but also sign-in tokens) is never read.
 
 **b) Stuck tasks** — descendants of a session that are commands (not MCP servers, not dev servers):
 - **Waiting for input**: a pager or editor (`less`, `more`, `vim`, `nano`, `vi`), a password prompt (`ssh`, `sudo`, `gpg`), an `npx` install prompt, or a process blocked reading a terminal → `review` ("Waiting for input · less").
