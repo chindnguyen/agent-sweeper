@@ -43,11 +43,11 @@ Agents also leave things running: sessions nobody returns to, tasks stuck waitin
 
 ![Sessions & tasks: what agents left running](docs/screenshots/running.png)
 
-Rows use the same Safe, To review and Keep tiers, each with its reason ("No activity for 18 h", "Its agent session has ended"). A session used in the last minutes is kept and cannot be selected. The Overview's **Running now** card and the menu bar show the RAM held, the CPU used over the last hour and the items that weigh most, each with an impact meter.
+Rows use the same Safe, To review and Keep tiers, each with its reason ("No activity for 18 h", "Its agent session has ended"). A session used in the last 6 hours (you can change this) is kept and cannot be selected. The Overview's **Running now** card shows the RAM held, the CPU used over the last hour and the items that weigh most, each with an impact meter; the menu bar shows the RAM held and the top three.
 
 **Stopping** always asks first and deletes nothing on disk. The confirmation lists what stops, the child processes that stop with a session, the ports freed and what is not affected. The process is checked again just before the signal and skipped if it changed. It gets a request to quit (SIGTERM); anything still running after 10 seconds is listed so you can force stop it (SIGKILL) behind an "I understand" checkbox. Docker stacks are stopped with `docker stop`, keeping volumes and data. Nothing is ever stopped automatically, and every stop is written to the history.
 
-**On battery** (on by default), one notification tells you when something worth a look is still running after you unplug: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake. It never stops anything. Settings › Running sets the idle and stuck thresholds, or turns the whole feature off.
+**On battery** (on by default), when you unplug and again every 30 minutes on battery, one notification tells you when something worth a look is still running: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake for over 2 hours. At most one per unplug and per 2 hours, and it never stops anything. Settings › Running sets the idle and stuck thresholds, or turns the whole feature off.
 
 ## Safety tiers
 
@@ -98,7 +98,7 @@ Sparkle checks the signed `appcast.xml` once a day. With "Download and install a
   [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes] [--walk-cache <file>] [--no-docker]
 ```
 
-Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since. `--categories processes` lists what agents left running instead (commands masked, `bytes` is the RAM held); `--no-docker` skips asking Docker.
+Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since. Adding `processes` to `--categories` also lists what agents left running (one moment in time, so no stuck tasks; commands masked, `bytes` is the RAM held); `--no-docker` skips asking Docker.
 
 ## Screenshots
 
