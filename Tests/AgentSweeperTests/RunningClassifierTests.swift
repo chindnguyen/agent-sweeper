@@ -138,7 +138,7 @@ final class RunningClassifierTests: XCTestCase {
         var expected: [(Int32, RunningGroup, Safety, RunningReason)] = []
         for i in 0..<10 {
             expected.append((1100 + Int32(i), .session, .review, .noActivity(duration: 19 * h, rssBytes: 325 * mb, children: 1)))
-            expected.append((1200 + Int32(i), .mcpServer, .review, .followsSession))
+            expected.append((1200 + Int32(i), .mcpServer, .keep, .followsSession))
         }
         expected += [
             (1110, .session, .keep, .startedRecently(age: 0.5 * h)),

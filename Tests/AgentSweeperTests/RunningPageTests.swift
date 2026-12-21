@@ -112,7 +112,7 @@ final class RunningPageTests: XCTestCase {
         let unknown = sessions.first { if case .activityUnknown? = $0.process?.reason { return true }; return false }!
         let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
         let kept = sessions.first { $0.safety == .keep }!
-        var model = StopModel(items: [idle, unknown, kept, row("docs-mcp", .review)])
+        var model = StopModel(items: [idle, unknown, kept, row("docs-mcp", .keep)])
         XCTAssertEqual(model.items.map(\.id), [idle.id, unknown.id], "kept and follower rows are dropped")
         XCTAssertEqual(model.required, [.sessionMayLoseWork(agent: "Claude Code")])
         XCTAssertFalse(model.canConfirm)
@@ -284,10 +284,10 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let s) = PageSummaryBuilder.build(category: .processes, items: kept + [held], scanning: false, now: now) else {
             return XCTFail("a summary")
         }
-        XCTAssertEqual(s.problem.title, "2 processes left running")
+        XCTAssertEqual(s.problem.title, "1 server has extra copies held by Claude")
         XCTAssertEqual(s.gain?.title, "Up to \(Fmt.bytes(90 * mb)) RAM back after reopening Claude")
         XCTAssertEqual(s.action?.title, "Quit and reopen Claude")
-        XCTAssertEqual(s.button, .review(1), "switches to To review, selects nothing")
+        XCTAssertEqual(s.button, .quitAndReopen(app: "Claude"), "asks to reopen the app, selects nothing")
 
         // A row that follows its session is not a copy: no "reopen" advice for it.
         var follower = p
@@ -296,6 +296,21 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let f) = PageSummaryBuilder.build(category: .processes, items: kept + [RunningScanner.item(follower, repoRoot: { _ in nil })],
                                                             scanning: false, now: now) else { return XCTFail("a summary") }
         XCTAssertEqual(f.gain?.title, "Nothing to stop right now")
+    }
+
+    func testGroupTimeIsShortAndLowercase() {
+        XCTAssertEqual(RunningCopy.compact(30), "30s")
+        XCTAssertEqual(RunningCopy.compact(150), "2m")
+        XCTAssertEqual(RunningCopy.compact(2 * 3600 + 60), "2h")
+        XCTAssertEqual(RunningCopy.compact(50 * 3600), "2d")
+        let kept = sessions.first { $0.safety == .keep }!
+        let group = DisplayGroup(id: "s", kind: .flat, title: "demo-app", repo: nil, subtitle: nil, rows: [kept], allItems: [kept], isContext: false)
+        XCTAssertNotNil(RunningCopy.groupTime(group), "a kept session group shows its time")
+        if case .activeRecently(let ago)? = kept.process?.reason {
+            XCTAssertEqual(RunningCopy.groupTime(group), "active \(RunningCopy.compact(ago)) ago")
+        } else if case .startedRecently(let age)? = kept.process?.reason {
+            XCTAssertEqual(RunningCopy.groupTime(group), "started \(RunningCopy.compact(age)) ago")
+        }
     }
 
     // MARK: Running now (Overview card, menu bar)

@@ -19,6 +19,8 @@ struct GroupCard<Content: View>: View {
     var chip: String?
     /// Why the group is kept as a whole ("Claude is open"), drawn as a tag next to the title.
     var status: String? = nil
+    /// false: the status as written, e.g. a compact lowercase time ("active 2h ago").
+    var statusUppercase = true
     var meta: [MetaPart]
     var amount: String
     var badge: (Safety, String)
@@ -69,7 +71,7 @@ struct GroupCard<Content: View>: View {
                             .padding(.vertical, 1)
                             .background(RoundedRectangle(cornerRadius: 3).fill(p.control))
                     }
-                    if let status { SafetyBadge(safety: .keep, text: status).fixedSize() }
+                    if let status { SafetyBadge(safety: .keep, text: status, uppercase: statusUppercase).fixedSize() }
                 }
                 if !meta.isEmpty { metaLine }
             }

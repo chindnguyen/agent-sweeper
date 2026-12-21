@@ -13,6 +13,9 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - MCP servers: several copies of the same server held by an agent app are now one row to review, with how many there are and the RAM they hold, and the page summary says to quit and reopen the app instead of "Nothing to do". They still cannot be stopped from the app. A page where everything is in use says so.
+- MCP servers: when the only thing to do is clear copies an app holds, the page summary has a **Quit and reopen** button (with a confirmation) that quits the app as with ⌘Q and opens it again.
+- MCP servers that an idle session started are now kept (**With session**) instead of to review: they stop with their session.
+- Session groups show their time in short lowercase ("active 2h ago").
 - MCP servers a session started name that session's folder; proxies to a remote server show its host.
 - The sidebar shows how many sessions the Sessions & tasks page lists, like the other pages, instead of RAM that can be freed (still shown on the group header).
 

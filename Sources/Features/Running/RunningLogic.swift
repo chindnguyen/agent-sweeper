@@ -289,6 +289,26 @@ enum RunningGrouping {
 // MARK: - Copy
 
 enum RunningCopy {
+    /// The tag next to a session group's title, short and lowercase: "active 2h ago", "started 5m ago".
+    /// Only when the group's tag would be that time (every row kept for it); nil otherwise.
+    static func groupTime(_ group: DisplayGroup) -> String? {
+        guard group.status != nil, let reason = group.allItems.first?.process?.reason else { return nil }
+        switch reason {
+        case .activeRecently(let ago): return L("active \(compact(ago)) ago")
+        case .startedRecently(let age): return L("started \(compact(age)) ago")
+        default: return nil
+        }
+    }
+
+    /// "45s", "2m", "3h", "2d".
+    static func compact(_ seconds: TimeInterval) -> String {
+        let s = max(0, seconds)
+        if s < 60 { return L("\(String(Int(s)))s") }
+        if s < 3600 { return L("\(String(Int(s / 60)))m") }
+        if s < 48 * 3600 { return L("\(String(Int(s / 3600)))h") }
+        return L("\(String(Int(s / 86_400)))d")
+    }
+
     static func children(_ n: Int) -> String {
         n == 1 ? L("1 child process") : L("\(n) child processes")
     }

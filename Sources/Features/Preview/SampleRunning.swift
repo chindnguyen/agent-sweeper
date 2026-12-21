@@ -42,9 +42,9 @@ extension SampleScanProvider {
         var s1 = s1Row
         s1.reach = StopReach(own: .init(count: 1, rssBytes: 340 * mb, ports: []),
                              group: .init(count: 4, rssBytes: 544 * mb, ports: [3001]), outsideGroup: [])
-        let s1mcp = row(.mcpServer, .review, .followsSession, title: "docs-mcp", command: "npx docs-mcp", cwd: worktree,
+        let s1mcp = row(.mcpServer, .keep, .followsSession, title: "docs-mcp", command: "npx docs-mcp", cwd: worktree,
                         rss: 22 * mb, cpu: 0, session: s1.id, canStop: false, pgid: s1.pgid)
-        let s1dev = row(.devServer, .review, .followsSession, title: "npm run start", command: "npm run start", cwd: worktree,
+        let s1dev = row(.devServer, .keep, .followsSession, title: "npm run start", command: "npm run start", cwd: worktree,
                         ports: [3001], rss: 180 * mb, cpu: 2, session: s1.id, canStop: false, pgid: s1.pgid)
         let s1less = row(.task, .review, .waitingForInput(command: "less"), title: "less", command: "less build.log",
                          cwd: worktree, rss: 2 * mb, cpu: 0, session: s1.id, age: 17 * h, pgid: s1.pgid)

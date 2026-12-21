@@ -17,12 +17,15 @@ struct PageSummary: Equatable {
         case review(Int)
         /// Secondary: switches the filter to Kept; selects nothing.
         case showKept(Int)
+        /// Running pages: asks to confirm, then quits the app that holds extra copies and opens it again.
+        case quitAndReopen(app: String)
 
         var title: String {
             switch self {
             case .selectSafe(let n): return L("Select \(n) safe")
             case .review(let n): return L("Review \(n)")
             case .showKept(let n): return L("Show \(n) kept")
+            case .quitAndReopen(let app): return L("Quit and reopen \(app)…")
             }
         }
     }
@@ -71,8 +74,11 @@ enum PageSummaryBuilder {
         else { button = nil }
 
         if safe.isEmpty, review.isEmpty, !hinted.isEmpty {
-            return .ready(PageSummary(problem: problem(c, items: items),
-                                      gain: quitGain(hinted, now: now), action: quitAction(hinted), button: button))
+            let apps = holders(hinted)
+            let reopen = apps.count == 1 && AppRelaunch.app(named: apps[0]) != nil
+            return .ready(PageSummary(problem: copiesProblem(hinted, apps: apps),
+                                      gain: quitGain(hinted, now: now), action: quitAction(hinted),
+                                      button: reopen ? .quitAndReopen(app: apps[0]) : button))
         }
         return .ready(PageSummary(problem: problem(c, items: items),
                                   gain: gain(c, safe: safe, review: review, history: history, now: now),
@@ -85,6 +91,18 @@ enum PageSummaryBuilder {
         var out: [String] = []
         for r in rows { if let a = r.process?.heldBy ?? r.process?.agent, !out.contains(a) { out.append(a) } }
         return out
+    }
+
+    /// "The problem" when the only rows to review are copies an app holds.
+    static func copiesProblem(_ rows: [CleanItem], apps: [String]) -> PageSummary.Column {
+        let n = rows.count
+        let title: String
+        if apps.count == 1 {
+            title = n == 1 ? L("1 server has extra copies held by \(apps[0])") : L("\(n) servers have extra copies held by \(apps[0])")
+        } else {
+            title = n == 1 ? L("1 server has extra copies held by an app") : L("\(n) servers have extra copies held by apps")
+        }
+        return .init(title: title, detail: L("Everything else is in use."))
     }
 
     /// "What you get" when the only rows to review are held by an app.
@@ -105,7 +123,7 @@ enum PageSummaryBuilder {
     static func quitAction(_ rows: [CleanItem]) -> PageSummary.Column {
         let apps = holders(rows)
         return .init(title: apps.count == 1 ? L("Quit and reopen \(apps[0])") : L("Quit and reopen the apps that hold them"),
-                     detail: L("Copies an app holds can't be stopped from here: stopping one could break a live chat."))
+                     detail: L("Copies can't be stopped one by one: stopping one could break a live chat. Reopening the app starts only the copies it needs."))
     }
 
     // MARK: The problem

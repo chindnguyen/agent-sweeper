@@ -660,7 +660,8 @@ enum RunningClassifier {
                     item.agent = session.title
                     item.sessionPlace = session.cwd.map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
                     item.canStop = false
-                    if session.safety == .review { item.safety = .review; item.reason = .followsSession }
+                    // Nothing to do on this row: it goes when its session is stopped (Sessions & tasks).
+                    if session.safety == .review { item.safety = .keep; item.reason = .followsSession }
                     else { item.safety = .keep; item.reason = .usedByLiveSession }
                 case .app(let app):
                     item.agent = app

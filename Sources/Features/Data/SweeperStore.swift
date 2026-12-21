@@ -611,6 +611,8 @@ final class SweeperStore: ObservableObject {
                 page.filter = .review
             case .showKept:
                 page.filter = .keep
+            case .quitAndReopen:
+                break
             }
         }
     }
@@ -750,6 +752,11 @@ final class SweeperStore: ObservableObject {
     @Published private(set) var stillRunning: [CleanItem] = []
     /// The result of the last stop, shown on the Running pages.
     @Published var runningReport: CleanReport?
+    /// "Quit and reopen <app>…" waiting for its confirmation.
+    @Published var reopenApp: KnownApp?
+    @Published var isReopening = false
+    /// What the last "Quit and reopen" did.
+    @Published var reopenNote: String?
     private var runningTimer: Timer?
     private var runningTimerPage: RunningPage?
     /// A read asked for while another was in flight (true: with Docker); run when that one lands.
@@ -876,7 +883,26 @@ final class SweeperStore: ObservableObject {
                 s.selection.set(items.filter { $0.safety == .safe }, selected: true)
             case .review: s.filter = .review
             case .showKept: s.filter = .keep
+            case .quitAndReopen: break
             }
+        }
+        if case .quitAndReopen(let name) = action, let app = AppRelaunch.app(named: name) { reopenApp = app }
+    }
+
+    /// "Quit and reopen <app>…": confirmed, then the app is asked to quit (as with ⌘Q) and opened again.
+    func confirmReopen() {
+        guard let app = reopenApp, !isReopening else { return }
+        reopenApp = nil
+        isReopening = true
+        reopenNote = nil
+        let dryRun = AppEnvironment.current.actionGate.isDryRun
+        Task { @MainActor in
+            let outcome = await AppRelaunch.quitAndReopen(app, dryRun: dryRun)
+            isReopening = false
+            reopenNote = AppRelaunch.text(outcome, app: app.displayName)
+            // The app starts its servers again over a few seconds.
+            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            refreshRunning(docker: false)
         }
     }
 

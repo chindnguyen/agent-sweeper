@@ -14,6 +14,13 @@ struct RunningPageView: View {
             .onChange(of: page) { if !isSnapshot { store.runningPageShown($0) }; store.seedRunningGroupDefaults($0) }
             .onChange(of: store.runningGroups(page).map(\.id)) { _ in store.seedRunningGroupDefaults(page) }
             .onDisappear { store.runningPageHidden() }
+            .alert(store.reopenApp.map { L("Quit and reopen \($0.displayName)?") } ?? "",
+                   isPresented: Binding(get: { store.reopenApp != nil }, set: { if !$0 { store.reopenApp = nil } })) {
+                Button(L("Quit and reopen")) { store.confirmReopen() }
+                Button(L("Cancel"), role: .cancel) { store.reopenApp = nil }
+            } message: {
+                Text(L("It quits as with ⌘Q, then opens again. Its chats and the agent sessions it runs stop and come back when it opens; a task a session is doing right now is interrupted."))
+            }
     }
 
     @ViewBuilder private var content: some View {
@@ -41,6 +48,9 @@ struct RunningPageView: View {
                 if let r = store.runningReport {
                     StopReportBanner(report: r, stillRunning: store.stillRunning.count,
                                      onForceStop: { store.requestForceStop() }, onClose: { store.runningReport = nil })
+                }
+                if let note = store.reopenNote {
+                    Banner(kind: .info, text: note)
                 }
                 if let why = store.running?.problem, page == .docker {
                     Banner(kind: .warning, text: why)
@@ -121,7 +131,9 @@ struct RunningGroupSection: View {
 
     var body: some View {
         let collapsed = state.isCollapsed(group, at: index)
-        GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: nil, status: group.status,
+        let time = RunningCopy.groupTime(group)
+        GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: nil, status: time ?? group.status,
+                  statusUppercase: time == nil,
                   meta: meta, amount: page == .docker ? RunningCopy.stacks(group.allItems.count) : Fmt.bytes(groupBytes),
                   badge: group.badge, check: state.selection.state(of: group), checkDisabled: !group.hasSelectable,
                   collapsed: collapsed,

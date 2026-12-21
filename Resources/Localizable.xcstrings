@@ -16196,17 +16196,6 @@
         }
       }
     },
-    "Copies an app holds can't be stopped from here: stopping one could break a live chat.": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không dừng được ở đây các bản do app giữ: dừng một bản có thể làm hỏng cuộc trò chuyện đang mở."
-          }
-        }
-      }
-    },
     "1 process running, in use": {
       "extractionState": "manual",
       "localizations": {
@@ -16258,6 +16247,237 @@
           "stringUnit": {
             "state": "translated",
             "value": "Chạy qua một shell vẫn đang chờ nó"
+          }
+        }
+      }
+    },
+    "Quit and reopen %@…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại %@…"
+          }
+        }
+      }
+    },
+    "1 server has extra copies held by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 server có bản thừa do %@ giữ"
+          }
+        }
+      }
+    },
+    "%@ servers have extra copies held by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ server có bản thừa do %2$@ giữ"
+          }
+        }
+      }
+    },
+    "1 server has extra copies held by an app": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 server có bản thừa do một app giữ"
+          }
+        }
+      }
+    },
+    "%@ servers have extra copies held by apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ server có bản thừa do các app giữ"
+          }
+        }
+      }
+    },
+    "Everything else is in use.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mọi thứ khác đang được dùng."
+          }
+        }
+      }
+    },
+    "Copies can't be stopped one by one: stopping one could break a live chat. Reopening the app starts only the copies it needs.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dừng được từng bản: dừng nhầm có thể làm hỏng một chat đang chạy. Mở lại app chỉ khởi động những bản nó cần."
+          }
+        }
+      }
+    },
+    "%@ was quit and opened again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã thoát và mở lại %@."
+          }
+        }
+      }
+    },
+    "Dry run: %@ was not quit.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dry run: chưa thoát %@."
+          }
+        }
+      }
+    },
+    "%@ is not running.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ không chạy."
+          }
+        }
+      }
+    },
+    "%@ did not quit, so it was not reopened.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ không thoát nên chưa được mở lại."
+          }
+        }
+      }
+    },
+    "%@ quit but could not be opened again. Open it yourself.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đã thoát nhưng không mở lại được. Hãy tự mở nó."
+          }
+        }
+      }
+    },
+    "Quit and reopen %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại %@?"
+          }
+        }
+      }
+    },
+    "Quit and reopen": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thoát và mở lại"
+          }
+        }
+      }
+    },
+    "It quits as with ⌘Q, then opens again. Its chats and the agent sessions it runs stop and come back when it opens; a task a session is doing right now is interrupted.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App thoát như khi bấm ⌘Q rồi mở lại. Các chat và session agent của nó dừng lại rồi trở lại khi app mở; việc một session đang làm dở sẽ bị ngắt."
+          }
+        }
+      }
+    },
+    "active %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "hoạt động %@ trước"
+          }
+        }
+      }
+    },
+    "started %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "bắt đầu %@ trước"
+          }
+        }
+      }
+    },
+    "%@s": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ giây"
+          }
+        }
+      }
+    },
+    "%@m": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ phút"
+          }
+        }
+      }
+    },
+    "%@h": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ giờ"
+          }
+        }
+      }
+    },
+    "%@d": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ ngày"
           }
         }
       }
