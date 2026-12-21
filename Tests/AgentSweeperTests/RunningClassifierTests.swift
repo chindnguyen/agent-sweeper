@@ -645,6 +645,11 @@ final class SpinningOrphanTests: XCTestCase {
             XCTAssertEqual(ProcessTable.executableName(args), "python3")
         }
         XCTAssertTrue(RunningClassifier.isBundledCommand("/Applications/Some.app/Contents/MacOS/Some --x"))
+        XCTAssertTrue(RunningClassifier.isBundledCommand(
+            "/Applications/Some.app/Contents/Frameworks/Python.framework/Versions/3.11/Resources/Python.app/Contents/MacOS/Python x.py"),
+            "an app's own embedded Python stays part of the app")
+        XCTAssertTrue(RunningClassifier.isBundledCommand(
+            "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m idlelib"), "IDLE is the user's")
         XCTAssertNil(RunningClassifier.agentApp(org))
     }
 

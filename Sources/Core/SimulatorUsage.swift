@@ -144,12 +144,16 @@ struct ProcessTable {
     /// so an argument list that holds `.app/Contents/MacOS/` is cut there.
     /// python.org and Homebrew run `python3` from a bundle inside the framework
     /// (`…/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python`): a command-line
-    /// interpreter, not an app.
+    /// interpreter, not an app. Not a Python inside another bundle (an app's own embedded Python),
+    /// and not IDLE, the user's own editor.
     static func isPythonInterpreter(_ args: String) -> Bool {
         let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
         let path = head.split(separator: " ").first.map(String.init) ?? head
-        return path.range(of: "/Python\\.framework/Versions/[^/]+/Resources/Python\\.app/Contents/MacOS/Python[0-9.]*$",
-                          options: .regularExpression) != nil
+        guard let r = path.range(of: "/Python\\.framework/Versions/[^/]+/Resources/Python\\.app/Contents/MacOS/Python[0-9.]*$",
+                                 options: .regularExpression) else { return false }
+        let before = path[..<r.lowerBound]
+        if before.contains(".app/") || before.contains(".appex/") || before.contains(".framework/") { return false }
+        return !args.contains("idlelib")
     }
 
     static func executableName(_ args: String) -> String {
