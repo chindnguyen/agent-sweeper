@@ -23,6 +23,9 @@ struct DesktopSession: Equatable {
     var cwd: String? = nil
     /// When the session was last active, as Desktop records it.
     var lastActivity: Date? = nil
+    /// When Desktop last wrote the session's file: it writes it when it reopens the session, without
+    /// moving `lastActivityAt`.
+    var written: Date? = nil
 }
 
 /// Claude Desktop's Claude Code sessions, by the CLI's session id (the transcript's name) or by folder.
@@ -98,7 +101,9 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
                     // Not readable or not whole JSON (Desktop may be writing it): try again next time.
                     guard let read = object, let obj = read else { continue }
                     let parsed = Self.parse(object: obj)
-                    seen[path] = (modified, parsed?.cli, parsed?.session)
+                    var session = parsed?.session
+                    session?.written = modified
+                    seen[path] = (modified, parsed?.cli, session)
                 }
             }
         }
@@ -212,7 +217,9 @@ enum SessionLinks {
             let all = desktop.sessions(cwd: cwd).filter { s in
                 isDesktopID(s.id) && !used.contains("claude://code/continue?session=" + s.id)
             }
-            let recent = all.filter { s in s.lastActivity.map { $0 >= start.addingTimeInterval(-60) } ?? false }
+            // Active, or its file written (Desktop reopening it), since the process started.
+            let since = start.addingTimeInterval(-60)
+            let recent = all.filter { s in [s.lastActivity, s.written].contains { $0.map { $0 >= since } ?? false } }
             let atLaunch = out[i].heldBySince.map { abs(start.timeIntervalSince($0)) <= 120 } ?? false
             let candidates: [DesktopSession]
             if !recent.isEmpty || !atLaunch {
