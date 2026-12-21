@@ -14,9 +14,10 @@ enum AppRelaunch {
         case couldNotOpen
     }
 
-    /// The apps that may hold MCP copies and can be reopened from here.
+    /// The apps that may hold MCP copies and can be reopened from here. VS Code is left out: its
+    /// name also covers Insiders, which has another bundle id.
     static func app(named name: String) -> KnownApp? {
-        [KnownApp.claude, .cursor, .vscode, .windsurf].first { $0.displayName == name }
+        [KnownApp.claude, .cursor, .windsurf].first { $0.displayName == name }
     }
 
     static func quitAndReopen(_ app: KnownApp, dryRun: Bool, wait: TimeInterval = 30) async -> Outcome {

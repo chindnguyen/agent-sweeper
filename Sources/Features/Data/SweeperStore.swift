@@ -886,23 +886,29 @@ final class SweeperStore: ObservableObject {
             case .quitAndReopen: break
             }
         }
-        if case .quitAndReopen(let name) = action, let app = AppRelaunch.app(named: name) { reopenApp = app }
+        if case .quitAndReopen(let name) = action, canReopen, let app = AppRelaunch.app(named: name) { reopenApp = app }
     }
 
+    /// Not while a reopen or a stop is under way, or the stop sheet is open.
+    var canReopen: Bool { !isReopening && !isCleaning && stop == nil }
+
     /// "Quit and reopen <app>…": confirmed, then the app is asked to quit (as with ⌘Q) and opened again.
-    func confirmReopen() {
-        guard let app = reopenApp, !isReopening else { return }
+    func confirmReopen(_ app: KnownApp) {
         reopenApp = nil
+        guard canReopen else { return }
         isReopening = true
         reopenNote = nil
-        let dryRun = AppEnvironment.current.actionGate.isDryRun
+        // The dev build never quits an app, even with real actions in a fake HOME (SPEC §4 invariant 21).
+        let dryRun = AppEnvironment.current.isDev || AppEnvironment.current.actionGate.isDryRun
         Task { @MainActor in
             let outcome = await AppRelaunch.quitAndReopen(app, dryRun: dryRun)
+            if outcome == .reopened {
+                // The app starts its servers again over a few seconds.
+                try? await Task.sleep(nanoseconds: 5_000_000_000)
+                refreshRunning(docker: false)
+            }
             isReopening = false
             reopenNote = AppRelaunch.text(outcome, app: app.displayName)
-            // The app starts its servers again over a few seconds.
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
-            refreshRunning(docker: false)
         }
     }
 

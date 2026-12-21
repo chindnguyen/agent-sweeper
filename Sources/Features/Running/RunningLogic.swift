@@ -300,11 +300,10 @@ enum RunningCopy {
         }
     }
 
-    /// "45s", "2m", "3h", "2d".
+    /// "2m", "3h", "2d" (at least "1m", like the row's own time).
     static func compact(_ seconds: TimeInterval) -> String {
         let s = max(0, seconds)
-        if s < 60 { return L("\(String(Int(s)))s") }
-        if s < 3600 { return L("\(String(Int(s / 60)))m") }
+        if s < 3600 { return L("\(String(max(1, Int(s / 60))))m") }
         if s < 48 * 3600 { return L("\(String(Int(s / 3600)))h") }
         return L("\(String(Int(s / 86_400)))d")
     }

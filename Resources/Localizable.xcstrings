@@ -16438,17 +16438,6 @@
         }
       }
     },
-    "%@s": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ giây"
-          }
-        }
-      }
-    },
     "%@m": {
       "extractionState": "manual",
       "localizations": {
@@ -16478,6 +16467,17 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ ngày"
+          }
+        }
+      }
+    },
+    "Waiting for the app to quit…": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chờ app thoát…"
           }
         }
       }

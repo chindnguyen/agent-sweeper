@@ -112,7 +112,7 @@ final class RunningPageTests: XCTestCase {
         let unknown = sessions.first { if case .activityUnknown? = $0.process?.reason { return true }; return false }!
         let idle = sessions.first { $0.process?.processCount == 4 && $0.safety == .review }!
         let kept = sessions.first { $0.safety == .keep }!
-        var model = StopModel(items: [idle, unknown, kept, row("docs-mcp", .keep)])
+        var model = StopModel(items: [idle, unknown, kept, state.items.first { $0.title == "docs-mcp" && $0.process?.reason == .followsSession }!])
         XCTAssertEqual(model.items.map(\.id), [idle.id, unknown.id], "kept and follower rows are dropped")
         XCTAssertEqual(model.required, [.sessionMayLoseWork(agent: "Claude Code")])
         XCTAssertFalse(model.canConfirm)
@@ -256,13 +256,13 @@ final class RunningPageTests: XCTestCase {
         guard case .ready(let summary) = PageSummaryBuilder.build(category: .processes, items: items, scanning: false, now: now) else {
             return XCTFail("a summary")
         }
-        // Safe: the two orphan servers (84 MB); the follower cannot be stopped on its own.
+        // Safe: the two orphan servers (84 MB); the follower is kept: it stops with its session.
         XCTAssertEqual(summary.gain?.title.hasPrefix("≈ "), true)
         XCTAssertEqual(summary.button, .selectSafe(2))
         guard case .ready(let empty) = PageSummaryBuilder.build(category: .processes, items: items.filter { $0.safety == .keep },
                                                                 scanning: false, now: now) else { return XCTFail("a summary") }
         XCTAssertEqual(empty.gain?.title, "Nothing to stop right now")
-        XCTAssertEqual(empty.problem.title, "1 process running, in use", "nothing was left behind")
+        XCTAssertEqual(empty.problem.title, "2 processes running, all in use", "nothing was left behind")
     }
 
     /// SPEC §15.2 c: copies an app holds are one row to review with no stop; the header says to quit
@@ -299,7 +299,7 @@ final class RunningPageTests: XCTestCase {
     }
 
     func testGroupTimeIsShortAndLowercase() {
-        XCTAssertEqual(RunningCopy.compact(30), "30s")
+        XCTAssertEqual(RunningCopy.compact(30), "1m", "never seconds, like the row")
         XCTAssertEqual(RunningCopy.compact(150), "2m")
         XCTAssertEqual(RunningCopy.compact(2 * 3600 + 60), "2h")
         XCTAssertEqual(RunningCopy.compact(50 * 3600), "2d")

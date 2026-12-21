@@ -15,10 +15,11 @@ struct RunningPageView: View {
             .onChange(of: store.runningGroups(page).map(\.id)) { _ in store.seedRunningGroupDefaults(page) }
             .onDisappear { store.runningPageHidden() }
             .alert(store.reopenApp.map { L("Quit and reopen \($0.displayName)?") } ?? "",
-                   isPresented: Binding(get: { store.reopenApp != nil }, set: { if !$0 { store.reopenApp = nil } })) {
-                Button(L("Quit and reopen")) { store.confirmReopen() }
+                   isPresented: Binding(get: { store.reopenApp != nil }, set: { if !$0 { store.reopenApp = nil } }),
+                   presenting: store.reopenApp) { app in
+                Button(L("Quit and reopen")) { store.confirmReopen(app) }
                 Button(L("Cancel"), role: .cancel) { store.reopenApp = nil }
-            } message: {
+            } message: { _ in
                 Text(L("It quits as with ⌘Q, then opens again. Its chats and the agent sessions it runs stop and come back when it opens; a task a session is doing right now is interrupted."))
             }
     }
@@ -39,7 +40,7 @@ struct RunningPageView: View {
                 if !loading, let at = store.running?.at {
                     ScanStamp(text: RunningCopy.updated(at, now: store.now()), help: Fmt.dayTime(at, now: store.now()))
                 }
-                Button(L("Refresh")) { store.refreshRunning(docker: page == .docker) }
+                Button(L("Refresh")) { store.reopenNote = nil; store.refreshRunning(docker: page == .docker) }
                     .buttonStyle(.sweep(.secondary))
                     .disabled(store.isReadingRunning || store.isCleaning)
             }
@@ -49,7 +50,9 @@ struct RunningPageView: View {
                     StopReportBanner(report: r, stillRunning: store.stillRunning.count,
                                      onForceStop: { store.requestForceStop() }, onClose: { store.runningReport = nil })
                 }
-                if let note = store.reopenNote {
+                if store.isReopening {
+                    Banner(kind: .info, text: L("Waiting for the app to quit…"))
+                } else if let note = store.reopenNote {
                     Banner(kind: .info, text: note)
                 }
                 if let why = store.running?.problem, page == .docker {
