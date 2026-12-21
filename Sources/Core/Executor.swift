@@ -59,6 +59,8 @@ protocol FileOperating {
     /// Moves to the Trash; returns where it ended up.
     func trash(_ path: String) throws -> String?
     func remove(_ path: String) throws
+    /// Removes a directory only if it is empty (`rmdir`): never anything inside it.
+    func removeEmptyDirectory(_ path: String) throws
 }
 
 struct SystemFileOps: FileOperating {
@@ -77,6 +79,14 @@ struct SystemFileOps: FileOperating {
         } catch {
             guard FS.makeFoldersWritable(path) > 0 else { throw error }
             try FileManager.default.removeItem(atPath: path)
+        }
+    }
+
+    func removeEmptyDirectory(_ path: String) throws {
+        guard Darwin.rmdir(path) == 0 else {
+            throw NSError(domain: NSPOSIXErrorDomain, code: Int(errno),
+                          userInfo: [NSFilePathErrorKey: path,
+                                     NSLocalizedDescriptionKey: String(cString: strerror(errno))])
         }
     }
 }
@@ -363,6 +373,37 @@ final class Executor {
         return nil
     }
 
+    /// Folders of a worktree that may hold only agent files: every parent folder of a noise file, the
+    /// folders agents write into (`.claude`), and every untracked folder git lists that is not the
+    /// user's (relative paths). Only those left empty are ever removed.
+    static func agentNoiseFolders(untracked: [String], real: [String], noise: [String]) -> [String] {
+        var rels: Set<String> = []
+        for f in noise + Array(WorktreeInspector.agentNoise) {
+            var parts = f.split(separator: "/").dropLast()
+            while !parts.isEmpty { rels.insert(parts.joined(separator: "/")); parts = parts.dropLast() }
+        }
+        for u in untracked where u.hasSuffix("/") && !real.contains(u) { rels.insert(String(u.dropLast())) }
+        return rels.filter { !$0.isEmpty && !$0.split(separator: "/").contains("..") && !real.contains($0 + "/") }.sorted()
+    }
+
+    /// Those folders that exist inside the worktree, with the folders below them (no symlinks, at most
+    /// 50 each), deepest first (absolute paths).
+    static func agentNoiseFolderTree(_ rels: [String], in wt: String) -> [String] {
+        var dirs: Set<String> = []
+        for rel in rels {
+            let top = wt + "/" + rel
+            guard FS.kind(top) == .directory else { continue }
+            dirs.insert(top)
+            guard let e = FileManager.default.enumerator(atPath: top) else { continue }
+            var n = 0
+            while let f = e.nextObject() as? String, n < 50 {
+                let p = top + "/" + f
+                if FS.kind(p) == .directory { dirs.insert(p); n += 1 }
+            }
+        }
+        return dirs.sorted { ($0.split(separator: "/").count, $0) > ($1.split(separator: "/").count, $1) }
+    }
+
     private func perform(_ item: CleanItem, _ action: CleanAction, trigger: Trigger, prunedRepos: inout Set<String>) -> ExecutionOutcome {
         func fail(_ why: String) -> ExecutionOutcome { ExecutionOutcome(item: item, result: .failed, reason: why) }
         func done(_ why: String) -> ExecutionOutcome { ExecutionOutcome(item: item, result: .done, reason: why) }
@@ -388,10 +429,23 @@ final class Executor {
             let st = WorktreeInspector.parseStatus(Shell.git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], in: path, runner: runner).out)
             let split = WorktreeInspector.splitAgentNoise(st.untracked, in: path)
             if st.changed.isEmpty, split.real.isEmpty {
+                let root = (FS.realpath(path) ?? path) + "/"
+                var removed: Set<String> = []
                 for rel in split.noise {
                     let f = path + "/" + rel
-                    guard FS.kind(f) == .file, (FS.realpath(f) ?? "").hasPrefix((FS.realpath(path) ?? path) + "/") else { continue }
-                    do { try fileOps.remove(f) } catch { return fail(error.localizedDescription) }
+                    guard FS.kind(f) == .file, (FS.realpath(f) ?? "").hasPrefix(root) else { continue }
+                    do { try fileOps.remove(f); removed.insert(f) } catch { return fail(error.localizedDescription) }
+                }
+                // Folders left empty (`.claude/`) go too: with `core.untrackedCache` git still lists an
+                // empty untracked folder, and `git worktree remove` refuses over it. Only empty folders,
+                // deepest first, never the worktree itself.
+                for dir in Self.agentNoiseFolderTree(Self.agentNoiseFolders(untracked: st.untracked, real: split.real,
+                                                                               noise: split.noise), in: path) {
+                    guard FS.kind(dir) == .directory, (FS.realpath(dir) ?? "").hasPrefix(root),
+                          let entries = try? FileManager.default.contentsOfDirectory(atPath: dir),
+                          entries.allSatisfy({ removed.contains(dir + "/" + $0) }) else { continue }
+                    do { try fileOps.removeEmptyDirectory(dir); removed.insert(dir) }
+                    catch { return fail(error.localizedDescription) }
                 }
             }
             // Never --force: git refuses a worktree with changes or untracked files, and we do not retry.
