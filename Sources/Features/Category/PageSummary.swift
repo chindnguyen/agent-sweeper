@@ -272,6 +272,8 @@ enum PageSummaryBuilder {
         case .showKept?:
             return .init(title: c == .worktrees ? L("Finish or discard the kept work") : L("Nothing to do"),
                          detail: keptNote(c))
+        case .quitAndReopen(let app)?:
+            return .init(title: L("Quit and reopen \(app)"), detail: nil)
         case nil:
             return .init(title: L("Nothing to do"), detail: nil)
         }
