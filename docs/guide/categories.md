@@ -12,7 +12,7 @@ In the sidebar, the categories sit under **Free up disk**, which shows how much 
 Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
 
 - **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
-- Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**.
+- Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.
 - Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`.

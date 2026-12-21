@@ -134,6 +134,10 @@ final class DryRunFileOps: FileOperating {
     func remove(_ path: String) throws {
         lock.lock(); log.append("remove \(path)"); lock.unlock()
     }
+
+    func removeEmptyDirectory(_ path: String) throws {
+        lock.lock(); log.append("rmdir \(path)"); lock.unlock()
+    }
 }
 
 /// Records commands instead of running them (dev build dry run): git and simctl calls from the

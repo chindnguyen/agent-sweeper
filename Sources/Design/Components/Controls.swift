@@ -393,8 +393,21 @@ struct CardBackground: ViewModifier {
     }
 }
 
+/// A result card: the plain card, or the critical (danger) box when something failed.
+struct ResultCardBackground: ViewModifier {
+    @Environment(\.palette) private var p
+    let failed: Bool
+    func body(content: Content) -> some View {
+        content
+            .background(RoundedRectangle(cornerRadius: 4).fill(failed ? p.dangerSheetBg : p.surface))
+            .overlay(RoundedRectangle(cornerRadius: 4).strokeBorder(failed ? p.dangerSheetBorder : p.border, lineWidth: 1))
+    }
+}
+
 extension View {
     func card() -> some View { modifier(CardBackground()) }
+    /// The result banner of a clean or a stop: critical when anything failed.
+    func resultCard(failed: Bool) -> some View { modifier(ResultCardBackground(failed: failed)) }
 }
 
 /// " · " separator in meta lines.

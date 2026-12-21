@@ -100,6 +100,58 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertTrue(FS.exists(wt2 + "/.claude/notes.md"))
     }
 
+    /// With `core.untrackedCache` on, git keeps listing a folder emptied of its agent files
+    /// (`?? .claude/`) and `git worktree remove` refuses it. The emptied folder is removed too, and
+    /// an empty agent folder left from an earlier attempt does not block the next one.
+    func testEmptiedAgentFolderDoesNotBlockRemoval() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try git.git(wt, "config", "core.untrackedCache", "true")
+        try env.mkdir(wt + "/.claude")
+        try env.write(wt + "/.claude/settings.local.json", "{}")
+        _ = try git.git(wt, "status", "--porcelain")   // fills the untracked cache
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .safe, item.reason)
+        let out = env.executor(runner: RecordingRunner()).execute([item], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(wt))
+
+        // A worktree whose `.claude/` is already empty (left by a failed attempt).
+        let wt2 = env.home + "/worktrees/left"
+        try git.git(repo, "worktree", "add", "-q", "-b", "left", wt2, "main")
+        try git.git(wt2, "config", "core.untrackedCache", "true")
+        try env.mkdir(wt2 + "/.claude/sub")
+        try env.write(wt2 + "/.claude/sub/settings.local.json", "{}")
+        _ = try git.git(wt2, "status", "--porcelain")
+        try FileManager.default.removeItem(atPath: wt2 + "/.claude/sub/settings.local.json")
+        let item2 = try scanItem(repo: repo, wt: wt2)
+        XCTAssertEqual(item2.safety, .safe, item2.reason)
+        let out2 = env.executor(runner: RecordingRunner()).execute([item2], trigger: .manual)
+        XCTAssertEqual(out2.first?.result, .done, out2.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(wt2))
+    }
+
+    /// Only folders that hold agent files are emptied, deepest first; a folder with the user's file stays.
+    func testAgentNoiseFoldersAreDeepestFirstAndSkipTheUsersFolders() {
+        let dirs = Executor.agentNoiseFolders(untracked: [".claude/", "notes/", "empty/"], real: ["notes/"],
+                                              noise: [".claude/settings.local.json", ".claude/a/launch.json"],
+                                              in: "/w")
+        XCTAssertEqual(dirs, ["/w/.claude/a", "/w/empty", "/w/.claude"])
+    }
+
+    /// The dry run records an emptied folder instead of removing it.
+    func testDryRunOnlyRecordsEmptiedAgentFolder() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.mkdir(wt + "/.claude")
+        try env.write(wt + "/.claude/settings.local.json", "{}")
+        let item = try scanItem(repo: repo, wt: wt)
+        let ops = RecordingFileOps()
+        let fake = RecordingRunner()
+        fake.fake = { $0.contains("remove") ? ShellResult(out: "", err: "", code: 0) : nil }
+        _ = env.executor(runner: fake, fileOps: ops).execute([item], trigger: .manual)
+        XCTAssertEqual(ops.removed, [wt + "/.claude/settings.local.json", wt + "/.claude"])
+        XCTAssertTrue(FS.exists(wt + "/.claude/settings.local.json"))
+    }
+
     func testDirtyWorktreeFailsAndIsNotRetriedWithForce() throws {
         let (repo, wt) = try git.repoWithWorktree()
         let item = try scanItem(repo: repo, wt: wt)
