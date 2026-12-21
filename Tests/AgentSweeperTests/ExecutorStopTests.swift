@@ -352,11 +352,11 @@ final class ExecutorStopTests: XCTestCase {
         kept.safety = .keep
         var held = try item(3002)
         held.process?.canStop = false
-        held.process?.hint = "Quit and reopen Claude to end its sessions"
+        held.process?.hint = "Close it in Claude to end it"
         let sig = FakeSignaler()
         let out = executor(processes: rechecker(), signaler: sig).execute([kept, held], trigger: .manual)
         XCTAssertEqual(out.map(\.result), [.skipped, .skipped])
-        XCTAssertEqual(out[1].reason, "Quit and reopen Claude to end its sessions")
+        XCTAssertEqual(out[1].reason, "Close it in Claude to end it")
         XCTAssertFalse(sig.touched)
     }
 

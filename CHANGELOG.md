@@ -24,8 +24,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - A dev server or tool run by the `python3` of python.org or Homebrew was never seen as left behind: that Python runs from inside an app bundle, and was taken for an app.
 - Under the Safe filter, a Running page with nothing safe showed its kept sessions as if they were rows that could not be selected.
 - A tool left spinning after its agent exited (for example `ffmpeg` started with `sh -c "… && …"`) was missed when the shell it was started through was still waiting for it. It is now listed to review, and only the tool is stopped.
-
 - Claude Code sessions started by Claude Desktop from its bundled CLI were taken for the app itself: the Sessions & tasks page missed them, and the MCP server each session starts was shown as an extra copy held by the app.
+- A dev server run inside tmux, screen or pm2 could be listed as the tmux, screen or pm2 server itself, so stopping it would have ended everything running there. Only package runners and command shells between a left-over server and launchd now count.
+- Sessions Claude Desktop holds: the hint said to quit and reopen the app, which only brings them back; it now says to close them in the app, and when they are the only rows to review the page summary says so instead of "Nothing to do". Their MCP servers no longer say they stop with their session.
+- Session links: a session whose transcript matched but which Claude Desktop no longer lists (archived) is no longer linked by guessing from its folder; `/private/tmp` and `/tmp` count as one folder; a session name is masked before it is shortened.
 
 ## [1.1.0] - 2026-12-21
 

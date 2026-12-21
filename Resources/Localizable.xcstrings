@@ -962,17 +962,6 @@
         }
       }
     },
-    "Quit and reopen %@ to end its sessions": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Thoát và mở lại %@ để kết thúc các session"
-          }
-        }
-      }
-    },
     "Free up RAM & energy": {
       "extractionState": "manual",
       "localizations": {
@@ -16478,6 +16467,72 @@
           "stringUnit": {
             "state": "translated",
             "value": "Đang chờ app thoát…"
+          }
+        }
+      }
+    },
+    "Close it in %@ to end it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng nó trong %@ để kết thúc"
+          }
+        }
+      }
+    },
+    "1 session to review runs in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 session cần xem lại đang chạy trong %@"
+          }
+        }
+      }
+    },
+    "%@ sessions to review run in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ session cần xem lại đang chạy trong %2$@"
+          }
+        }
+      }
+    },
+    "%@ sessions to review run in apps": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session cần xem lại đang chạy trong các app"
+          }
+        }
+      }
+    },
+    "Only the app can end them: close them there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ app đó kết thúc được chúng: hãy đóng chúng trong app."
+          }
+        }
+      }
+    },
+    "Close them in their app": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đóng chúng trong app của chúng"
           }
         }
       }

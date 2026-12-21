@@ -138,7 +138,7 @@ final class RunningClassifierTests: XCTestCase {
         var expected: [(Int32, RunningGroup, Safety, RunningReason)] = []
         for i in 0..<10 {
             expected.append((1100 + Int32(i), .session, .review, .noActivity(duration: 19 * h, rssBytes: 325 * mb, children: 1)))
-            expected.append((1200 + Int32(i), .mcpServer, .keep, .followsSession))
+            expected.append((1200 + Int32(i), .mcpServer, .keep, .usedByLiveSession))   // its session is held by the app
         }
         expected += [
             (1110, .session, .keep, .startedRecently(age: 0.5 * h)),
@@ -180,7 +180,7 @@ final class RunningClassifierTests: XCTestCase {
         XCTAssertEqual(desktop.heldBy, "Claude")
         XCTAssertFalse(desktop.canStop)
         XCTAssertFalse(desktop.isSelectable)
-        XCTAssertEqual(desktop.hint, "Quit and reopen Claude to end its sessions")
+        XCTAssertEqual(desktop.hint, "Close it in Claude to end it")
         XCTAssertEqual(desktop.cwd, repo)
         XCTAssertEqual(desktop.processCount, 2)
 
@@ -473,6 +473,51 @@ final class RunningReviewTests: XCTestCase {
         XCTAssertEqual(items.first?.reason, .leftRunning(agent: nil, port: 5173, age: 5 * h))
         XCTAssertEqual(items.first?.ports, [5173])
         XCTAssertEqual(items.first?.processCount, 3)
+    }
+
+    func testDevServerUnderTmuxOrPm2IsNeverTheirServer() {
+        let tmux = [
+            proc(800, 1, "tmux new -s dev"),
+            proc(801, 800, "-zsh", cwd: repo, tty: "ttys004"),
+            proc(802, 801, "npm run dev", cwd: repo, tty: "ttys004"),
+            proc(803, 802, "node /Users/me/code/demo-app/node_modules/.bin/vite", cwd: repo, tty: "ttys004"),
+        ]
+        XCTAssertFalse(classify(tmux, ports: [803: [5173]]).contains { [800, 801, 802].contains($0.identity.pid) },
+                       "the tmux server, its shell and npm in a terminal are never a dev server row")
+        let pm2 = [
+            proc(810, 1, "PM2 v5.3.0: God Daemon (/Users/me/.pm2)"),
+            proc(811, 810, "node /Users/me/code/demo-app/server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(pm2, ports: [811: [3000]]).contains { $0.identity.pid == 810 }, "never the process manager")
+        let launcher = [
+            proc(820, 1, "screen -dmS web"),
+            proc(821, 820, "sh -c npm start", cwd: repo),
+            proc(822, 821, "node server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(launcher, ports: [822: [8080]]).contains { $0.identity.pid == 820 }, "never the screen server")
+        let forever = [
+            proc(830, 1, "node /Users/me/.npm-global/lib/node_modules/forever/bin/monitor server.js", cwd: repo),
+            proc(831, 830, "node server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(forever, ports: [831: [3000]]).contains { $0.identity.pid == 830 }, "a node process manager is not a runner")
+        let local = [
+            proc(832, 1, "node /Users/me/code/demo-app/node_modules/.bin/forever server.js", cwd: repo),
+            proc(833, 832, "node server.js", cwd: repo),
+        ]
+        XCTAssertFalse(classify(local, ports: [833: [3000]]).contains { $0.identity.pid == 832 }, "not even from node_modules/.bin")
+    }
+
+    func testLeftOverReloaderAndNodeRunnerAreRows() {
+        let reloader = [
+            proc(840, 1, "python3 manage.py runserver", cwd: repo),
+            proc(841, 840, "python3 manage.py runserver", cwd: repo),
+        ]
+        XCTAssertEqual(classify(reloader, ports: [841: [8000]]).map(\.identity.pid), [840], "the reloader is the orphan")
+        let npm = [
+            proc(850, 1, "node /usr/local/lib/node_modules/npm/bin/npm-cli.js run dev", cwd: repo),
+            proc(851, 850, "node /Users/me/code/demo-app/node_modules/.bin/vite", cwd: repo),
+        ]
+        XCTAssertEqual(classify(npm, ports: [851: [5173]]).map(\.identity.pid), [850])
     }
 
     func testSessionBelowAnMCPServerKeepsItsOwnRows() throws {

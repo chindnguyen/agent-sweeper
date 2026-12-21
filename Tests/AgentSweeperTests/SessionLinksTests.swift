@@ -64,6 +64,30 @@ final class SessionLinksTests: XCTestCase {
                       "two processes in the folder: no link")
     }
 
+    /// A transcript matched but Desktop does not list it (archived): no link, not a guess by folder.
+    func testMatchedTranscriptNotListedGetsNoFolderGuess() {
+        let cwd = "/Users/me/code/demo-app"
+        var row = session(heldBy: "Claude", id: "11111111-1111-4111-8111-111111111111")
+        row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 1_000))
+        row.transcriptMatched = true
+        let active = DesktopSession(id: desktopID, title: "Another session", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 5_000))
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active]))[0].openLink)
+        row.transcriptMatched = false
+        XCTAssertNotNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": active]))[0].openLink,
+                        "an id from --resume only: the folder still decides")
+    }
+
+    func testFolderSpellingsCompareEqual() {
+        XCTAssertEqual(SessionLinks.folderKey("/private/tmp/demo-app/"), "/tmp/demo-app")
+        XCTAssertEqual(SessionLinks.folderKey("/private/var/folders/x"), "/var/folders/x")
+        XCTAssertEqual(SessionLinks.folderKey("/private/tmpx"), "/private/tmpx")
+        XCTAssertEqual(SessionLinks.folderKey("/"), "/")
+        let desktop = FakeDesktop(sessions: [cli: DesktopSession(id: desktopID, title: "Fix", cwd: "/private/tmp/demo-app")])
+        var row = session(heldBy: "Claude", id: cli)
+        row.cwd = "/tmp/demo-app"
+        XCTAssertNotNil(SessionLinks.resolve(row, desktop: desktop), "the same folder through /private")
+    }
+
     /// Desktop reopened the session later (not at its own launch): its file was written then, while
     /// `lastActivityAt` stayed days old.
     func testSessionReopenedLaterMatchesByItsFileWrite() {

@@ -65,11 +65,15 @@ enum PageSummaryBuilder {
         // quitting their app clears them, so the header says that instead of "Nothing to do".
         let hinted = c.isRunning
             ? items.filter { $0.safety == .review && !$0.isSelectable && $0.process?.reason.kind == "extraCopies" } : []
+        // Sessions an app holds, to review but with no stop: only that app can close them.
+        let heldSessions = c.isRunning
+            ? items.filter { $0.safety == .review && !$0.isSelectable && $0.process?.group == .session && $0.process?.heldBy != nil } : []
 
         let button: PageSummary.Action?
         if !safe.isEmpty { button = .selectSafe(safe.count) }
         else if !review.isEmpty { button = .review(review.count) }
         else if !hinted.isEmpty { button = .review(hinted.count) }
+        else if !heldSessions.isEmpty { button = .review(heldSessions.count) }
         else if !kept.isEmpty { button = .showKept(kept.count) }
         else { button = nil }
 
@@ -79,6 +83,10 @@ enum PageSummaryBuilder {
             return .ready(PageSummary(problem: copiesProblem(hinted, apps: apps),
                                       gain: quitGain(hinted, now: now), action: quitAction(hinted),
                                       button: reopen ? .quitAndReopen(app: apps[0]) : button))
+        }
+        if safe.isEmpty, review.isEmpty, !heldSessions.isEmpty {
+            return .ready(PageSummary(problem: heldSessionsProblem(heldSessions, apps: holders(heldSessions)), gain: nil,
+                                      action: .init(title: L("Close them in their app"), detail: nil), button: button))
         }
         return .ready(PageSummary(problem: problem(c, items: items),
                                   gain: gain(c, safe: safe, review: review, history: history, now: now),
@@ -103,6 +111,18 @@ enum PageSummaryBuilder {
             title = n == 1 ? L("1 server has extra copies held by an app") : L("\(n) servers have extra copies held by apps")
         }
         return .init(title: title, detail: L("Everything else is in use."))
+    }
+
+    /// "The problem" when the only rows to review are sessions an app holds.
+    static func heldSessionsProblem(_ rows: [CleanItem], apps: [String]) -> PageSummary.Column {
+        let n = rows.count
+        let title: String
+        if apps.count == 1 {
+            title = n == 1 ? L("1 session to review runs in \(apps[0])") : L("\(n) sessions to review run in \(apps[0])")
+        } else {
+            title = L("\(n) sessions to review run in apps")
+        }
+        return .init(title: title, detail: L("Only the app can end them: close them there."))
     }
 
     /// "What you get" when the only rows to review are held by an app.

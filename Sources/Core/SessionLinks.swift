@@ -75,7 +75,7 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
     func sessions(cwd: String) -> [DesktopSession] {
         lock.lock(); defer { lock.unlock() }
         if builtAt.map({ Date().timeIntervalSince($0) >= relist }) ?? true { rebuild() }
-        return byCwd[cwd] ?? []
+        return byCwd[SessionLinks.folderKey(cwd)] ?? []
     }
 
     private func rebuild() {
@@ -116,7 +116,7 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
             map[cli] = (entry.modified, s)
         }
         byCLI = map.mapValues(\.1)
-        byCwd = Dictionary(grouping: byCLI.values.filter { $0.cwd != nil }, by: { $0.cwd! })
+        byCwd = Dictionary(grouping: byCLI.values.filter { $0.cwd != nil }, by: { SessionLinks.folderKey($0.cwd!) })
     }
 
     private static func folders(_ path: String) -> [String] {
@@ -140,7 +140,8 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
               let id = obj["sessionId"] as? String, SessionLinks.isDesktopID(id),
               let cli = obj["cliSessionId"] as? String, UUID(uuidString: cli) != nil else { return nil }
         if (obj["isArchived"] as? Bool) == true { return nil }
-        let title = (obj["title"] as? String).map { SecretMasker.mask(String($0.trimmingCharacters(in: .whitespacesAndNewlines).prefix(120))) }
+        // Masked whole, then cut: a cut first could leave half a token that the masker no longer knows.
+        let title = (obj["title"] as? String).map { String(SecretMasker.mask($0.trimmingCharacters(in: .whitespacesAndNewlines)).prefix(120)) }
         let cwd = (obj["cwd"] as? String).flatMap { $0.hasPrefix("/") ? $0 : nil }
         return (cli.lowercased(), DesktopSession(id: id, title: title?.isEmpty == false ? title : nil, cwd: cwd,
                                                  lastActivity: date(obj["lastActivityAt"])))
@@ -170,6 +171,17 @@ enum SessionLinks {
         id.range(of: "^local_[A-Za-z0-9-]{1,64}$", options: .regularExpression) != nil
     }
 
+    /// One spelling per folder, so `/tmp/x` and `/private/tmp/x` (macOS links /tmp, /var and /etc into
+    /// /private) or a trailing slash compare equal. Other symlinks are not followed.
+    static func folderKey(_ path: String) -> String {
+        var p = path
+        while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+        for top in ["/tmp", "/var", "/etc"] where p == "/private" + top || p.hasPrefix("/private" + top + "/") {
+            return String(p.dropFirst("/private".count))
+        }
+        return p
+    }
+
     /// Editors whose Claude Code extension opens a session from a link: app name → URL scheme. VS Code
     /// is left out until its route is checked (and "VS Code" also names Insiders, which has another scheme).
     static let editorSchemes: [String: String] = ["Cursor": "cursor"]
@@ -182,7 +194,7 @@ enum SessionLinks {
         if app == "Claude" {
             // A transcript matched to the wrong process would name and open another session: the
             // folders must agree too.
-            guard let s = desktop?.session(cliSessionID: id), isDesktopID(s.id), s.cwd == nil || s.cwd == item.cwd else { return nil }
+            guard let s = desktop?.session(cliSessionID: id), isDesktopID(s.id), s.cwd == nil || item.cwd.map(folderKey) == folderKey(s.cwd!) else { return nil }
             return (SessionLink(url: "claude://code/continue?session=" + s.id, app: app), s.title)
         }
         if let scheme = editorSchemes[app] {
@@ -211,8 +223,10 @@ enum SessionLinks {
         let open = out.indices.filter {
             out[$0].group == .session && out[$0].agent == "Claude Code" && out[$0].heldBy == "Claude"
                 && out[$0].openLink == nil && out[$0].cwd != nil
+                // A matched transcript that Desktop does not list (archived, removed) means no link.
+                && out[$0].transcriptMatched != true
         }
-        for (cwd, members) in Dictionary(grouping: open, by: { out[$0].cwd! }) where members.count == 1 {
+        for (cwd, members) in Dictionary(grouping: open, by: { folderKey(out[$0].cwd!) }) where members.count == 1 {
             let i = members[0]
             let start = out[i].identity.start
             let all = desktop.sessions(cwd: cwd).filter { s in

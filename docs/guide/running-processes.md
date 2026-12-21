@@ -13,12 +13,12 @@ The sidebar group **Free up RAM & energy** shows the memory held by what agents 
 
 - **Sessions & tasks**: agent sessions and the commands they started, grouped by session.
 - **MCP servers**: tool servers agents started, often one copy per session.
-- **Dev servers**: servers an agent left listening on a port.
+- **Dev servers**: servers an agent left listening on a port. A server you left running yourself inside tmux, screen or pm2 is not listed.
 - **Docker**: Compose and Supabase stacks tied to your projects. Docker is asked only when you open this page or click Refresh on it, never in the background, so the app does not keep a resting Docker awake.
 
 Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds; the time of the last read shows next to **Refresh**.
 
-A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link.
+A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link. A session an app holds cannot be stopped from here: close it in that app. Quitting the app would only reopen it.
 
 A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell, so the shell may then run whatever came after the tool in its command.
 
@@ -26,7 +26,7 @@ An MCP server a session started says which session uses it (its folder), and is 
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then has a **Quit and reopen** button: after you confirm, the app quits as with ⌘Q and opens again. Its chats and sessions come back, but a task a session is doing at that moment is interrupted. If the app does not quit within 30 seconds (for example it asks you first and you cancel), it is not reopened. The button is offered for Claude, Cursor and Windsurf; for another app, quit and reopen it yourself.
 
-An MCP server that an idle session started is kept, marked **With session**: it stops when you stop that session on Sessions & tasks.
+An MCP server that an idle session started is kept, marked **With session**: it stops when you stop that session on Sessions & tasks. When the session runs in an app such as Claude Desktop, which this page cannot stop, the server is kept as in use.
 
 ## Overview and menu bar
 

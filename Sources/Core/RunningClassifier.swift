@@ -142,6 +142,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var sessionPlace: String? = nil
     /// Sessions: the agent's id of the session (its transcript's name, or the id it was resumed with).
     var agentSessionID: String? = nil
+    /// Sessions: `agentSessionID` is the name of a transcript matched to the process (not only `--resume`).
+    var transcriptMatched: Bool? = nil
     /// Sessions: the session's name in its app (Claude Desktop's title), when known.
     var sessionName: String? = nil
     /// Sessions: a link that opens the session in the app that holds it (SPEC §15.2 a).
@@ -462,6 +464,27 @@ enum RunningClassifier {
         return isBundled(head)
     }
 
+    /// Programs that sit between a left-over dev server and launchd (`npm run dev` → `sh -c vite` → `node`).
+    /// `node` counts only when it runs one of these (a package manager's own script); any other node
+    /// script could be the user's process manager (`forever`).
+    static let devRunners: Set<String> = ["npm", "npx", "pnpm", "yarn", "bun", "bunx", "deno", "turbo",
+                                          "concurrently", "nodemon", "env", "uv", "uvx", "go", "cargo"]
+
+    static func isDevRunner(_ args: String) -> Bool {
+        let words = commandWords(args)
+        let name = ProcessTable.executableName(args).lowercased()
+        if devRunners.contains(name) { return true }
+        guard name == "node", let script = words.dropFirst().first(where: { !$0.hasPrefix("-") }) else { return false }
+        let base = ((script as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased()
+        return nodeRunnerScripts.contains(base)
+    }
+
+    /// Scripts `node` runs that are package managers or dev tools, never process managers (`forever`,
+    /// `pm2-runtime`, even from `node_modules/.bin`).
+    static let nodeRunnerScripts: Set<String> = ["npm-cli", "npx-cli", "npm", "npx", "pnpm", "pnpx", "yarn", "yarnpkg",
+                                                 "turbo", "concurrently", "nodemon", "bun", "bunx", "next", "vite",
+                                                 "nuxt", "astro", "webpack", "tsx", "ts-node"]
+
     static let launchers: Set<String> = ["node", "npx", "npm", "exec", "uvx", "uv", "run", "tool", "python", "python3",
                                          "bun", "bunx", "deno", "pnpm", "dlx", "yarn", "pipx", "env"]
 
@@ -615,6 +638,7 @@ enum RunningClassifier {
                 // The transcript first: after /clear the session writes to a new one, not the resumed id.
                 item.agentSessionID = transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
                     ?? RunningClassifier.resumeID(p.args)
+                item.transcriptMatched = transcriptPath[pid] != nil
                 sessionItems[pid] = item
                 items.append(item)
             }
@@ -662,7 +686,8 @@ enum RunningClassifier {
                     item.sessionPlace = session.cwd.map { ($0 as NSString).lastPathComponent }.flatMap { $0.isEmpty || $0 == "/" ? nil : $0 }
                     item.canStop = false
                     // Nothing to do on this row: it goes when its session is stopped (Sessions & tasks).
-                    if session.safety == .review { item.safety = .keep; item.reason = .followsSession }
+                    // A session its app holds cannot be stopped here, so its servers do not "stop with" it.
+                    if session.safety == .review && session.canStop { item.safety = .keep; item.reason = .followsSession }
                     else { item.safety = .keep; item.reason = .usedByLiveSession }
                 case .app(let app):
                     item.agent = app
@@ -709,10 +734,11 @@ enum RunningClassifier {
                       !snap.chain(from: pid).dropFirst().contains(where: { listening.contains($0.pid) }) else { continue }
                 var o = owner(of: pid)
                 var p = listener
-                if case .unrelated = o, let top = snap.chain(from: pid).last, top.pid != pid, let topProc = procs[top.pid],
-                   !excluded.contains(top.pid), isOrphan(topProc) {
+                if case .unrelated = o, let top = orphanedLaunchers(above: listener)?.last, let topProc = procs[top.pid],
+                   !excluded.contains(top.pid) {
                     // `npm run dev` left behind: npm (or its shell) is the orphan, its child listens. The
-                    // row is the orphan, with the listener in its tree.
+                    // row is the orphan, with the listener in its tree. Only through launchers and command
+                    // shells: a tmux or screen server, a process manager or a login shell is never the row.
                     o = .orphan
                     p = topProc
                 }
@@ -869,7 +895,8 @@ enum RunningClassifier {
             item.agent = agent
             item.heldBy = app
             item.canStop = app == nil
-            if let app { item.hint = L("Quit and reopen \(app) to end its sessions") }
+            // Quitting the app does not end them: it opens its sessions again. Only the app closes one.
+            if let app { item.hint = L("Close it in \(app) to end it") }
             let idle = TimeInterval(settings.idleHours) * 3600
             let children = item.processCount - 1
 
@@ -941,6 +968,27 @@ enum RunningClassifier {
             guard let spin = ledger.cpuShare(p, now: now, window: ActivityLedger.orphanSpinWindow, lifetime: false),
                   spin.share >= ActivityLedger.spinShare else { return nil }
             return (spin.over, place)
+        }
+
+        /// The processes between a listener and launchd, when every one of them is a package runner
+        /// (`npm`, `pnpm`, `node`…) or a shell that runs a command, of the current user with no terminal, and
+        /// the topmost is an orphan (SPEC §15.1); nil otherwise. A terminal multiplexer (tmux, screen), a
+        /// process manager (pm2) or an interactive or login shell stops it: the user started those.
+        func orphanedLaunchers(above p: RunningProcess) -> [RunningProcess]? {
+            var out: [RunningProcess] = []
+            var cur = snap.processes[p.ppid]
+            while let q = cur, out.count < 6 {
+                guard q.uid == snap.uid, q.tty == nil else { return nil }
+                let name = q.executableName
+                let commandShell = RunningClassifier.shells.contains(name) && !name.hasPrefix("-") && RunningClassifier.runsCommand(q.args)
+                // A reloader runs the same command as its child (`python manage.py runserver`, `flask run`).
+                let reloader = RunningClassifier.commandWords(q.args) == RunningClassifier.commandWords(p.args)
+                guard commandShell || reloader || RunningClassifier.isDevRunner(q.args) else { return nil }
+                out.append(q)
+                if isOrphan(q) { return out }
+                cur = snap.processes[q.ppid]
+            }
+            return nil
         }
 
         /// The shells between `p` and launchd, when every one of them is a shell of the current user with
