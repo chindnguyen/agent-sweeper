@@ -121,7 +121,10 @@ final class SweeperStore: ObservableObject {
     let provider: ScanProvider
     var now: () -> Date
 
-    @Published var route: Route = .overview
+    @Published var route: Route = .overview {
+        // A row waiting to be shown belongs to its page: leaving that page drops it.
+        didSet { if let t = scrollTarget, route != .category(t.category) { scrollTarget = nil } }
+    }
 
     /// The Settings popup over the main window (DESIGN §4). Changes save at once; the rescans they
     /// need run when it closes (`onSettingsClosed`).
@@ -308,6 +311,7 @@ final class SweeperStore: ObservableObject {
     /// Shows an item: every filter off, its group open with all its rows, its detail open, the page
     /// scrolled to it and the row highlighted for a few seconds.
     func focus(itemID: String, in c: Category) {
+        guard isEnabled(c) else { return }   // an off category is never scanned: nothing to show
         update(c) { p in
             p.detail = itemID
             p.filter = .all
@@ -315,7 +319,8 @@ final class SweeperStore: ObservableObject {
         let title = (growth.growers + growth.recent).first { $0.itemID == itemID }?.title
             ?? scan(c).items.first { $0.id == itemID }?.title ?? ""
         scrollTarget = ScrollTarget(category: c, itemID: itemID, title: title)
-        reveal(itemID: itemID, in: c)
+        // Not listed yet (its scan is running): the page reveals it when the scan lists it.
+        if scan(c).items.contains(where: { $0.id == itemID }) { reveal(itemID: itemID, in: c) }
     }
 
     /// Opens the item's group with all its rows and highlights the row. Run again by the page when it
@@ -328,10 +333,14 @@ final class SweeperStore: ObservableObject {
             }
         }
         highlighted = itemID
+        highlightToken += 1
+        let token = highlightToken
+        // Only the latest reveal clears it, so a second reveal gets its full few seconds.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
-            if self?.highlighted == itemID { self?.highlighted = nil }
+            if self?.highlightToken == token { self?.highlighted = nil }
         }
     }
+    private var highlightToken = 0
 
     /// Row the category page scrolls to once it is on screen (set by `focus`, cleared by the page).
     struct ScrollTarget: Equatable {
