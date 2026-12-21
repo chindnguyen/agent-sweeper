@@ -235,7 +235,7 @@ final class RunningClassifierTests: XCTestCase {
         let app = "/Applications/Claude.app/Contents"
         var rows = [proc(1, 0, "/sbin/launchd", uid: 0), proc(10, 1, app + "/MacOS/Claude")]
         for i: Int32 in 0..<3 {
-            rows.append(proc(20 + i, 10, app + "/Helpers/disclaimer --pgroup -- " + cli))
+            rows.append(proc(20 + i, 10, app + "/Helpers/disclaimer --pgroup -- " + cli, age: h))
             rows.append(proc(30 + i, 20 + i, cli, age: h, cwd: repo, pgid: 20 + i))
             rows.append(proc(40 + i, 30 + i, "uv tool uvx sample-mcp-proxy --region x", age: h, pgid: 20 + i))
         }
@@ -249,6 +249,8 @@ final class RunningClassifierTests: XCTestCase {
         let sessions = items.filter { $0.group == .session }
         XCTAssertEqual(Set(sessions.map(\.identity.pid)), [30, 31, 32])
         XCTAssertTrue(sessions.allSatisfy { $0.heldBy == "Claude" && !$0.canStop && $0.groupScope })
+        let appStart = try XCTUnwrap(rows.first { $0.pid == 10 }).start
+        XCTAssertTrue(sessions.allSatisfy { $0.heldBySince == appStart }, "the app's own start, not its helper's")
         let servers = items.filter { $0.group == .mcpServer }
         XCTAssertEqual(servers.count, 3, "one per session")
         XCTAssertTrue(servers.allSatisfy { $0.reason == .usedByLiveSession && $0.sessionID != nil && $0.copies == 3 })

@@ -146,6 +146,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var sessionName: String? = nil
     /// Sessions: a link that opens the session in the app that holds it (SPEC §15.2 a).
     var openLink: SessionLink? = nil
+    /// Sessions held by an app: when that app's process started (Desktop reopens its sessions at launch).
+    var heldBySince: Date? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -606,6 +608,8 @@ enum RunningClassifier {
                 let holder = heldBy(pid, apps: apps)
                 var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
                 item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
+                // The app's main process, the topmost app ancestor (not the per-session `disclaimer` helper).
+                if holder != nil { item.heldBySince = snap.chain(from: pid).dropFirst().last { apps[$0.pid] != nil }?.start }
                 // SPEC §15.2 a: the agent's own id of the session, for a link that opens it in its app.
                 // The transcript first: after /clear the session writes to a new one, not the resumed id.
                 item.agentSessionID = transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }

@@ -64,6 +64,28 @@ final class SessionLinksTests: XCTestCase {
                       "two processes in the folder: no link")
     }
 
+    /// Desktop reopens its sessions at launch: none was active since the process started.
+    func testReopenedDesktopSessionMatchesByFolder() {
+        let cwd = "/Users/me/code/demo-app"
+        var row = session(heldBy: "Claude", id: nil)
+        row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 100_000))
+        row.heldBySince = Date(timeIntervalSince1970: 99_950)
+        let last = DesktopSession(id: desktopID, title: "Fix the login form", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 90_000))
+        let older = DesktopSession(id: "local_old", title: "Old", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 10))
+        XCTAssertEqual(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": last]))[0].openLink?.url,
+                       "claude://code/continue?session=" + desktopID, "the folder's only Desktop session")
+        XCTAssertEqual(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": last, "b": older]))[0].sessionName,
+                       "Fix the login form", "the most recently active one")
+        var tie = last
+        tie.id = "local_two"
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": last, "c": tie]))[0].openLink,
+                     "two equally recent: no link")
+        var later = row
+        later.heldBySince = Date(timeIntervalSince1970: 50_000)
+        XCTAssertNil(SessionLinks.annotate([later], desktop: FakeDesktop(sessions: ["a": last]))[0].openLink,
+                     "started long after Desktop: not a reopened session, so no guess")
+    }
+
     func testEditorAndTerminalSessions() throws {
         let cursor = try XCTUnwrap(SessionLinks.resolve(session(heldBy: "Cursor", id: cli), desktop: nil))
         XCTAssertEqual(cursor.link, SessionLink(url: "cursor://anthropic.claude-code/open?session=" + cli, app: "Cursor"))
@@ -95,6 +117,12 @@ final class SessionLinksTests: XCTestCase {
                                         "title": "Use token=abc123 here"])
         try write("local_archived.json", ["sessionId": "local_archived", "cliSessionId": "22222222-2222-4222-8222-222222222222",
                                           "isArchived": true])
+        // Desktop keeps the messages in the file too: a few hundred KB is common.
+        try write("local_big.json", ["sessionId": "local_big", "cliSessionId": "55555555-5555-4555-8555-555555555555",
+                                     "messages": String(repeating: "x", count: 600_000)])
+        try write("local_stale.json", ["sessionId": "local_stale", "cliSessionId": "66666666-6666-4666-8666-666666666666"])
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-40 * 24 * 3600)],
+                                              ofItemAtPath: dir + "/local_stale.json")
         try write("notes.json", ["sessionId": "local_other", "cliSessionId": "33333333-3333-4333-8333-333333333333"])
         let index = ClaudeDesktopSessionIndex(root: root)
         XCTAssertEqual(index.session(cliSessionID: cli.uppercased()),
@@ -103,6 +131,8 @@ final class SessionLinksTests: XCTestCase {
         XCTAssertFalse(index.session(cliSessionID: "44444444-4444-4444-8444-444444444444")?.title?.contains("abc123") ?? true,
                        "titles are masked like command lines")
         XCTAssertNil(index.session(cliSessionID: "22222222-2222-4222-8222-222222222222"), "archived")
+        XCTAssertEqual(index.session(cliSessionID: "55555555-5555-4555-8555-555555555555")?.id, "local_big")
+        XCTAssertNil(index.session(cliSessionID: "66666666-6666-4666-8666-666666666666"), "not written for 30 days")
         XCTAssertNil(index.session(cliSessionID: "33333333-3333-4333-8333-333333333333"), "not a session file name")
         XCTAssertNil(ClaudeDesktopSessionIndex(root: root + "/missing").session(cliSessionID: cli))
     }
