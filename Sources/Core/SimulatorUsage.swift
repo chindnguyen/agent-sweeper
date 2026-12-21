@@ -26,12 +26,21 @@ struct SimulatorRunningApp: Codable, Hashable {
     var repoPath: String? = nil
 }
 
-/// Live state of a simulator, read at scan time. Never used to decide safety (SPEC §5.2: Booted is
-/// always `keep`); it is shown to the user and gates the Shut down confirmation.
+/// What the scan read about a simulator: its live state, runtime and installed apps. Never used to
+/// decide safety (SPEC §5.2: Booted is always `keep`); it is shown to the user and gates the Shut down
+/// and Erase confirmations.
 struct SimulatorUsage: Codable, Hashable {
     var booted: Bool
+    /// simctl's `state` ("Shutdown", "Booted", "Booting", "Shutting Down"…); nil when not read.
+    var state: String? = nil
     var clients: [SimulatorClient] = []
     var apps: [SimulatorRunningApp] = []
+    /// The runtime, as people read it ("iOS 26.1"); nil when not read (sample data).
+    var runtime: String? = nil
+    /// simctl's `isAvailable` (false: the runtime is missing or not mounted); nil when not read.
+    var isAvailable: Bool? = nil
+    /// Names of the apps installed in it (test runners left out); nil when not read.
+    var installed: [String]? = nil
 
     /// Running, and no tool holds it: the case worth shutting down.
     var isUnheld: Bool { booted && clients.isEmpty }

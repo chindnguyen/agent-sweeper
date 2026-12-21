@@ -191,7 +191,8 @@ final class SampleScanProvider: ScanProvider {
             let item = CleanItem(id: udid, category: cat, title: s.0,
                                  path: "\(home)/Library/Developer/CoreSimulator/Devices/\(udid)",
                                  repoPath: repo("demo-app"), safety: .review, reason: reason, bytes: s.1,
-                                 lastUsed: daysAgo(s.2), action: .simctlDelete(udid: udid))
+                                 lastUsed: daysAgo(s.2), action: .simctlDelete(udid: udid),
+                                 simulator: SimulatorUsage(booted: false, runtime: runtime, isAvailable: true, installed: ["DemoBudget"]))
             items.append(item)
             details[udid] = "\(runtime) · \(installed) · \(s.4 ?? task)"
         }
@@ -199,24 +200,29 @@ final class SampleScanProvider: ScanProvider {
                         "iPad Air 11-inch (M3)", "iPad mini (A17 Pro)", "iPhone 16", "iPhone 16 Plus", "iPhone 16 Pro",
                         "iPhone 16 Pro Max", "iPhone SE (3rd generation)", "iPad (A16)", "iPad Pro 11-inch (M5)",
                         "Apple Watch Series 11 (46mm)", "Apple Watch Ultra 3", "Apple TV 4K (3rd generation)",
-                        "Apple Vision Pro", "iPhone 15", "iPhone 15 Pro", "iPad Air 13-inch (M3)"]
+                        "Apple Vision Pro", "iPhone 15", "iPhone 15 Pro", "iPad (A16)"]
         let ksizes = spread(70_000 * MB, defaults.count, seed: 3)
         for (i, name) in defaults.enumerated() {
             let udid = String(format: "%08X-0000-4000-8000-%012X", 0xC000_0000 + i * 104_729, i * 7_777_777)
             // Two running devices: one held by Claude's simulator panel and a test run, one nobody holds.
             let booted = i < 2
             let reason = booted ? L("Running") : L("Xcode default device")
-            let usage: SimulatorUsage = i == 0
+            // The last one is a second iPad (A16) on an older runtime: Xcode makes one set per runtime.
+            let runtime = name.hasPrefix("Apple Watch") ? "watchOS 27.0" : name.hasPrefix("Apple TV") ? "tvOS 27.0"
+                : name.hasPrefix("Apple Vision") ? "visionOS 27.0" : i == defaults.count - 1 ? "iOS 26.4" : "iOS 27.0"
+            var usage: SimulatorUsage = i == 0
                 ? SimulatorUsage(booted: true,
                                  clients: [SimulatorClient(name: "Claude", recognized: true, pids: [52048]),
                                            SimulatorClient(name: "xcodebuild test (Claude Code)", recognized: true, pids: [60011])],
                                  apps: [SimulatorRunningApp(name: "DemoBudget", bundleID: "com.example.demobudget", repoPath: repo("demo-app"))])
                 : SimulatorUsage(booted: booted)
+            usage.runtime = runtime
+            usage.isAvailable = true
+            usage.installed = []
             items.append(CleanItem(id: udid, category: cat, title: name,
                                    path: "\(home)/Library/Developer/CoreSimulator/Devices/\(udid)",
-                                   repoPath: nil, safety: .keep, reason: reason, bytes: ksizes[i],
+                                   repoPath: nil, safety: .keep, reason: reason, bytes: i == 2 ? 25_100 * MB : ksizes[i],
                                    lastUsed: daysAgo(Double(i % 12)), action: nil, simulator: usage))
-            let runtime = name.hasPrefix("Apple Watch") ? "watchOS 27.0" : name.hasPrefix("Apple TV") ? "tvOS 27.0" : name.hasPrefix("Apple Vision") ? "visionOS 27.0" : "iOS 27.0"
             details[udid] = runtime + " · " + (SimulatorUsageCopy.line(usage) ?? reason)
         }
         return CategoryScan(category: cat, items: items, repos: Self.repos,

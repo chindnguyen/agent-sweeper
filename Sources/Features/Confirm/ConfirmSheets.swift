@@ -258,6 +258,7 @@ struct SimulatorConfirmView: View {
     }
 
     private func runtime(_ item: CleanItem, _ details: [String: String]) -> String? {
+        if let r = item.simulator?.runtime { return r }
         guard let first = details[item.id]?.components(separatedBy: " · ").first else { return nil }
         return ["iOS ", "watchOS ", "tvOS ", "visionOS "].contains(where: first.hasPrefix) ? first : nil
     }

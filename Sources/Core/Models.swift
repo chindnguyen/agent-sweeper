@@ -79,6 +79,10 @@ enum CleanAction: Codable, Hashable {
     /// `xcrun simctl shutdown udid`: stops a running simulator, deletes nothing (boot it again to undo).
     /// Manual only, never on a scanned item's `action`: the UI builds it for a Booted row.
     case simctlShutdown(udid: String)
+    /// `xcrun simctl erase udid`: deletes the apps and data inside a simulator that is not running and
+    /// keeps the device (same name, runtime and UDID). Not recoverable. Manual only, never on a scanned
+    /// item's `action`: the detail panel builds it ("Erase data…"), for kept rows too (SPEC §5.2).
+    case simctlErase(udid: String)
     /// SPEC §15.3: `SIGTERM` to one process, or to the session's own process group; the Executor waits
     /// 10 s and reports "Still running" if it did not end. Manual only. Deletes nothing on disk.
     case processTerminate(pid: Int32, start: Date, scope: ProcessScope)
@@ -88,7 +92,7 @@ enum CleanAction: Codable, Hashable {
     case dockerStop(ids: [String], socket: String)
 
     enum Kind: String, Codable {
-        case trash, delete, gitWorktreeRemove, gitWorktreePrune, simctlDelete, simctlShutdown
+        case trash, delete, gitWorktreeRemove, gitWorktreePrune, simctlDelete, simctlShutdown, simctlErase
         case processTerminate, processKill, dockerStop
     }
 
@@ -104,6 +108,7 @@ enum CleanAction: Codable, Hashable {
         case .gitWorktreePrune: return .gitWorktreePrune
         case .simctlDelete: return .simctlDelete
         case .simctlShutdown: return .simctlShutdown
+        case .simctlErase: return .simctlErase
         case .processTerminate: return .processTerminate
         case .processKill: return .processKill
         case .dockerStop: return .dockerStop
@@ -116,7 +121,7 @@ enum CleanAction: Codable, Hashable {
         case .trash(let p), .delete(let p): return p
         case .gitWorktreeRemove(let repo, let path, _): return [path, repo]
         case .gitWorktreePrune(let repo, _): return [repo]
-        case .simctlDelete, .simctlShutdown: return []
+        case .simctlDelete, .simctlShutdown, .simctlErase: return []
         case .processTerminate, .processKill, .dockerStop: return []
         }
     }
@@ -165,8 +170,10 @@ struct CleanItem: Identifiable, Hashable, Codable {
     /// Running processes only: a Docker stack (SPEC §15.2 e).
     var docker: DockerStackInfo? = nil
 
-    /// Selectable for a clean. A shutdown is not a clean: it never goes through the selection.
-    var isSelectable: Bool { safety.isSelectable && action != nil && action?.kind != .simctlShutdown }
+    /// Selectable for a clean. A shutdown or an erase is not a clean: it never goes through the selection.
+    var isSelectable: Bool {
+        safety.isSelectable && action != nil && action?.kind != .simctlShutdown && action?.kind != .simctlErase
+    }
 
     /// A Booted simulator: the row offers "Shut down…".
     var canShutDown: Bool { category == .simulators && simulator?.booted == true && UUID(uuidString: id) != nil }
@@ -177,6 +184,30 @@ struct CleanItem: Identifiable, Hashable, Codable {
         var r = self
         r.action = .simctlShutdown(udid: id)
         return r
+    }
+
+    /// A simulator that is not running and whose runtime is installed: the detail panel offers
+    /// "Erase data…" (SPEC §5.2). Any safety, `keep` included: an erase keeps the device.
+    var canErase: Bool {
+        guard category == .simulators, UUID(uuidString: id) != nil, let u = simulator else { return false }
+        // Only a device at rest: not Booted, nor Booting / Shutting Down / Creating.
+        return !u.booted && (u.state == nil || u.state == "Shutdown") && u.runtime != nil && u.isAvailable != false
+    }
+
+    /// The request the Executor runs for "Erase data…": the item as scanned, with the erase action.
+    func eraseRequest() -> CleanItem? {
+        guard canErase else { return nil }
+        var r = self
+        r.action = .simctlErase(udid: id)
+        return r
+    }
+
+    /// SPEC §5.2: a kept simulator from this size up shows a "Large" hint (erasing its data gets the
+    /// space back without deleting the device).
+    static let largeSimulatorBytes: Int64 = 5_000_000_000
+
+    var isLargeKeptSimulator: Bool {
+        category == .simulators && safety == .keep && (bytes ?? 0) >= Self.largeSimulatorBytes
     }
 }
 

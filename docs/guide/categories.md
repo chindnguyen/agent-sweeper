@@ -22,7 +22,10 @@ Linked worktrees of the repos in your project folders (the folder itself and one
 - **Kept**: running simulators, and Xcode's default devices you used recently.
 - **Safe**: simulators whose iOS runtime was removed.
 - **To review**: simulators with a task-style name (a sign an agent made it), and default devices unused for **30 days**.
+- Each row starts with the simulator's runtime, such as iOS 26.1. Xcode creates one set of default devices per runtime, so the same name can appear more than once: those rows get a **×2** badge, and its tooltip tells you whether they differ by runtime or are real duplicates. Each one is a separate simulator with its own size, counted once.
+- A kept simulator of **5 GB** or more gets a **Large** badge.
 - For a running simulator, the app shows which tool holds it (Claude, Claude Code, Codex, Cursor, Xcode, `xcodebuild test`…) and which app runs on it. You can shut one down by hand with **Shut down…**.
+- **Erase data…** (open a row) empties a simulator that is not running: the apps installed in it and their data are deleted, and the device stays, with the same name, runtime and UDID. It works on kept simulators too, so you can get the space back from a device you still use. It cannot be undone and asks for an extra confirmation. It never runs automatically.
 - Deleting a simulator cannot be undone and always asks for an extra confirmation.
 
 ## Caches and downloads

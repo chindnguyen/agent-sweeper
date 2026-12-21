@@ -24,6 +24,36 @@ enum SimulatorUsageCopy {
         if !u.apps.isEmpty { parts.append(L("running \(apps(u))")) }
         return parts.joined(separator: " · ")
     }
+
+    /// Second line of a simulator row: the runtime first, then the live state or the reason
+    /// ("iOS 26.1 · Xcode default device · installed DemoBudget"). nil for other categories.
+    static func rowLine(_ item: CleanItem) -> String? {
+        guard item.category == .simulators, let u = item.simulator else { return nil }
+        guard let runtime = u.runtime else { return line(u) }
+        return runtime + " · " + (line(u) ?? item.reason)
+    }
+
+    /// The simulators named like `item`, itself included, sorted by runtime then UDID. Xcode makes
+    /// one set of default devices per runtime, so the same name often shows up once per iOS version.
+    static func sameName(_ item: CleanItem, in all: [CleanItem]) -> [CleanItem] {
+        guard item.category == .simulators else { return [item] }
+        return all.filter { $0.category == .simulators && $0.title == item.title }
+            .sorted { ($0.simulator?.runtime ?? "", $0.id) < ($1.simulator?.runtime ?? "", $1.id) }
+    }
+
+    /// Tooltip of the "×2" badge: one per runtime, or real duplicates on the same runtime.
+    static func sameNameHelp(_ copies: [CleanItem]) -> String {
+        let name = copies.first?.title ?? ""
+        let runtimes = copies.compactMap { $0.simulator?.runtime }
+        let distinct = unique(runtimes)
+        if runtimes.count == copies.count, distinct.count == copies.count {
+            return L("\(copies.count) simulators are named \(name), one per runtime: \(distinct.joined(separator: ", ")). Each has its own apps and data.")
+        }
+        if distinct.count == 1, runtimes.count == copies.count {
+            return L("\(copies.count) simulators are named \(name) on \(distinct[0]): duplicates, each with its own apps and data.")
+        }
+        return L("\(copies.count) simulators are named \(name). Each has its own apps and data; open a row to see its runtime and UDID.")
+    }
 }
 
 // MARK: - Shut down confirmation

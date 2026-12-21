@@ -16536,6 +16536,499 @@
           }
         }
       }
+    },
+    "Auto clean never erases simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auto clean never erases simulators"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tự động dọn không bao giờ xoá dữ liệu simulator"
+          }
+        }
+      }
+    },
+    "Deletes the apps and data inside this simulator and keeps the device": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deletes the apps and data inside this simulator and keeps the device"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá app và dữ liệu bên trong simulator, giữ lại máy"
+          }
+        }
+      }
+    },
+    "Erase data…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase data…"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá dữ liệu…"
+          }
+        }
+      }
+    },
+    "Erase data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase data"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá dữ liệu"
+          }
+        }
+      }
+    },
+    "Erase runs on its own path": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase runs on its own path"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lệnh xoá dữ liệu chạy theo đường riêng"
+          }
+        }
+      }
+    },
+    "Erased %@ · skipped %@ · failed %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erased %@ · skipped %@ · failed %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xoá dữ liệu %1$@ · bỏ qua %2$@ · lỗi %3$@"
+          }
+        }
+      }
+    },
+    "Kept, and it takes %@. Open the row and choose Erase data… to free the space and keep the device.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept, and it takes %@. Open the row and choose Erase data… to free the space and keep the device."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Được giữ lại nhưng chiếm %@. Mở dòng này và chọn Xoá dữ liệu… để lấy lại dung lượng mà vẫn giữ máy."
+          }
+        }
+      }
+    },
+    "Kept, and it takes %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept, and it takes %@."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Được giữ lại nhưng chiếm %@."
+          }
+        }
+      }
+    },
+    "Large": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Large"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lớn"
+          }
+        }
+      }
+    },
+    "Never deleted. Erase data empties it: its apps and their data go for good, the device stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Never deleted. Erase data empties it: its apps and their data go for good, the device stays."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ bị xoá. Xoá dữ liệu sẽ làm trống máy: app và dữ liệu của app mất hẳn, máy vẫn còn."
+          }
+        }
+      }
+    },
+    "Running now; shut it down first": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Running now; shut it down first"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang chạy; hãy tắt máy trước"
+          }
+        }
+      }
+    },
+    "Runtime not available right now": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime not available right now"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime hiện không dùng được"
+          }
+        }
+      }
+    },
+    "Runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Runtime"
+          }
+        }
+      }
+    },
+    "Simulator erased": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Simulator erased"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã xoá dữ liệu simulator"
+          }
+        }
+      }
+    },
+    "The dev build never erases simulators": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The dev build never erases simulators"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản dev không bao giờ xoá dữ liệu simulator"
+          }
+        }
+      }
+    },
+    "UDID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDID"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UDID"
+          }
+        }
+      }
+    },
+    "%@ simulators are named %@ on %@: duplicates, each with its own apps and data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulators are named %@ on %@: duplicates, each with its own apps and data."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ simulator cùng tên %2$@ trên %3$@: là bản trùng, mỗi máy có app và dữ liệu riêng."
+          }
+        }
+      }
+    },
+    "%@ simulators are named %@, one per runtime: %@. Each has its own apps and data.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulators are named %@, one per runtime: %@. Each has its own apps and data."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ simulator cùng tên %2$@, mỗi runtime một máy: %3$@. Mỗi máy có app và dữ liệu riêng."
+          }
+        }
+      }
+    },
+    "%@ simulators are named %@. Each has its own apps and data; open a row to see its runtime and UDID.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ simulators are named %@. Each has its own apps and data; open a row to see its runtime and UDID."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ simulator cùng tên %2$@. Mỗi máy có app và dữ liệu riêng; mở từng dòng để xem runtime và UDID."
+          }
+        }
+      }
+    },
+    "xcrun simctl erase %@. Its apps and their data are gone for good; the device stays.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xcrun simctl erase %@. Its apps and their data are gone for good; the device stays."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xcrun simctl erase %@. App và dữ liệu của app mất hẳn; máy vẫn còn."
+          }
+        }
+      }
+    },
+    "Apps installed in this simulator, with their data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apps installed in this simulator, with their data"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "App đã cài trong simulator, cùng dữ liệu của chúng"
+          }
+        }
+      }
+    },
+    "Code in your repos and the iOS runtime": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code in your repos and the iOS runtime"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Code trong các repo và runtime iOS"
+          }
+        }
+      }
+    },
+    "Erase %@?": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erase %@?"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá dữ liệu %@?"
+          }
+        }
+      }
+    },
+    "I understand the apps and data in this simulator are deleted permanently": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "I understand the apps and data in this simulator are deleted permanently"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tôi hiểu app và dữ liệu trong simulator này sẽ bị xoá vĩnh viễn"
+          }
+        }
+      }
+    },
+    "Skipped if the simulator is running or was used after this scan.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Skipped if the simulator is running or was used after this scan."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bỏ qua nếu simulator đang chạy hoặc đã được dùng sau lần quét này."
+          }
+        }
+      }
+    },
+    "Test data, screenshots, the simulator's keychain and settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Test data, screenshots, the simulator's keychain and settings"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dữ liệu test, ảnh chụp, keychain và cài đặt của máy ảo"
+          }
+        }
+      }
+    },
+    "The device itself: name, runtime and UDID, so Xcode and scripts still find it": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The device itself: name, runtime and UDID, so Xcode and scripts still find it"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản thân máy: tên, runtime và UDID, nên Xcode và script vẫn tìm thấy nó"
+          }
+        }
+      }
+    },
+    "This cannot be undone. The apps and data inside it do not go to the Trash; the device stays, empty, like new.": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cannot be undone. The apps and data inside it do not go to the Trash; the device stays, empty, like new."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không khôi phục được. App và dữ liệu bên trong không đi qua Thùng rác; máy vẫn còn, trống như mới."
+          }
+        }
+      }
+    },
+    "%@ and their data": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ and their data"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ và dữ liệu của chúng"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

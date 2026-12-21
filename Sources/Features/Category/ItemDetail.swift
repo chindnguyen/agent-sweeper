@@ -22,6 +22,10 @@ struct ItemDetail: Equatable {
             facts.append(Fact(label: L("Repo"), value: Fmt.abbreviate(repo, home: home), mono: true))
         }
         facts.append(Fact(label: L("Size"), value: Fmt.bytes(item.bytes)))
+        if item.category == .simulators {
+            if let r = item.simulator?.runtime { facts.append(Fact(label: L("Runtime"), value: r)) }
+            if UUID(uuidString: item.id) != nil { facts.append(Fact(label: L("UDID"), value: item.id, mono: true)) }
+        }
         if let f = item.file {
             // The user's files (DESIGN §8): when it was taken, what the installer holds, what is installed.
             if let c = f.captured { facts.append(Fact(label: L("Taken"), value: "\(Fmt.relative(c)) · \(Fmt.dayTime(c))")) }
@@ -60,6 +64,10 @@ struct ItemDetail: Equatable {
     }
 
     static func consequence(_ item: CleanItem) -> (String, Bool) {
+        // A kept simulator is never deleted, but "Erase data…" can still empty it (SPEC §5.2).
+        if item.canErase, !item.safety.isSelectable {
+            return (L("Never deleted. Erase data empties it: its apps and their data go for good, the device stays."), false)
+        }
         guard item.safety.isSelectable, let action = item.action else {
             return (L("Never cleaned: Agent Sweeper only lists it so you can see where the space goes."), false)
         }
@@ -77,6 +85,8 @@ struct ItemDetail: Equatable {
             return (L("xcrun simctl delete \(udid). The simulator and everything installed in it are gone for good."), true)
         case .simctlShutdown(let udid):
             return (L("xcrun simctl shutdown \(udid). Nothing is deleted; it can be booted again."), false)
+        case .simctlErase(let udid):
+            return (L("xcrun simctl erase \(udid). Its apps and their data are gone for good; the device stays."), true)
         case .processTerminate, .processKill:
             return (L("Stops the process. Nothing on disk is deleted; the agent or tool can start it again."), false)
         case .dockerStop:
@@ -104,6 +114,9 @@ struct ItemDetailPanel: View {
     /// Size history and profile from the ledger (SPEC §9.2); empty when growth watching has none.
     var growth: (points: [SizePoint], profile: ItemProfile?) = ([], nil)
     var onRevealFile: (String) -> Void = { _ in }
+    /// Simulators that can be erased (`CleanItem.canErase`): opens the "Erase data?" sheet.
+    var onErase: (() -> Void)? = nil
+    var eraseDisabled = false
 
     var body: some View {
         // Screenshots show a QuickLook thumbnail left of the facts (screen 20).
@@ -150,6 +163,12 @@ struct ItemDetailPanel: View {
                 }
                 Button(L("Show in Finder"), action: onReveal)
                     .buttonStyle(.sweep(.secondary))
+                if let onErase {
+                    Button(L("Erase data…"), action: onErase)
+                        .buttonStyle(.sweep(.secondary))
+                        .disabled(eraseDisabled)
+                        .help(L("Deletes the apps and data inside this simulator and keeps the device"))
+                }
                 Button(L("Copy path"), action: onCopyPath)
                     .buttonStyle(.sweep(.ghost))
             }

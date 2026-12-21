@@ -107,7 +107,7 @@ struct ConfirmModel {
             case .delete: return .delete
             case .trash: return .trash
             case .gitWorktreeRemove, .gitWorktreePrune: return .worktree
-            case .simctlDelete, .simctlShutdown, .processTerminate, .processKill, .dockerStop, .none: return nil
+            case .simctlDelete, .simctlShutdown, .simctlErase, .processTerminate, .processKill, .dockerStop, .none: return nil
             }
         }
     }
