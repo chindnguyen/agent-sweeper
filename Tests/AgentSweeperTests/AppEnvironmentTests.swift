@@ -269,7 +269,8 @@ final class AppEnvironmentTests: XCTestCase {
     func testReleaseIsAgentSweeper() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
         let yml = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
-        XCTAssertTrue(yml.contains("MARKETING_VERSION: \"1.0."))
+        XCTAssertNotNil(yml.range(of: #"MARKETING_VERSION: "\d+\.\d+\.\d+"\n"#, options: .regularExpression),
+                        "MARKETING_VERSION is a plain x.y.z")
         XCTAssertTrue(yml.contains("APP_DISPLAY_NAME: Agent Sweeper\n"))
         XCTAssertTrue(yml.contains("CFBundleName: $(APP_DISPLAY_NAME)"))
     }
