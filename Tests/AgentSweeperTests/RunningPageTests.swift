@@ -85,8 +85,7 @@ final class RunningPageTests: XCTestCase {
                        "nothing safe: no kept groups shown as if they were")
 
         let safe = RunningGrouping.groups(items, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome)
-        XCTAssertEqual(safe.count, 1, "no session is safe: only the kept one stays, as context")
-        XCTAssertEqual(safe.first?.isContext, true)
+        XCTAssertEqual(safe, [], "no session is safe: kept ones are not shown as context on their own")
     }
 
     func testRowsWithoutAListedSessionGoUnderTheirAgentOrTheOrphanGroup() {
