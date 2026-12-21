@@ -600,7 +600,8 @@ enum RunningClassifier {
                 let holder = heldBy(pid, apps: apps)
                 var item = sessionItem(p, agent: sessionAgent[pid]!, heldBy: holder, transcript: transcriptActivity[pid])
                 item.groupScope = ownsGroup(p, heldBy: holder, apps: apps)
-                if holder != nil { item.heldBySince = snap.chain(from: pid).dropFirst().first { apps[$0.pid] != nil }?.start }
+                // The app's main process, the topmost app ancestor (not the per-session `disclaimer` helper).
+                if holder != nil { item.heldBySince = snap.chain(from: pid).dropFirst().last { apps[$0.pid] != nil }?.start }
                 // SPEC §15.2 a: the agent's own id of the session, for a link that opens it in its app.
                 // The transcript first: after /clear the session writes to a new one, not the resumed id.
                 item.agentSessionID = transcriptPath[pid].map { (($0 as NSString).lastPathComponent as NSString).deletingPathExtension }
