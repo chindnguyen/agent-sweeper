@@ -17,12 +17,12 @@ struct RunningOverviewCard: View {
                 Button(L("Review all")) { open(model.rows.first?.page ?? .sessions) }
                     .buttonStyle(.plain).font(Typo.small).foregroundColor(p.accent).pointer()
             }
-            // Summary on one row of four equal columns, only the figures that apply, the table under it
+            // Summary on one row of four equal columns (five with processes, Docker and simulators), only the figures that apply, the table under it
             // (DESIGN §4).
             let stats = model.stats
             if !stats.isEmpty {
                 HStack(alignment: .top, spacing: 20) {
-                    ForEach(0..<4, id: \.self) { i in
+                    ForEach(0..<max(4, stats.count), id: \.self) { i in
                         if i < stats.count {
                             let s = stats[i]
                             switch s.kind {

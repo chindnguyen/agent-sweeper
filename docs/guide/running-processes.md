@@ -20,7 +20,7 @@ Every row says why it is listed, for example "No activity for 8 h" or "Its agent
 
 ## Overview and menu bar
 
-When something can be stopped, the Overview shows a **Running now** card: the RAM it holds, the number of processes, the CPU they used over the last hour, how many simulators are booted, and the four that weigh most. Each of those rows has an impact meter from green (Light) to red (Heavy): the higher of its CPU over the last hour and its RAM. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
+When something can be stopped, the Overview shows a **Running now** card: the figures that apply (the RAM it holds, the number of processes and the CPU they used over the last hour; how many Docker stacks are up; how many simulators are booted) and the four that weigh most. The **Left running** label shows only when processes or Docker stacks can be stopped. Each of those rows has an impact meter from green (Light) to red (Heavy): the higher of its CPU over the last hour and its RAM. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
 
 The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes", and under it the three that weigh most. Click the line or a row to open its page.
 
