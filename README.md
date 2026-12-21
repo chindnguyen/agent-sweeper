@@ -4,7 +4,7 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![Latest release](https://img.shields.io/github/v/release/chindnguyen/agent-sweeper)](https://github.com/chindnguyen/agent-sweeper/releases/latest)
 
-A macOS app, with a main window and a menu bar item, that finds what AI coding agents (Claude Code, Claude Desktop, Cursor, Codex, Windsurf, agent-browser, MCP servers started through `npx`…) leave behind on your Mac, and cleans it up safely when you say so.
+A macOS app, with a main window and a menu bar item, that finds what AI coding agents (Claude Code, Claude Desktop, Cursor, Codex, Windsurf, agent-browser, MCP servers started through `npx`…) leave behind on your Mac, and cleans it up safely when you say so. It also finds what they leave **running** (idle sessions, stuck tasks, MCP servers, dev servers, Docker stacks) and stops it when you ask.
 
 ![Agent Sweeper's Overview](docs/screenshots/overview.png)
 
@@ -29,6 +29,25 @@ A macOS app, with a main window and a menu bar item, that finds what AI coding a
 Items are grouped by repo (or folder), and every row says why it is listed.
 
 **Growth watching** notices an item that grows several GB in a day, a new very large file or a disk whose free space drops sharply, and shows each item's size over 30 days. The Overview also charts free space over time and keeps the cleanup history. Growth watching only reads; it never cleans anything.
+
+## What it stops
+
+Agents also leave things running: sessions nobody returns to, tasks stuck waiting, one MCP server copy per session, dev servers still listening on a port, Docker stacks. The sidebar group **Free up RAM & energy** shows the memory they hold, on four pages:
+
+| Page | What it finds |
+|---|---|
+| Sessions & tasks | Agent sessions and the commands they started, grouped by session; idle sessions, stuck tasks, processes left with no agent (orphans) |
+| MCP servers | Tool servers agents started, grouped by server, with how many copies run and which outlived their session; secrets in command lines are masked |
+| Dev servers | Servers an agent left listening on a port |
+| Docker | Compose and Supabase stacks tied to your projects; Docker is asked only when you open this page or click Refresh, never in the background |
+
+![Sessions & tasks: what agents left running](docs/screenshots/running.png)
+
+Rows use the same Safe, To review and Kept tiers, each with its reason ("No activity for 18 h", "Its agent session has ended"). A session used in the last 6 hours (you can change this) is kept and cannot be selected. The Overview's **Running now** card shows the RAM held, the CPU used over the last hour and the items that weigh most, each with an impact meter; the menu bar shows the RAM held and the top three.
+
+**Stopping** always asks first and deletes nothing on disk. The confirmation lists what stops, the child processes that stop with a session, the ports freed and what is not affected. The process is checked again just before the signal and skipped if it changed. It gets a request to quit (SIGTERM); anything still running after 10 seconds is listed so you can force stop it (SIGKILL) behind an "I understand" checkbox. Docker stacks are stopped with `docker stop`, keeping volumes and data. Nothing is ever stopped automatically, and every stop is written to the history.
+
+**On battery** (on by default), when you unplug and again every 30 minutes on battery, one notification tells you when something worth a look is still running: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake for over 2 hours. At most one per unplug and per 2 hours, and it never stops anything. Settings › Running sets the idle and stuck thresholds, or turns the whole feature off.
 
 ## Safety tiers
 
@@ -76,10 +95,10 @@ Sparkle checks the signed `appcast.xml` once a day. With "Download and install a
 
 ```bash
 "/Applications/Agent Sweeper.app/Contents/MacOS/Agent Sweeper" --scan-json [--folder <path>]… \
-  [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes] [--walk-cache <file>]
+  [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes] [--walk-cache <file>] [--no-docker]
 ```
 
-Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since.
+Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since. Adding `processes` to `--categories` also lists what agents left running (one moment in time, so no stuck tasks; commands masked, `bytes` is the RAM held); `--no-docker` skips asking Docker.
 
 ## Screenshots
 
@@ -89,7 +108,11 @@ Prints every item (category, tier, reason, size, action) as JSON and exits. It o
 
 ![Confirming a cleanup](docs/screenshots/confirm.png)
 
-All screenshots show placeholder data from `tools/demo-home.sh`.
+![MCP servers: copies per server and the orphans left with no agent](docs/screenshots/mcp-servers.png)
+
+![Confirming a stop: what stops, ports freed, what is not affected](docs/screenshots/stop.png)
+
+Screenshots are exported at 2x from the app's design mockups and show placeholder data only.
 
 ## Build from source
 
