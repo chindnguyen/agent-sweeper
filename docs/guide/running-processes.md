@@ -20,9 +20,9 @@ Every row says why it is listed, for example "No activity for 8 h" or "Its agent
 
 ## Overview and menu bar
 
-When something can be stopped, the Overview shows a **Running now** card: the RAM it holds, the number of processes, the CPU they used over the last hour, how many simulators are booted, and the four that weigh most. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
+When something can be stopped, the Overview shows a **Running now** card: the RAM it holds, the number of processes, the CPU they used over the last hour, how many simulators are booted, and the four that weigh most. Each of those rows has an impact meter from green (Light) to red (Heavy): the higher of its CPU over the last hour and its RAM. Docker stacks, an agent's sessions and copies of one MCP server each count as one row. An app that keeps the Mac awake is shown at the bottom of the card. Click a row to open its page.
 
-The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes". Click it to open the pages.
+The menu bar menu shows one line, for example "Left running · 2.1 GB RAM · 23 processes", and under it the three that weigh most. Click the line or a row to open its page.
 
 The CPU figure covers the last hour. For a process that started before the app did, it shows "—" for about the first 50 minutes, until the app has watched it long enough. Docker stacks appear on the card only for an hour after the Docker page last read them. What runs is read again with each scan, every 15 minutes with the disk check, and every 10 seconds while a page is open.
 

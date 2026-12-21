@@ -14,7 +14,7 @@ struct PageState: Equatable {
     var filter: ItemFilter
     var groupBy: GroupBy
     var selection: Selection
-    /// User overrides of the default (context groups start collapsed, others open).
+    /// User overrides of the default (the first 3 groups and the "No grouping" list open, others collapsed).
     var collapsed: [String: Bool] = [:]
     /// Groups showing every row instead of the first `rowLimit`.
     var expanded: Set<String> = []
@@ -24,6 +24,12 @@ struct PageState: Equatable {
     var sort: ColumnSort
 
     static let rowLimit = 6
+    /// Groups open when a page is first shown (DESIGN §4).
+    static let openByDefault = 3
+
+    static func startsCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
+        g.kind != .flat && (g.isContext || index >= openByDefault)
+    }
 
     init(category: Category, items: [CleanItem]) {
         filter = ItemFilter.defaultFor(items)
@@ -32,7 +38,33 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
+    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
+    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
+    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
+    func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
+        collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
+    }
+
+    /// Records the start state of groups seen for the first time; false when nothing was new.
+    mutating func seedDefaults(_ groups: [DisplayGroup]) -> Bool {
+        var changed = false
+        for (i, g) in groups.enumerated() where collapsed[g.id] == nil {
+            collapsed[g.id] = PageState.startsCollapsed(g, at: i)
+            changed = true
+        }
+        return changed
+    }
+
+    /// True when every group shown is open (the toolbar then offers "Collapse all").
+    func allExpanded(_ groups: [DisplayGroup]) -> Bool {
+        groups.enumerated().allSatisfy { !isCollapsed($0.element, at: $0.offset) }
+    }
+
+    /// Expand all / Collapse all for the groups shown.
+    mutating func setCollapsed(_ groups: [DisplayGroup], _ value: Bool) {
+        for g in groups { collapsed[g.id] = value }
+    }
 }
 
 /// A manual clean while it runs (SPEC §9.3): the progress card at the top of the page, which turns
@@ -311,6 +343,14 @@ final class SweeperStore: ObservableObject {
             p.detail = itemID
             p.filter = .all
         }
+        // Its group may be collapsed: open it, and show all its rows if it sits past the limit.
+        if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
+            let index = g.rows.firstIndex { $0.id == itemID } ?? 0
+            update(c) { p in
+                p.collapsed[g.id] = false
+                if index >= PageState.rowLimit { p.expanded.insert(g.id) }
+            }
+        }
         highlighted = itemID
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
             if self?.highlighted == itemID { self?.highlighted = nil }
@@ -471,6 +511,12 @@ final class SweeperStore: ObservableObject {
         var p = page(c)
         change(&p)
         pages[c] = p
+    }
+
+    /// Fixes the start state (open/collapsed) of groups shown for the first time on a page.
+    func seedGroupDefaults(_ c: Category) {
+        var p = page(c)
+        if p.seedDefaults(groups(c)) { pages[c] = p }
     }
 
     func groups(_ c: Category) -> [DisplayGroup] {
@@ -664,6 +710,12 @@ final class SweeperStore: ObservableObject {
 
     func runningPage(_ page: RunningPage) -> RunningPageState {
         runningPages[page] ?? RunningPageState(page: page, items: runningItems(page))
+    }
+
+    /// Fixes the start state of Running groups shown for the first time (see `PageState.seedDefaults`).
+    func seedRunningGroupDefaults(_ page: RunningPage) {
+        var s = runningPage(page)
+        if s.seedDefaults(runningGroups(page)) { updateRunning(page) { $0 = s } }
     }
 
     func updateRunning(_ page: RunningPage, _ change: (inout RunningPageState) -> Void) {

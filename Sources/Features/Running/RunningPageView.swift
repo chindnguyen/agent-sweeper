@@ -10,8 +10,9 @@ struct RunningPageView: View {
 
     var body: some View {
         content
-            .onAppear { if !isSnapshot { store.runningPageShown(page) } }
-            .onChange(of: page) { if !isSnapshot { store.runningPageShown($0) } }
+            .onAppear { if !isSnapshot { store.runningPageShown(page) }; store.seedRunningGroupDefaults(page) }
+            .onChange(of: page) { if !isSnapshot { store.runningPageShown($0) }; store.seedRunningGroupDefaults($0) }
+            .onChange(of: store.runningGroups(page).map(\.id)) { _ in store.seedRunningGroupDefaults(page) }
             .onDisappear { store.runningPageHidden() }
     }
 
@@ -28,13 +29,6 @@ struct RunningPageView: View {
             PageHeader(title: page.title,
                        subtitle: loading ? L("Reading what runs…") : RunningCopy.subtitle(page, state: store.running, now: store.now()),
                        progress: store.isReadingRunning && loading ? 0.5 : nil) {
-                FilterBar(segments: ItemFilter.runningSegments.map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
-                          selection: Binding(get: { state.filter }, set: { f in store.updateRunning(page) { $0.filter = f } }))
-                HStack(spacing: 6) {
-                    Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
-                    SelectMenu(options: page.groupOptions.map { ($0, $0.title) },
-                               selection: Binding(get: { state.groupBy }, set: { g in store.updateRunning(page) { $0.groupBy = g } }))
-                }
                 if !loading, let at = store.running?.at {
                     ScanStamp(text: RunningCopy.updated(at, now: store.now()), help: Fmt.dayTime(at, now: store.now()))
                 }
@@ -57,6 +51,14 @@ struct RunningPageView: View {
                 PageSummaryView(state: PageSummaryBuilder.build(category: .processes, items: items, scanning: loading)) { action in
                     store.applySummaryAction(action, in: page)
                 }
+                ListToolbar(allExpanded: groups.isEmpty ? nil : state.allExpanded(groups),
+                            onToggleAll: { let all = state.allExpanded(groups); store.updateRunning(page) { $0.setCollapsed(groups, all) } }) {
+                    FilterBar(segments: ItemFilter.runningSegments.map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
+                              selection: Binding(get: { state.filter }, set: { f in store.updateRunning(page) { $0.filter = f } }))
+                } groupBy: {
+                    SelectMenu(options: page.groupOptions.map { ($0, $0.title) },
+                               selection: Binding(get: { state.groupBy }, set: { g in store.updateRunning(page) { $0.groupBy = g } }))
+                }
                 if groups.isEmpty && loading {
                     HStack(spacing: 8) {
                         Spinner(size: 12)
@@ -67,8 +69,8 @@ struct RunningPageView: View {
                     Text(items.isEmpty ? emptyText : L("Nothing matches this filter."))
                         .font(Typo.body).foregroundColor(p.secondary).padding(.vertical, 20)
                 }
-                ForEach(groups) { g in
-                    RunningGroupSection(store: store, page: page, group: g, state: state)
+                ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                    RunningGroupSection(store: store, page: page, group: g, index: i, state: state)
                 }
             } bar: {
                 let ram = StopModel(items: selected).ramBytes
@@ -106,6 +108,7 @@ struct RunningGroupSection: View {
     @ObservedObject var store: SweeperStore
     let page: RunningPage
     let group: DisplayGroup
+    let index: Int
     let state: RunningPageState
     @Environment(\.palette) private var p
 
@@ -117,7 +120,7 @@ struct RunningGroupSection: View {
     }
 
     var body: some View {
-        let collapsed = state.isCollapsed(group)
+        let collapsed = state.isCollapsed(group, at: index)
         GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: nil, status: group.status,
                   meta: meta, amount: page == .docker ? RunningCopy.stacks(group.allItems.count) : Fmt.bytes(groupBytes),
                   badge: group.badge, check: state.selection.state(of: group), checkDisabled: !group.hasSelectable,

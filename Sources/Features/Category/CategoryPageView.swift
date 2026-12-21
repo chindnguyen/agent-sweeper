@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Screens 2 and 8–12: header with filter / group-by / rescan, banner, group cards, footer.
+/// Screens 2 and 8–12: header with rescan, banners, page summary, filter, Expand all and group-by right
+/// above the groups, group cards (the first 3 open), footer.
 struct CategoryPageView: View {
     @ObservedObject var store: SweeperStore
     let category: Category
@@ -11,8 +12,9 @@ struct CategoryPageView: View {
             UserFilesOffView(store: store, category: category)
         } else {
             page
-                .onAppear { store.ensureScanned(category) }
-                .onChange(of: category) { store.ensureScanned($0) }
+                .onAppear { store.ensureScanned(category); store.seedGroupDefaults(category) }
+                .onChange(of: category) { store.ensureScanned($0); store.seedGroupDefaults($0) }
+                .onChange(of: store.groups(category).map(\.id)) { _ in store.seedGroupDefaults(category) }
         }
     }
 
@@ -31,13 +33,6 @@ struct CategoryPageView: View {
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
                        progress: pending ? store.headerProgress : nil,
                        subtitleHelp: pending ? nil : CategoryCopy.subtitleDetail(category, items: scan.items)) {
-                FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
-                          selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
-                HStack(spacing: 6) {
-                    Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
-                    SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
-                               selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
-                }
                 if let scanNote, !pending, let at = store.scannedAt[category] {
                     ScanStamp(text: scanNote.text, stale: scanNote.stale, help: Fmt.dayTime(at, now: store.now()))
                 }
@@ -53,12 +48,22 @@ struct CategoryPageView: View {
                 if let why = scan.problem {
                     Banner(kind: .danger, text: why + " " + L("Rescan to try again."))
                 }
+                // Warnings and notes sit at the top, above the summary (DESIGN §4).
+                if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
+                if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
                 PageSummaryView(state: PageSummaryBuilder.build(category: category, items: scan.items, scanning: pending,
                                                                 history: store.history, now: store.now())) { action in
                     store.applySummaryAction(action, in: category)
                 }
-                if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
-                if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
+                // Filter and grouping sit right above the list they act on (DESIGN §4).
+                ListToolbar(allExpanded: groups.isEmpty ? nil : page.allExpanded(groups),
+                            onToggleAll: { let all = page.allExpanded(groups); store.update(category) { $0.setCollapsed(groups, all) } }) {
+                    FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
+                              selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
+                } groupBy: {
+                    SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
+                               selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
+                }
                 if groups.isEmpty && pending {
                     HStack(spacing: 8) {
                         Spinner(size: 12)
@@ -70,8 +75,8 @@ struct CategoryPageView: View {
                         .font(Typo.body).foregroundColor(p.secondary).padding(.vertical, 20)
                 }
                 Group {
-                    ForEach(groups) { g in
-                        GroupSection(store: store, category: category, group: g, scan: scan, page: page)
+                    ForEach(Array(groups.enumerated()), id: \.element.id) { i, g in
+                        GroupSection(store: store, category: category, group: g, index: i, scan: scan, page: page)
                     }
                 }
                 // Previous results stay readable but faded, and cannot be acted on until the scan ends.
@@ -102,12 +107,13 @@ struct GroupSection: View {
     @ObservedObject var store: SweeperStore
     let category: Category
     let group: DisplayGroup
+    let index: Int
     let scan: CategoryScan
     let page: PageState
     @Environment(\.palette) private var p
 
     var body: some View {
-        let collapsed = page.isCollapsed(group)
+        let collapsed = page.isCollapsed(group, at: index)
         GroupCard(icon: icon, iconMuted: !group.hasSelectable, title: group.title, chip: group.repo?.branch,
                   status: group.status, meta: meta, amount: CategoryCopy.groupAmount(category, group), badge: group.badge,
                   check: page.selection.state(of: group), checkDisabled: !group.hasSelectable, collapsed: collapsed,

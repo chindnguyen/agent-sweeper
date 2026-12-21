@@ -190,6 +190,34 @@ final class PageSummaryTests: XCTestCase {
         XCTAssertEqual(store.page(c).filter, .safe)
     }
 
+    /// A group may be collapsed, so showing an item (a growth notice's View) opens its group and,
+    /// past the row limit, shows every row of it.
+    func testFocusOpensTheItemsGroup() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let c = Category.caches
+        let items = (0..<8).map { item("i\($0)", .safe, c) }
+        store.load([CategoryScan(category: c, items: items)], at: now)
+        let groups = store.groups(c)
+        let target = groups.flatMap(\.rows).last!
+        let group = groups.first { $0.rows.contains { $0.id == target.id } }!
+        store.update(c) { $0.collapsed[group.id] = true }   // the user closed it
+        store.focus(itemID: target.id, in: c)
+        XCTAssertFalse(store.page(c).isCollapsed(group, at: 0))
+        XCTAssertEqual(store.page(c).detail, target.id)
+        let index = group.rows.firstIndex { $0.id == target.id }!
+        XCTAssertEqual(store.page(c).expanded.contains(group.id), index >= PageState.rowLimit)
+    }
+
+    func testNoGroupingListStartsOpen() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        let c = Category.caches
+        store.load([CategoryScan(category: c, items: [item("a", .safe, c)])], at: now)
+        store.update(c) { $0.groupBy = GroupBy.none }
+        let groups = store.groups(c)
+        XCTAssertEqual(groups.map(\.kind), [.flat])
+        XCTAssertFalse(store.page(c).isCollapsed(groups[0], at: PageState.openByDefault))
+    }
+
     func testReviewAndShowKeptOnlyChangeTheFilter() {
         let provider = SampleScanProvider(stepDelay: 0)
         let store = SweeperStore(provider: provider)

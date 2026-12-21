@@ -69,6 +69,9 @@ struct Palette: Equatable {
     var hover: Color
     /// Background of the selected sidebar item: a soft accent tint, never a solid fill (DESIGN §1).
     var accentSoft: Color = Color(hex: 0x3A3022)
+    /// Between `review` and `danger` on the impact scale of running processes (green → yellow →
+    /// orange → red, SPEC §15.4). Used for nothing else.
+    var impactHigh: Color = Color(hex: 0xF0884A)
     /// One color per category in charts (the hero's stacked bar and its legend). They avoid
     /// yellow, green and red so they are never read as the accent, safe or danger.
     var catSimulators: Color = Color(hex: 0xA78BFA)
@@ -116,6 +119,7 @@ struct Palette: Equatable {
         knob: Color(hex: 0xFFFFFF),
         hover: Color(hex: 0x1C1B18, alpha: 0.04),
         accentSoft: Color(hex: 0xF1E1C5),
+        impactHigh: Color(hex: 0xA9480F),
         catSimulators: Color(hex: 0x6D4FD6), catCaches: Color(hex: 0x14897D), catSessions: Color(hex: 0xC2458C),
         catBuild: Color(hex: 0x2F6FD6), catWorktrees: Color(hex: 0x6E7D12), catAgentData: Color(hex: 0x5E6B7E))
 
