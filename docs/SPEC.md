@@ -237,7 +237,7 @@ Bundle IDs used to check whether an app is running (`NSRunningApplication.runnin
 - **Category cards**: a 14-day sparkline and trend (growing in the `review` color, shrinking in `safe`; under 1% counts as unchanged).
 - **Changed**: FSEvents watches the root folders of the categories (CoreSimulator/Devices, ~/.npm, ms-playwright, DerivedData, ~/.claude/projects, the project folders); it only watches and never reads contents. When there are new writes after the scan, the card shows "Changed" and a Rescan button (rescanning only that category). Not flagged while that category is being scanned or cleaned.
 - **Subtitle**: "Scanned N minutes ago"; past 30 minutes, or when a category has changed, it turns the `review` color.
-- **Category page header**: after the subtitle, when that category was last read ("scanned 12 min ago", `SweeperStore.scannedAt`, so a partial rescan dates only what it read), plus "changed since" when its folders were written to after that. It turns the `review` color past 30 minutes or once changed, and is never cut off: a long subtitle is shortened instead. Hidden while the category is being scanned and before its first scan.
+- **Category page header**: after the subtitle, when that category was last read ("scanned 12 min ago", `SweeperStore.scannedAt`, so a partial rescan dates only what it read), plus "changed since" when its folders were written to after that. It turns the `review` color past 30 minutes or once changed, and a long subtitle is shortened before it. Hidden while the category is being scanned and before its first scan.
 
 ## 7. Project folders (several)
 

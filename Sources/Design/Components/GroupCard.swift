@@ -149,8 +149,8 @@ struct PageHeader<Trailing: View>: View {
     var progress: Double? = nil
     /// Tint for the subtitle when no scan runs (e.g. `review` when the last scan is getting old).
     var subtitleColor: Color? = nil
-    /// A short note after the subtitle that is never cut off (e.g. "scanned 12 min ago"): when the
-    /// line is too long, the subtitle is shortened instead.
+    /// A short note after the subtitle (e.g. "scanned 12 min ago"): when the line is too long, the
+    /// subtitle is shortened first; the note is cut only when there is no room left at all.
     var note: String? = nil
     /// Tint for `note` (default: the subtitle's colour).
     var noteColor: Color? = nil
@@ -167,10 +167,12 @@ struct PageHeader<Trailing: View>: View {
                             .foregroundColor(progress != nil ? p.accent : (subtitleColor ?? p.secondary))
                             .lineLimit(1).truncationMode(.tail)
                         if let note, progress == nil {
+                            // Higher priority than the subtitle, which gives up its width first;
+                            // no fixed size, so a very narrow header still never overflows.
                             Text(" · ").font(Typo.caption).foregroundColor(subtitleColor ?? p.secondary)
-                                .fixedSize()
+                                .lineLimit(1).layoutPriority(2)
                             Text(note).font(Typo.caption).foregroundColor(noteColor ?? subtitleColor ?? p.secondary)
-                                .lineLimit(1).fixedSize()
+                                .lineLimit(1).truncationMode(.tail).layoutPriority(1)
                         }
                     }
                 }
