@@ -20,7 +20,7 @@ Every row says why it is listed, for example "No activity for 8 h" or "Its agent
 
 A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link.
 
-A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell.
+A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell, so the shell may then run whatever came after the tool in its command.
 
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 

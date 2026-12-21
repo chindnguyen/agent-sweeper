@@ -30,7 +30,8 @@ enum RunningReason: Hashable, Codable {
     case waitingForInput(command: String)
     case noProgress(duration: TimeInterval)
     case spinning(duration: TimeInterval)
-    case spinningOrphan(duration: TimeInterval, place: OrphanPlace)
+    /// `viaShell`: its parent is a shell still waiting for it, not launchd.
+    case spinningOrphan(duration: TimeInterval, place: OrphanPlace, viaShell: Bool = false)
     // MCP servers
     case sessionEnded
     case followsSession
@@ -61,8 +62,9 @@ enum RunningReason: Hashable, Codable {
         case .waitingForInput(let cmd): return L("Waiting for input · \(cmd)")
         case .noProgress(let d): return L("No progress for \(F.duration(d))")
         case .spinning(let d): return L("Using a full CPU core for \(F.duration(d))")
-        case .spinningOrphan(let d, let place):
-            return L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
+        case .spinningOrphan(let d, let place, let viaShell):
+            return viaShell ? L("Using a full CPU core for \(F.duration(d)) · its agent has exited · \(place.text)")
+                : L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
         case .sessionEnded: return L("Its agent session has ended")
         case .followsSession: return L("Stops with its session")
         case .usedByLiveSession: return L("Used by a live session")
@@ -440,6 +442,12 @@ enum RunningClassifier {
     /// terminal, and their own helpers, has no agent ancestry.
     static let editors: Set<String> = ["Cursor", "VS Code", "Windsurf"]
 
+    /// A shell started with `-c` (alone or in a cluster such as `-lc`) and without `-i`.
+    static func runsCommand(_ args: String) -> Bool {
+        let flags = commandWords(args).dropFirst().prefix { $0.hasPrefix("-") && !$0.hasPrefix("--") }
+        return flags.contains { $0.contains("c") } && !flags.contains { $0.contains("i") }
+    }
+
     static let shells: Set<String> = ["sh", "zsh", "bash", "fish", "dash", "tcsh", "csh", "ksh", "nu", "-sh", "-zsh", "-bash", "-fish"]
 
     /// Executables of an orphan's first word that are inside a bundle: everything before the first
@@ -753,8 +761,10 @@ enum RunningClassifier {
                 guard let (spin, place) = spinningOrphan(p) else { continue }
                 var item = baseItem(p, group: .task, title: p.executableName)
                 item.safety = .review
-                item.reason = .spinningOrphan(duration: spin, place: place)
+                item.reason = .spinningOrphan(duration: spin, place: place, viaShell: !isOrphan(p))
                 if !isOrphan(p) { item.hint = L("Started through a shell that is still waiting for it") }
+                // The Executor never stops a shell: do not offer a stop it would refuse.
+                if RunningClassifier.shells.contains(p.executableName) { item.canStop = false }
                 items.append(item)
             }
 
@@ -930,7 +940,10 @@ enum RunningClassifier {
             var out: [RunningProcess] = []
             var cur = snap.processes[p.ppid]
             while let q = cur, out.count < 4 {
-                guard q.uid == snap.uid, q.tty == nil, RunningClassifier.shells.contains(q.executableName) else { return nil }
+                // Only a shell that runs a command (`sh -c …`, as agents start them), never an interactive
+                // or login shell (`-zsh`, `zsh -i`): those were started by the user.
+                guard q.uid == snap.uid, q.tty == nil, RunningClassifier.shells.contains(q.executableName),
+                      !q.executableName.hasPrefix("-"), RunningClassifier.runsCommand(q.args) else { return nil }
                 out.append(q)
                 if isOrphan(q) { return out }
                 cur = snap.processes[q.ppid]

@@ -785,6 +785,16 @@
           }
         }
       }
+    },    "Using a full CPU core for %@ · its agent has exited · %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng trọn một nhân CPU trong %@ · agent đã thoát · %@"
+          }
+        }
+      }
     },
     "Its agent session has ended": {
       "extractionState": "manual",

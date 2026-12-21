@@ -601,6 +601,11 @@ final class SpinningOrphanTests: XCTestCase {
             proc(50, 1, "/Users/me/bin/runner", cwd: "/Users/me/elsewhere"),
             proc(51, 50, "/bin/sh -c ffmpeg -i /tmp/x.wav /tmp/z.wav"),
             proc(52, 51, "ffmpeg -i /tmp/x.wav /tmp/z.wav"),
+            // A login or interactive shell left without its terminal: the user's, not an agent's.
+            proc(60, 1, "-zsh"),
+            proc(61, 60, "ffmpeg -i /tmp/x.wav /tmp/w.wav"),
+            proc(70, 1, "/bin/zsh -i"),
+            proc(71, 70, "ffmpeg -i /tmp/x.wav /tmp/v.wav"),
         ]
         var ledger = ActivityLedger()
         var last: ProcessSnapshot?
@@ -622,10 +627,19 @@ final class SpinningOrphanTests: XCTestCase {
         let items = RunningClassifier.classify(last!, ledger: ledger, context: context)
         XCTAssertEqual(items.map(\.identity.pid), [31])
         let tool = try XCTUnwrap(items.first)
-        XCTAssertEqual(tool.reason, .spinningOrphan(duration: 1800, place: .temporaryFolder))
+        XCTAssertEqual(tool.reason, .spinningOrphan(duration: 1800, place: .temporaryFolder, viaShell: true))
         XCTAssertEqual(tool.hint, "Started through a shell that is still waiting for it")
         XCTAssertTrue(tool.canStop)
         XCTAssertFalse(tool.groupScope, "the tool alone, never the shell's group")
+    }
+
+    func testOnlyCommandShells() {
+        XCTAssertTrue(RunningClassifier.runsCommand("/bin/zsh -c ffmpeg -i a.wav b.wav"))
+        XCTAssertTrue(RunningClassifier.runsCommand("/bin/zsh -c -l source x && eval y"))
+        XCTAssertTrue(RunningClassifier.runsCommand("bash -lc make"))
+        XCTAssertFalse(RunningClassifier.runsCommand("/bin/zsh -i"))
+        XCTAssertFalse(RunningClassifier.runsCommand("/bin/zsh -l"))
+        XCTAssertFalse(RunningClassifier.runsCommand("/bin/sh script.sh -c"))
     }
 
     func testUnderThirtyMinutesIsNotListed() {
