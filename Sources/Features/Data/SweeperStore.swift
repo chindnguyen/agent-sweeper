@@ -349,6 +349,7 @@ final class SweeperStore: ObservableObject {
             scans[c] = nil
             pages[c] = nil
             changed[c] = nil
+            scannedAt[c] = nil
             pendingScan.remove(c)
             scanning.remove(c)
         }

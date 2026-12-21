@@ -698,5 +698,7 @@ final class UILogicTests: XCTestCase {
         XCTAssertEqual(s.scannedAt[.caches], Date(timeIntervalSince1970: 1_800_000_000))
         XCTAssertEqual(s.scannedAt[.build], clock)
         XCTAssertNil(s.scannedAt[.worktrees])
+        s.categoryToggled(.caches, on: false)
+        XCTAssertNil(s.scannedAt[.caches], "a category turned off has no scan time")
     }
 }
