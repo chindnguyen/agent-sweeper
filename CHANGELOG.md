@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-21
+
+Full release notes: [docs/release-notes/1.1.0.md](docs/release-notes/1.1.0.md).
+
 ### Added
 
 - Each category page opens with a three-column summary: the problem, what you get back, and what to do, with a button that selects the safe items (never a kept one) or switches to the items to review.
@@ -55,6 +59,7 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/chindnguyen/agent-sweeper/releases/tag/v1.0.0
