@@ -274,6 +274,7 @@ final class UILogicTests: XCTestCase {
         store.focus(itemID: "k", in: .caches)
         XCTAssertTrue(store.page(.caches).expanded.isEmpty, "nothing scanned yet")
         XCTAssertEqual(store.scrollTarget?.itemID, "k")
+        XCTAssertNil(store.highlighted, "highlighted when the scan lists it, not before")
 
         var items = (1...8).map { item("s\($0)", .safe, bytes: Int64(100 - $0)) }
         items.append(item("k", .keep, bytes: 1))
@@ -283,6 +284,10 @@ final class UILogicTests: XCTestCase {
         let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
         XCTAssertNotNil(g)
         if let g { XCTAssertTrue(store.page(.caches).expanded.contains(g.id)) }
+        XCTAssertEqual(store.highlighted, "k")
+
+        store.route = .category(.simulators)
+        XCTAssertNil(store.scrollTarget, "leaving the page drops the row it was waiting for")
     }
 
     func testPruneDropsItemsThatBecameKept() {
