@@ -12,13 +12,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - After a manual clean that reclaims 5 GB or more, the Overview shows a "Reclaimed X GB" card with **Copy**, **Save Image…** and **Share…** (the macOS share menu). The image and text hold only the numbers and category names, never paths or names, and nothing is sent unless you click. Turn it off on the card or with "Suggest sharing after a clean" in Settings › General.
 - An appearance switch (follow macOS, light, dark) next to **Settings** at the bottom of the sidebar.
 - On battery, one notification when agents left something worth a look running (a busy task, a booted simulator, a Docker stack, 1 GB or more of RAM, an app keeping the Mac awake for hours), at most once per unplug and per 2 hours, with **Review…**. Turn it off in Settings › Running.
-- **Running now** on the Overview (RAM, processes, CPU over the last hour, booted simulators, the four that weigh most, apps keeping the Mac awake) and a "Left running" line in the menu bar menu.
+- **Running now** on the Overview (RAM, processes, CPU over the last hour, booted simulators, the four that weigh most, apps keeping the Mac awake) and a "Left running" line in the menu bar menu, with the three that weigh most under it. Each row has an impact meter from green (light) to red (heavy).
 - **Free up RAM & energy** in the sidebar: pages for agent sessions and tasks, MCP servers, dev servers and Docker stacks that agents left running, each row with the reason it is listed. Select rows and stop them after a confirmation (a request to quit, then **Force stop…** for what is still running after 10 seconds). Nothing is stopped automatically, and nothing on disk is deleted. Settings › Running sets when a session counts as idle and a task as stuck.
+- Each category page says when that category was last scanned ("Scanned 12 min ago") next to **Rescan**, highlighted after 30 minutes or once its folders changed; the Overview and the Running pages ("Updated …" next to **Refresh**) show their time there too. The subtitle is shorter (count and size), with the longer description in its tooltip, so the header fits a narrow window.
 - `--scan-json --categories processes` lists what agents left running (sessions, tasks, MCP servers, dev servers, Docker stacks), read-only, with command lines masked. `--no-docker` leaves Docker out.
 
 ### Changed
 
 - The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
+- The Safe / To review / Kept / All filter and **Group by** sit in a toolbar right above the list, on category pages and Running pages.
+- Only the first three groups start open, with **Expand all** / **Collapse all** next to Group by; what you open or close stays that way while you use the app.
+- Warnings and notes on category pages sit at the top, above the three-column summary.
+- **Running now** shows its figures in one row, with the processes listed below.
 - Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.
 
 ### Fixed

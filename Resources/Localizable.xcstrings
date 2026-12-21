@@ -1,6 +1,141 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Collapse all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Collapse all"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Thu gọn tất cả"
+          }
+        }
+      }
+    },
+    "Expand all": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Expand all"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở rộng tất cả"
+          }
+        }
+      }
+    },
+    "Impact": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mức ảnh hưởng"
+          }
+        }
+      }
+    },
+    "Impact: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mức ảnh hưởng: %@"
+          }
+        }
+      }
+    },
+    "How much it weighs on the Mac: CPU over the last hour and RAM, from green (light) to red (heavy)": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mức nặng với máy Mac: CPU trong 1 giờ qua và RAM, từ xanh lá (nhẹ) đến đỏ (nặng)"
+          }
+        }
+      }
+    },
+    "impact::Light": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Light"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhẹ"
+          }
+        }
+      }
+    },
+    "impact::Medium": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medium"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vừa"
+          }
+        }
+      }
+    },
+    "impact::High": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "High"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cao"
+          }
+        }
+      }
+    },
+    "impact::Heavy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Heavy"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nặng"
+          }
+        }
+      }
+    },
     "1 agent task": {
       "extractionState": "manual",
       "localizations": {
@@ -1321,24 +1456,24 @@
         }
       }
     },
-    "updated %@ s ago": {
+    "Updated %@ s ago": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "cập nhật %@ giây trước"
+            "value": "Cập nhật %@ giây trước"
           }
         }
       }
     },
-    "updated %@ min ago": {
+    "Updated %@ min ago": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "cập nhật %@ phút trước"
+            "value": "Cập nhật %@ phút trước"
           }
         }
       }
@@ -15803,6 +15938,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không có tác dụng khi chưa bật kiểm tra tiến trình còn chạy."
+          }
+        }
+      }
+    },
+    "Scanned %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quét %@"
+          }
+        }
+      }
+    },
+    "changed since": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "đã thay đổi từ đó"
+          }
+        }
+      }
+    },
+    "removed with git worktree remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xoá bằng git worktree remove"
+          }
+        }
+      }
+    },
+    "%@ categories": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hạng mục"
+          }
+        }
+      }
+    },
+    "1 category": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hạng mục"
           }
         }
       }

@@ -44,6 +44,8 @@ struct MenuBarSnapshot {
     var shareBytes: Int64? = nil
     /// "Left running · 2.1 GB RAM · 23 processes" (SPEC §15.4), when something can be stopped.
     var runningLine: String? = nil
+    /// Under that line, the three rows that weigh most, each with its impact meter and RAM.
+    var runningRows: [RunningOverview.Row] = []
 
     /// The label next to the icon: safe size in whole GB ("30 GB"), or nothing before the first scan.
     var label: String? {
@@ -84,6 +86,7 @@ struct MenuBarActions {
     var openGrowth: () -> Void = {}
     var openShare: () -> Void = {}
     var openRunning: () -> Void = {}
+    var openRunningPage: (RunningPage) -> Void = { _ in }
     var quit: () -> Void = {}
 }
 
@@ -225,6 +228,9 @@ struct MenuBarPanel: View {
             }
             if let line = state.runningLine {
                 RunningMenuLine(text: line, action: actions.openRunning).padding(.top, 6)
+                ForEach(state.runningRows) { row in
+                    RunningMenuRow(row: row) { actions.openRunningPage(row.page) }
+                }
             }
         }
         .padding(.horizontal, 10)
@@ -292,6 +298,38 @@ struct MenuRow: View {
         .disabled(!enabled)
         .onHover { hover = $0 }
         .pointer(enabled)
+    }
+}
+
+/// One process row under the "Left running" line: impact meter, what runs, its RAM.
+struct RunningMenuRow: View {
+    let row: RunningOverview.Row
+    let action: () -> Void
+    @Environment(\.palette) private var p
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                if let impact = row.impact {
+                    ImpactMeter(impact: impact, compact: true).frame(width: 18, alignment: .leading)
+                } else {
+                    Color.clear.frame(width: 18, height: 1)
+                }
+                Text(row.title).font(Typo.body).foregroundColor(p.text).lineLimit(1).truncationMode(.middle)
+                Spacer(minLength: 8)
+                if let bytes = row.bytes {
+                    Text(Fmt.bytes(bytes)).font(Typo.small).monospacedDigit().foregroundColor(p.secondary).lineLimit(1)
+                }
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 4).fill(hover ? p.accentBg : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .onHover { hover = $0 }
+        .pointer()
     }
 }
 

@@ -139,7 +139,7 @@ struct DisplayGroup: Identifiable, Equatable {
     /// Every item of the group (for totals and the badge).
     var allItems: [CleanItem]
     /// True when nothing in the group matches the filter and it is shown only as context
-    /// (kept groups under the Safe/To review filters). Such groups start collapsed.
+    /// (kept groups under the Safe/To review filters).
     var isContext: Bool
 
     var totalBytes: Int64 { allItems.reduce(0) { $0 + ($1.bytes ?? 0) } }
@@ -177,7 +177,7 @@ enum CategoryGrouping {
     /// Builds the group cards for a page.
     ///
     /// - Rows are the items matching `filter`; groups with no matching row are dropped, except that
-    ///   under Safe / To review, groups made only of kept items stay at the end as collapsed context
+    ///   under Safe / To review, groups made only of kept items stay at the end as context, starting collapsed
     ///   (as in the design: "No repo · 22 kept", "Cursor is open").
     static func groups(for scan: CategoryScan, filter: ItemFilter, groupBy: GroupBy, home: String) -> [DisplayGroup] {
         let buckets = bucket(scan, groupBy: groupBy, home: home)

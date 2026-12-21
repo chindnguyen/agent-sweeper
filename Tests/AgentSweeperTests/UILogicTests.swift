@@ -92,8 +92,21 @@ final class UILogicTests: XCTestCase {
         XCTAssertTrue(groups[1].isContext, "an all-kept group stays visible as context")
         XCTAssertFalse(groups[1].hasSelectable)
         let state = PageState(category: .simulators, items: scan.items)
-        XCTAssertTrue(state.isCollapsed(groups[1]))
-        XCTAssertFalse(state.isCollapsed(groups[0]))
+        XCTAssertFalse(state.isCollapsed(groups[0], at: 0), "the first three groups start open")
+        XCTAssertTrue(state.isCollapsed(groups[1], at: 1), "a kept-only context group starts collapsed")
+        XCTAssertTrue(state.isCollapsed(groups[0], at: PageState.openByDefault), "later groups start collapsed")
+        var seeded = state
+        XCTAssertTrue(seeded.seedDefaults(groups))
+        XCTAssertFalse(seeded.seedDefaults(groups), "nothing new the second time")
+        XCTAssertFalse(seeded.isCollapsed(groups[0], at: 5), "the start state does not follow a later re-sort")
+        var closed = state
+        closed.collapsed[groups[0].id] = true
+        XCTAssertTrue(closed.isCollapsed(groups[0], at: 0), "closing a group is remembered")
+        XCTAssertFalse(closed.allExpanded(groups))
+        closed.setCollapsed(groups, false)
+        XCTAssertTrue(closed.allExpanded(groups), "Expand all")
+        closed.setCollapsed(groups, true)
+        XCTAssertTrue(closed.isCollapsed(groups[0], at: 0) && closed.isCollapsed(groups[1], at: 1), "Collapse all")
     }
 
     /// The header counts what the filter shows; what it hides is named under the rows.
@@ -259,7 +272,7 @@ final class UILogicTests: XCTestCase {
         let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
         XCTAssertNotNil(g)
         if let g {
-            XCTAssertFalse(page.isCollapsed(g))
+            XCTAssertFalse(page.isCollapsed(g, at: 0))
             XCTAssertTrue(page.expanded.contains(g.id), "shows every row, not the first \(PageState.rowLimit)")
         }
         XCTAssertEqual(store.scrollTarget, .init(category: .caches, itemID: "k", title: "k"))
@@ -746,5 +759,32 @@ final class UILogicTests: XCTestCase {
         s.closeSettings()
         XCTAssertFalse(s.showingSettings)
         XCTAssertEqual(closed, 1, "once per close")
+    }
+    /// Category page header: when that category was last read, tinted once it is old or changed.
+    func testCategoryScanNote() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(CategoryCopy.scanNote(scannedAt: nil, changed: false, now: now), "never scanned")
+        let fresh = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-12 * 60), changed: false, now: now)
+        XCTAssertEqual(fresh?.text, "Scanned 12 min ago")
+        XCTAssertEqual(fresh?.stale, false)
+        XCTAssertEqual(CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-31 * 60), changed: false, now: now)?.stale, true,
+                       "past 30 minutes")
+        let changed = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-60), changed: true, now: now)
+        XCTAssertEqual(changed?.text, "Scanned 1 min ago · changed since")
+        XCTAssertEqual(changed?.stale, true)
+    }
+
+    /// A partial rescan dates only the categories it read, with the store's clock.
+    @MainActor func testScannedAtUsesTheStoreClockPerCategory() {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let s = SweeperStore(provider: SampleScanProvider(stepDelay: 0), now: { clock })
+        s.apply(.finished(CategoryScan(category: .caches, items: [])))
+        clock = clock.addingTimeInterval(600)
+        s.apply(.finished(CategoryScan(category: .build, items: [])))
+        XCTAssertEqual(s.scannedAt[.caches], Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(s.scannedAt[.build], clock)
+        XCTAssertNil(s.scannedAt[.worktrees])
+        s.categoryToggled(.caches, on: false)
+        XCTAssertNil(s.scannedAt[.caches], "a category turned off has no scan time")
     }
 }

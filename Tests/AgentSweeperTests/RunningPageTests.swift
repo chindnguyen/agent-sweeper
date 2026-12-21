@@ -229,8 +229,8 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(RunningCopy.cpu(240), "4 min")
         XCTAssertEqual(RunningCopy.cpu(9_000), "2.5 h")
         XCTAssertEqual(RunningCopy.cpu(72_000), "20 h")
-        XCTAssertEqual(RunningCopy.updated(now.addingTimeInterval(-4), now: now), "updated 4 s ago")
-        XCTAssertEqual(RunningCopy.updated(now.addingTimeInterval(-130), now: now), "updated 2 min ago")
+        XCTAssertEqual(RunningCopy.updated(now.addingTimeInterval(-4), now: now), "Updated 4 s ago")
+        XCTAssertEqual(RunningCopy.updated(now.addingTimeInterval(-130), now: now), "Updated 2 min ago")
         XCTAssertEqual(RunningCopy.kind(row("vite")), "Dev server")
         XCTAssertEqual(RunningCopy.kind(state.items(on: .docker)[0]), "Docker")
         XCTAssertTrue(RunningCopy.detail(row("docs-mcp", .safe)).contains("3 copies"))
@@ -361,4 +361,19 @@ final class RunningPageTests: XCTestCase {
         store.finishStop([ExecutionOutcome(item: mcp, result: .failed, reason: L("Still running"))], forced: true)
         XCTAssertTrue(store.stillRunning.isEmpty)
     }
+
+    /// The impact meter (SPEC §15.4): the heavier of CPU over the last hour and RAM decides.
+    func testImpactLevelsFromCPUAndRAM() {
+        XCTAssertNil(RunningImpact.of(cpu: nil, bytes: nil), "nothing known: no meter")
+        XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 47_000_000), .light)
+        XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 1_200_000_000), .medium)
+        XCTAssertEqual(RunningImpact.of(cpu: 18 * 60, bytes: nil), .high)
+        XCTAssertEqual(RunningImpact.of(cpu: 25 * 60, bytes: 310_000_000), .heavy)
+        XCTAssertEqual(RunningImpact.of(cpu: 30, bytes: 5_000_000_000), .heavy, "RAM alone can make it heavy")
+        XCTAssertEqual(RunningImpact.of(cpu: 60, bytes: nil), .medium, "a minute of CPU is the first step")
+        let row = RunningOverview.Row(id: "r", title: "make test", detail: "", cpu: 25 * 60, bytes: 310_000_000,
+                                      safety: .review, page: .sessions)
+        XCTAssertEqual(row.impact, .heavy)
+    }
+
 }

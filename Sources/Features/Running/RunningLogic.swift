@@ -74,7 +74,7 @@ struct RunningPageState: Equatable {
     var filter: ItemFilter
     var groupBy: RunningGroupBy
     var selection = Selection()
-    /// User overrides of the default (context groups start collapsed, others open).
+    /// User overrides of the default (the first 3 groups and the "No grouping" list open, others collapsed).
     var collapsed: [String: Bool] = [:]
 
     init(page: RunningPage, items: [CleanItem]) {
@@ -82,7 +82,33 @@ struct RunningPageState: Equatable {
         groupBy = page == .docker ? .repo : .session
     }
 
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
+    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
+    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
+    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
+    func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
+        collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
+    }
+
+    /// Records the start state of groups seen for the first time; false when nothing was new.
+    mutating func seedDefaults(_ groups: [DisplayGroup]) -> Bool {
+        var changed = false
+        for (i, g) in groups.enumerated() where collapsed[g.id] == nil {
+            collapsed[g.id] = PageState.startsCollapsed(g, at: i)
+            changed = true
+        }
+        return changed
+    }
+
+    /// True when every group shown is open (the toolbar then offers "Collapse all").
+    func allExpanded(_ groups: [DisplayGroup]) -> Bool {
+        groups.enumerated().allSatisfy { !isCollapsed($0.element, at: $0.offset) }
+    }
+
+    /// Expand all / Collapse all for the groups shown.
+    mutating func setCollapsed(_ groups: [DisplayGroup], _ value: Bool) {
+        for g in groups { collapsed[g.id] = value }
+    }
 }
 
 /// The last read of what runs: process rows (and Docker stacks when Docker was read).
@@ -144,7 +170,7 @@ enum RunningGrouping {
     /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
     /// agent app with no session under the app; orphans together), by repo, or one flat group.
     /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
-    /// review, which stay at the end, collapsed, as context (as on the disk pages).
+    /// review, which stay at the end, starting collapsed, as context (as on the disk pages).
     static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
                        home: String) -> [DisplayGroup] {
         let buckets = bucket(items, page: page, groupBy: groupBy, home: home)
@@ -315,7 +341,8 @@ enum RunningCopy {
         return L("\(h < 10 ? L10n.decimal(h, L10n.current) : String(Int(h.rounded()))) h")
     }
 
-    /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM · updated 4 s ago".
+    /// Header subtitle: "Agent sessions and … · 23 processes · 2.9 GB RAM" (when it was read sits
+    /// next to Refresh, `updated`).
     static func subtitle(_ page: RunningPage, state: RunningState?, now: Date) -> String {
         guard let state else { return page.subtitle }
         let items = state.items(on: page)
@@ -332,14 +359,13 @@ enum RunningCopy {
             parts.append(processes(scoped.processCount))
             parts.append(L("\(Fmt.bytes(RunningState.heldBytes(items))) RAM"))
         }
-        parts.append(updated(state.at, now: now))
         return parts.joined(separator: " · ")
     }
 
     static func updated(_ at: Date, now: Date) -> String {
         let s = max(0, Int(now.timeIntervalSince(at)))
-        if s < 60 { return L("updated \(s) s ago") }
-        return L("updated \(s / 60) min ago")
+        if s < 60 { return L("Updated \(s) s ago") }
+        return L("Updated \(s / 60) min ago")
     }
 }
 

@@ -149,6 +149,8 @@ struct PageHeader<Trailing: View>: View {
     var progress: Double? = nil
     /// Tint for the subtitle when no scan runs (e.g. `review` when the last scan is getting old).
     var subtitleColor: Color? = nil
+    /// Tooltip of the subtitle: the longer description a narrow header has no room for.
+    var subtitleHelp: String? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -162,6 +164,8 @@ struct PageHeader<Trailing: View>: View {
                         .lineLimit(1).truncationMode(.tail)
                 }
             }
+            // Anywhere on the title and subtitle: the full line and its description.
+            .help([subtitle, subtitleHelp].compactMap { $0 }.joined(separator: "\n"))
             .frame(maxWidth: .infinity, alignment: .leading)
             .layoutPriority(-1)
             trailing()
@@ -372,5 +376,40 @@ struct ColumnsLayout: Layout {
                               proposal: ProposedViewSize(width: w[i], height: bounds.height))
             x += w[i]
         }
+    }
+}
+
+/// The row right above a page's group cards: the filter segments on the left, "Group by" and its
+/// menu on the right (DESIGN §4). It acts on the list below it, so it lives with it, not in the header.
+struct ListToolbar<Filter: View, GroupBy: View>: View {
+    @Environment(\.palette) private var p
+    /// True when every group shown is open; nil hides Expand all / Collapse all (no groups).
+    var allExpanded: Bool?
+    var onToggleAll: () -> Void = {}
+    @ViewBuilder var filter: () -> Filter
+    @ViewBuilder var groupBy: () -> GroupBy
+
+    var body: some View {
+        HStack(spacing: 12) {
+            filter()
+            Spacer(minLength: 12)
+            if let all = allExpanded {
+                Button(action: onToggleAll) {
+                    HStack(spacing: 5) {
+                        Image(systemName: all ? "chevron.up" : "chevron.down").font(.system(size: 10, weight: .semibold))
+                        Text(all ? L("Collapse all") : L("Expand all")).font(Typo.small)
+                    }
+                    .foregroundColor(p.secondary)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
+            }
+            HStack(spacing: 6) {
+                Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
+                groupBy()
+            }
+        }
+        .padding(.top, 4)
     }
 }

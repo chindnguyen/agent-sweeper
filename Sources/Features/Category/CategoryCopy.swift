@@ -37,36 +37,59 @@ enum CategoryCopy {
         }
     }
 
-    /// Header subtitle: "44 simulators · 140 GB · deleted with xcrun simctl delete".
+    /// Header subtitle, facts only so it fits a narrow window next to the scan time:
+    /// "44 simulators · 140 GB". What the page covers and its rules are in `subtitleDetail`
+    /// (the subtitle's tooltip), the page summary and the banners.
     static func subtitle(_ c: Category, items: [CleanItem]) -> String {
         let n = items.count
         let bytes = Fmt.bytes(items.reduce(0) { $0 + ($1.bytes ?? 0) })
         switch c {
-        case .simulators:
-            return "\(n) \(unit(c, n)) · \(bytes) · " + L("deleted with xcrun simctl delete")
         case .worktrees:
             let repos = Set(items.compactMap(\.repoPath)).count
             return "\(n) \(unit(c, n)) · " + L("\(repos) repo\(repos == 1 ? "" : "s")")
+        case .processes:
+            return "\(n) \(unit(c, n))"
+        default:
+            return "\(n) \(unit(c, n)) · \(bytes)"
+        }
+    }
+
+    /// Tooltip of the header subtitle: where the page looks and how it cleans.
+    static func subtitleDetail(_ c: Category, items: [CleanItem]) -> String {
+        switch c {
+        case .simulators:
+            return L("deleted with xcrun simctl delete")
+        case .worktrees:
+            return L("removed with git worktree remove")
         case .sessions:
-            return L("Claude Code transcripts") + " · ~/.claude/projects · \(n) \(unit(c, n)) · \(bytes)"
+            return L("Claude Code transcripts") + " · ~/.claude/projects"
         case .caches:
-            return bytes + " · " + L("rebuilt when needed · caches of open apps are kept")
+            return L("rebuilt when needed · caches of open apps are kept")
         case .build:
-            return "DerivedData · \(bytes) · " + L("Xcode rebuilds it when needed")
+            return "DerivedData · " + L("Xcode rebuilds it when needed")
         case .agentData:
             let days = AppSettings().staleDays
-            return L("Coding agent folders in ~") + " · \(bytes) · "
-                + L("unused for \(days) days")
+            return L("Coding agent folders in ~") + " · " + L("unused for \(days) days")
         case .installers:
-            return L(".dmg/.pkg files in ~/Downloads") + " · \(n) \(unit(c, n)) · \(bytes) · " + L("Trash only")
+            return L(".dmg/.pkg files in ~/Downloads") + " · " + L("Trash only")
         case .screenshots:
             let folders = Array(NSOrderedSet(array: items.compactMap { $0.file?.folder }.map { Fmt.abbreviate($0, home: AppEnvironment.current.home) })) as? [String] ?? []
             let days = AppSettings().screenshotsMinAgeDays
-            return (folders.isEmpty ? "~/Desktop" : folders.joined(separator: " · ")) + " · \(n) \(unit(c, n)) · \(bytes) · "
+            return (folders.isEmpty ? "~/Desktop" : folders.joined(separator: " · ")) + " · "
                 + L("newer than \(days) days not shown")
         case .processes:
-            return "\(n) \(unit(c, n)) · " + L("stopping one deletes nothing on disk")
+            return L("stopping one deletes nothing on disk")
         }
+    }
+
+    /// When this category was last read, next to Rescan: "Scanned 12 min ago", plus "changed since"
+    /// when its folders were written to after that. `stale` (past 30 minutes, or changed) tints it
+    /// `review`, like the Overview (SPEC §6.2). Nil before its first scan.
+    static func scanNote(scannedAt: Date?, changed: Bool, now: Date) -> (text: String, stale: Bool)? {
+        guard let d = scannedAt else { return nil }
+        var text = L("Scanned \(ScanAge.text(d, now: now))")
+        if changed { text += " · " + L("changed since") }
+        return (text, changed || now.timeIntervalSince(d) > ScanAge.staleAfter)
     }
 
     /// Warnings above the groups, for what must not be missed in a column of small text: permanent
