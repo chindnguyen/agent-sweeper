@@ -674,4 +674,29 @@ final class UILogicTests: XCTestCase {
         XCTAssertFalse(s.showingSettings)
         XCTAssertEqual(closed, 1, "once per close")
     }
+    /// Category page header: when that category was last read, tinted once it is old or changed.
+    func testCategoryScanNote() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        XCTAssertNil(CategoryCopy.scanNote(scannedAt: nil, changed: false, now: now), "never scanned")
+        let fresh = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-12 * 60), changed: false, now: now)
+        XCTAssertEqual(fresh?.text, "scanned 12 min ago")
+        XCTAssertEqual(fresh?.stale, false)
+        XCTAssertEqual(CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-31 * 60), changed: false, now: now)?.stale, true,
+                       "past 30 minutes")
+        let changed = CategoryCopy.scanNote(scannedAt: now.addingTimeInterval(-60), changed: true, now: now)
+        XCTAssertEqual(changed?.text, "scanned 1 min ago · changed since")
+        XCTAssertEqual(changed?.stale, true)
+    }
+
+    /// A partial rescan dates only the categories it read, with the store's clock.
+    @MainActor func testScannedAtUsesTheStoreClockPerCategory() {
+        var clock = Date(timeIntervalSince1970: 1_800_000_000)
+        let s = SweeperStore(provider: SampleScanProvider(stepDelay: 0), now: { clock })
+        s.apply(.finished(CategoryScan(category: .caches, items: [])))
+        clock = clock.addingTimeInterval(600)
+        s.apply(.finished(CategoryScan(category: .build, items: [])))
+        XCTAssertEqual(s.scannedAt[.caches], Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(s.scannedAt[.build], clock)
+        XCTAssertNil(s.scannedAt[.worktrees])
+    }
 }

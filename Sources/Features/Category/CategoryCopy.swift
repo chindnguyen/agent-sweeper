@@ -69,6 +69,16 @@ enum CategoryCopy {
         }
     }
 
+    /// When this category was last read, after the header's subtitle: "scanned 12 min ago", plus
+    /// "changed since" when its folders were written to after that. `stale` (past 30 minutes, or
+    /// changed) tints it `review`, like the Overview subtitle (SPEC §6.2). Nil before its first scan.
+    static func scanNote(scannedAt: Date?, changed: Bool, now: Date) -> (text: String, stale: Bool)? {
+        guard let d = scannedAt else { return nil }
+        var text = L("scanned \(ScanAge.text(d, now: now))")
+        if changed { text += " · " + L("changed since") }
+        return (text, changed || now.timeIntervalSince(d) > ScanAge.staleAfter)
+    }
+
     /// Warnings above the groups, for what must not be missed in a column of small text: permanent
     /// deletion (simulators), files deleted with a worktree, possible sign-ins in agent folders, and a
     /// Desktop synced by iCloud. The info banners the page summary replaced are gone.

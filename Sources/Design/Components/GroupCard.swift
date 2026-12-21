@@ -149,6 +149,11 @@ struct PageHeader<Trailing: View>: View {
     var progress: Double? = nil
     /// Tint for the subtitle when no scan runs (e.g. `review` when the last scan is getting old).
     var subtitleColor: Color? = nil
+    /// A short note after the subtitle that is never cut off (e.g. "scanned 12 min ago"): when the
+    /// line is too long, the subtitle is shortened instead.
+    var note: String? = nil
+    /// Tint for `note` (default: the subtitle's colour).
+    var noteColor: Color? = nil
     @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
@@ -157,9 +162,17 @@ struct PageHeader<Trailing: View>: View {
                 Text(title).font(Typo.pageTitle).foregroundColor(p.text).lineLimit(1)
                 HStack(spacing: 6) {
                     if progress != nil { Spinner(size: 10) }
-                    Text(subtitle).font(progress != nil ? Typo.sans(11.5, .medium) : Typo.caption)
-                        .foregroundColor(progress != nil ? p.accent : (subtitleColor ?? p.secondary))
-                        .lineLimit(1).truncationMode(.tail)
+                    HStack(spacing: 0) {
+                        Text(subtitle).font(progress != nil ? Typo.sans(11.5, .medium) : Typo.caption)
+                            .foregroundColor(progress != nil ? p.accent : (subtitleColor ?? p.secondary))
+                            .lineLimit(1).truncationMode(.tail)
+                        if let note, progress == nil {
+                            Text(" · ").font(Typo.caption).foregroundColor(subtitleColor ?? p.secondary)
+                                .fixedSize()
+                            Text(note).font(Typo.caption).foregroundColor(noteColor ?? subtitleColor ?? p.secondary)
+                                .lineLimit(1).fixedSize()
+                        }
+                    }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)

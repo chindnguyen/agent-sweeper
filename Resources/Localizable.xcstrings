@@ -15795,6 +15795,28 @@
           }
         }
       }
+    },
+    "scanned %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "quét %@"
+          }
+        }
+      }
+    },
+    "changed since": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "đã thay đổi từ đó"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

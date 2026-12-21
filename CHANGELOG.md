@@ -14,6 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - On battery, one notification when agents left something worth a look running (a busy task, a booted simulator, a Docker stack, 1 GB or more of RAM, an app keeping the Mac awake for hours), at most once per unplug and per 2 hours, with **Review…**. Turn it off in Settings › Running.
 - **Running now** on the Overview (RAM, processes, CPU over the last hour, booted simulators, the four that weigh most, apps keeping the Mac awake) and a "Left running" line in the menu bar menu.
 - **Free up RAM & energy** in the sidebar: pages for agent sessions and tasks, MCP servers, dev servers and Docker stacks that agents left running, each row with the reason it is listed. Select rows and stop them after a confirmation (a request to quit, then **Force stop…** for what is still running after 10 seconds). Nothing is stopped automatically, and nothing on disk is deleted. Settings › Running sets when a session counts as idle and a task as stuck.
+- Each category page says when that category was last scanned ("scanned 12 min ago") next to its subtitle, highlighted after 30 minutes or once its folders changed.
 - `--scan-json --categories processes` lists what agents left running (sessions, tasks, MCP servers, dev servers, Docker stacks), read-only, with command lines masked. `--no-docker` leaves Docker out.
 
 ### Changed

@@ -23,11 +23,14 @@ struct CategoryPageView: View {
         let counts = CategoryGrouping.counts(scan.items)
         let selected = store.selectedItems(category)
         let pending = store.isPending(category)
+        let scanNote = CategoryCopy.scanNote(scannedAt: store.scannedAt[category],
+                                             changed: store.changed[category] != nil, now: store.now())
 
         VStack(spacing: 0) {
             PageHeader(title: CategoryCopy.title(category),
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
-                       progress: pending ? store.headerProgress : nil) {
+                       progress: pending ? store.headerProgress : nil,
+                       note: scanNote?.text, noteColor: scanNote?.stale == true ? p.review : nil) {
                 FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
                           selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
                 HStack(spacing: 6) {
