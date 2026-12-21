@@ -11,10 +11,36 @@ struct CategoryPageView: View {
         if category.isUserFiles && !store.isEnabled(category) {
             UserFilesOffView(store: store, category: category)
         } else {
-            page
-                .onAppear { store.ensureScanned(category); store.seedGroupDefaults(category) }
-                .onChange(of: category) { store.ensureScanned($0); store.seedGroupDefaults($0) }
-                .onChange(of: store.groups(category).map(\.id)) { _ in store.seedGroupDefaults(category) }
+            ScrollViewReader { proxy in
+                page
+                    .onAppear { store.ensureScanned(category); store.seedGroupDefaults(category) }
+                    .onChange(of: category) { store.ensureScanned($0); store.seedGroupDefaults($0) }
+                    .onChange(of: store.groups(category).map(\.id)) { _ in store.seedGroupDefaults(category) }
+                    // A row opened from Fast growth or a growth notice: scroll to it once it is laid out.
+                    .onAppear { scrollToTarget(proxy) }
+                    .onChange(of: store.scrollTarget) { _ in scrollToTarget(proxy) }
+                    .onChange(of: category) { _ in scrollToTarget(proxy) }
+                    .onChange(of: store.isPending(category)) { _ in scrollToTarget(proxy) }
+                    .onChange(of: store.scannedAt[category]) { _ in scrollToTarget(proxy) }
+                    .onChange(of: store.isScanning) { _ in scrollToTarget(proxy) }
+            }
+        }
+    }
+
+    private func scrollToTarget(_ proxy: ScrollViewProxy) {
+        guard let t = store.scrollTarget, t.category == category else { return }
+        guard store.scan(category).items.contains(where: { $0.id == t.itemID }) else {
+            // The whole scan is in and the item is gone (cleaned since it grew): nothing to scroll to.
+            // Until then the page says it will open the item when the scan lists it.
+            if !store.awaitsScan(category) { store.scrollTarget = nil }
+            return
+        }
+        // The scan may have arrived after the click: open the group now, then scroll after this layout pass.
+        store.reveal(itemID: t.itemID, in: category)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard store.scrollTarget == t else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(GroupSection.anchor(t.itemID), anchor: .center) }
+            store.scrollTarget = nil
         }
     }
 
@@ -51,6 +77,10 @@ struct CategoryPageView: View {
                 // Warnings and notes sit at the top, above the summary (DESIGN §4).
                 if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
                 if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
+                if let t = store.scrollTarget, t.category == category, !t.title.isEmpty,
+                   !scan.items.contains(where: { $0.id == t.itemID }), store.awaitsScan(category) {
+                    Banner(kind: .info, text: L("\(t.title) opens here when the scan finishes."))
+                }
                 PageSummaryView(state: PageSummaryBuilder.build(category: category, items: scan.items, scanning: pending,
                                                                 history: store.history, now: store.now())) { action in
                     store.applySummaryAction(action, in: category)
@@ -153,6 +183,9 @@ struct GroupSection: View {
         if id == "finder" { store.revealInFinder([repo.path]) }
     }
 
+    /// Scroll anchor of an item's row (`CategoryPageView` scrolls to it after `SweeperStore.focus`).
+    static func anchor(_ itemID: String) -> String { "row:" + itemID }
+
     // MARK: Table
 
     private var columns: [(CategoryCopy.Column, CGFloat)] { CategoryCopy.columns(category) }
@@ -179,7 +212,7 @@ struct GroupSection: View {
             .overlay(alignment: .bottom) { Rule(color: p.border) }
 
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
-                rowWithDetail(item)
+                rowWithDetail(item).id(Self.anchor(item.id))
                 if i < shown.count - 1 { Rule(color: p.line) }
             }
             if hidden > 0 {

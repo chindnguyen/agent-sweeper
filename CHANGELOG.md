@@ -29,6 +29,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - Going back to **Match system** after choosing Light or Dark now follows macOS again (it stayed on the last forced appearance).
+- Clicking an item in **Fast growth** on the Overview, the growth line in the menu bar or a growth notification's **View** now shows the item even when it was hidden: its category page opens with the filter on All, the item's group opened and expanded to reach it, its details open, scrolled into view and highlighted.
 
 ## [1.0.1] - 2026-12-20
 

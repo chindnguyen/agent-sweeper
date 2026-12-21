@@ -25,6 +25,6 @@ Agent Sweeper keeps the size of every item for 30 days and notices when:
 - a new file of **2 GB** or more appears inside a scanned item;
 - a disk loses 10 GB of free space within an hour or a day.
 
-The Overview shows a **Fast growth** card and a chart of free space over time; each item's details show its size over 30 days, its largest subfolders and big files. Notifications have **View** and **Ignore this item** buttons, and are limited to a few a day. A weekly summary on Sunday is available in Settings, off by default.
+The Overview shows a **Fast growth** card and a chart of free space over time. Click an item in the card, the growth line in the menu bar or a notification's **View** to open its category page with the item shown, opened and highlighted (during a scan, as soon as the scan lists it); each item's details show its size over 30 days, its largest subfolders and big files. Notifications have **View** and **Ignore this item** buttons, and are limited to a few a day. A weekly summary on Sunday is available in Settings, off by default.
 
 This data stays on your Mac, and file contents are never read.

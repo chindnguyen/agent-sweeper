@@ -147,6 +147,17 @@
         }
       }
     },
+    "%@ opens here when the scan finishes.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sẽ mở ở đây khi quét xong."
+          }
+        }
+      }
+    },
     "%@ agent tasks": {
       "extractionState": "manual",
       "localizations": {

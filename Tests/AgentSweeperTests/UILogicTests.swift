@@ -251,6 +251,79 @@ final class UILogicTests: XCTestCase {
         XCTAssertNil(store.confirm)
     }
 
+    /// Fast growth / a growth notice opens the item where it can be seen: no filter, its group open
+    /// with every row (the item is past the first six here), its detail open, scrolled to and highlighted.
+    @MainActor
+    func testFocusOpensTheItemsGroupAndScrollsToIt() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        var items = (1...8).map { item("s\($0)", .safe, bytes: Int64(100 - $0)) }
+        items.append(item("k", .keep, bytes: 1))
+        store.apply(.finished(CategoryScan(category: .caches, items: items)))
+        let start = store.page(.caches)
+        XCTAssertNotEqual(start.filter, .all, "kept item hidden by the default filter")
+        if let g = store.groups(.caches).first {
+            store.update(.caches) { $0.collapsed[g.id] = true }
+        }
+
+        store.focus(itemID: "k", in: .caches)
+        let page = store.page(.caches)
+        XCTAssertEqual(page.filter, .all)
+        XCTAssertEqual(page.detail, "k")
+        let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
+        XCTAssertNotNil(g)
+        if let g {
+            XCTAssertFalse(page.isCollapsed(g, at: 0))
+            XCTAssertTrue(page.expanded.contains(g.id), "shows every row, not the first \(PageState.rowLimit)")
+        }
+        XCTAssertEqual(store.scrollTarget, .init(category: .caches, itemID: "k", title: "k"))
+        XCTAssertEqual(store.highlighted, "k")
+    }
+
+    /// Opened before the category's first scan: no group yet. `reveal`, run by the page when the scan
+    /// lands, opens it then.
+    @MainActor
+    func testRevealOpensTheGroupOnceTheScanArrives() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        store.focus(itemID: "k", in: .caches)
+        XCTAssertTrue(store.page(.caches).expanded.isEmpty, "nothing scanned yet")
+        XCTAssertEqual(store.scrollTarget?.itemID, "k")
+        XCTAssertNil(store.highlighted, "highlighted when the scan lists it, not before")
+
+        var items = (1...8).map { item("s\($0)", .safe, bytes: Int64(100 - $0)) }
+        items.append(item("k", .keep, bytes: 1))
+        store.apply(.finished(CategoryScan(category: .caches, items: items)))
+        XCTAssertEqual(store.page(.caches).filter, .all, "kept from the click")
+        store.reveal(itemID: "k", in: .caches)
+        let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
+        XCTAssertNotNil(g)
+        if let g { XCTAssertTrue(store.page(.caches).expanded.contains(g.id)) }
+        XCTAssertEqual(store.highlighted, "k")
+
+        store.route = .category(.simulators)
+        XCTAssertNil(store.scrollTarget, "leaving the page drops the row it was waiting for")
+    }
+
+    /// The page waits for an item only while a scan may still list it: not when nothing scans the
+    /// category (it would say "opens here when the scan finishes" for good), nor after the scan is done.
+    @MainActor
+    func testAwaitsScanOnlyWhileAScanMayListTheItem() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        store.focus(itemID: "k", in: .caches)
+        XCTAssertFalse(store.awaitsScan(.caches), "no scan running: nothing will list it")
+
+        store.beginScan([.caches])
+        XCTAssertTrue(store.awaitsScan(.caches))
+        let others = (1...3).map { item("s\($0)", .safe, bytes: 10) }
+        store.apply(.finished(CategoryScan(category: .caches, items: others)))
+        XCTAssertTrue(store.awaitsScan(.caches), "listed, sizes still coming: not complete yet")
+        var done = CategoryScan(category: .caches, items: others)
+        done.complete = true
+        store.apply(.finished(done))
+        XCTAssertFalse(store.awaitsScan(.caches), "the scan is done and the item is not in it")
+        store.apply(.completed(Date()))
+        XCTAssertFalse(store.awaitsScan(.build), "a scan of other categories ended without it")
+    }
+
     func testPruneDropsItemsThatBecameKept() {
         var s = Selection()
         s.set([item("a", .safe), item("b", .review)], selected: true)

@@ -153,7 +153,10 @@ final class SweeperStore: ObservableObject {
     let provider: ScanProvider
     var now: () -> Date
 
-    @Published var route: Route = .overview
+    @Published var route: Route = .overview {
+        // A row waiting to be shown belongs to its page: leaving that page drops it.
+        didSet { if let t = scrollTarget, route != .category(t.category) { scrollTarget = nil } }
+    }
 
     /// The Settings popup over the main window (DESIGN §4). Changes save at once; the rescans they
     /// need run when it closes (`onSettingsClosed`).
@@ -337,12 +340,24 @@ final class SweeperStore: ObservableObject {
         return (e.points, e.profile)
     }
 
-    /// Shows an item: its group expanded, its detail open, the row highlighted.
+    /// Shows an item: every filter off, its group open with all its rows, its detail open, the page
+    /// scrolled to it and the row highlighted for a few seconds.
     func focus(itemID: String, in c: Category) {
+        guard isEnabled(c) else { return }   // an off category is never scanned: nothing to show
         update(c) { p in
             p.detail = itemID
             p.filter = .all
         }
+        let title = (growth.growers + growth.recent).first { $0.itemID == itemID }?.title
+            ?? scan(c).items.first { $0.id == itemID }?.title ?? ""
+        scrollTarget = ScrollTarget(category: c, itemID: itemID, title: title)
+        // Not listed yet (its scan is running): the page reveals it when the scan lists it.
+        if scan(c).items.contains(where: { $0.id == itemID }) { reveal(itemID: itemID, in: c) }
+    }
+
+    /// Opens the item's group with all its rows and highlights the row. Run again by the page when it
+    /// scrolls, since before the category's first scan there is no group to open yet.
+    func reveal(itemID: String, in c: Category) {
         // Its group may be collapsed: open it, and show all its rows if it sits past the limit.
         if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
             let index = g.rows.firstIndex { $0.id == itemID } ?? 0
@@ -352,9 +367,29 @@ final class SweeperStore: ObservableObject {
             }
         }
         highlighted = itemID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
-            if self?.highlighted == itemID { self?.highlighted = nil }
+        highlightToken += 1
+        let token = highlightToken
+        // Only the latest reveal clears it, so a second reveal gets its full few seconds.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
+            if self?.highlightToken == token { self?.highlighted = nil }
         }
+    }
+    private var highlightToken = 0
+
+    /// Row the category page scrolls to once it is on screen (set by `focus`, cleared by the page).
+    struct ScrollTarget: Equatable {
+        var category: Category
+        var itemID: String
+        /// Shown while the page waits for the scan that lists the item.
+        var title: String
+    }
+    @Published var scrollTarget: ScrollTarget?
+
+    /// Whether a scroll target that `c` has not listed yet may still appear: a scan of `c` is running
+    /// or has not completed it. Otherwise the item is gone, or nothing is going to scan it (the
+    /// category is off), so the page drops the target instead of waiting for good.
+    func awaitsScan(_ c: Category) -> Bool {
+        isPending(c) || (isScanning && !scan(c).complete)
     }
 
     /// Opens Settings on a tab (wired by the app; nil in tests and snapshots).
