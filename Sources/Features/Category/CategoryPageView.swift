@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Screens 2 and 8–12: header with filter / group-by / rescan, banner, group cards, footer.
+/// Screens 2 and 8–12: header with rescan, banner, filter and group-by right above the groups, group
+/// cards (collapsed until opened), footer.
 struct CategoryPageView: View {
     @ObservedObject var store: SweeperStore
     let category: Category
@@ -28,13 +29,6 @@ struct CategoryPageView: View {
             PageHeader(title: CategoryCopy.title(category),
                        subtitle: pending ? L("Scanning this category…") : CategoryCopy.subtitle(category, items: scan.items),
                        progress: pending ? store.headerProgress : nil) {
-                FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
-                          selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
-                HStack(spacing: 6) {
-                    Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
-                    SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
-                               selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
-                }
                 RescanButton(store: store)
             }
 
@@ -53,6 +47,14 @@ struct CategoryPageView: View {
                 }
                 if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
                 if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
+                // Filter and grouping sit right above the list they act on (DESIGN §4).
+                ListToolbar {
+                    FilterBar(segments: ItemFilter.segments(for: category, items: scan.items).map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
+                              selection: Binding(get: { page.filter }, set: { f in store.update(category) { $0.filter = f } }))
+                } groupBy: {
+                    SelectMenu(options: GroupBy.options(for: category).map { ($0, $0.title(for: category)) },
+                               selection: Binding(get: { page.groupBy }, set: { g in store.update(category) { $0.groupBy = g } }))
+                }
                 if groups.isEmpty && pending {
                     HStack(spacing: 8) {
                         Spinner(size: 12)

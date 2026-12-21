@@ -339,7 +339,8 @@ final class AppServices: ObservableObject {
             updateVersion: updates.available, updateReady: updates.ready != nil,
             growthLine: settings.growthEnabled ? GrowthCopy.menuLine(store.growth.unseen) : nil,
             shareBytes: store.share?.bytes,
-            runningLine: store.runningOverview?.menuLine)
+            runningLine: store.runningOverview?.menuLine,
+            runningRows: store.runningOverview?.menuLine == nil ? [] : Array((store.runningOverview?.rows ?? []).prefix(3)))
     }
 
     /// The menu bar growth line: the window at the largest unseen finding (all unseen are marked seen).
@@ -378,6 +379,10 @@ final class AppServices: ObservableObject {
             openGrowth: { [weak self] in self?.openTopGrowth() },
             openShare: { [weak self] in self?.openShareCard() },
             openRunning: { [weak self] in self?.openRunning() },
+            openRunningPage: { [weak self] page in
+                self?.store.route = .running(page)
+                self?.showMainWindow()
+            },
             quit: { NSApp.terminate(nil) })
     }
 }

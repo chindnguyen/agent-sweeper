@@ -361,4 +361,19 @@ final class RunningPageTests: XCTestCase {
         store.finishStop([ExecutionOutcome(item: mcp, result: .failed, reason: L("Still running"))], forced: true)
         XCTAssertTrue(store.stillRunning.isEmpty)
     }
+
+    /// The impact meter (SPEC §15.4): the heavier of CPU over the last hour and RAM decides.
+    func testImpactLevelsFromCPUAndRAM() {
+        XCTAssertNil(RunningImpact.of(cpu: nil, bytes: nil), "nothing known: no meter")
+        XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 47_000_000), .light)
+        XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 1_200_000_000), .medium)
+        XCTAssertEqual(RunningImpact.of(cpu: 18 * 60, bytes: nil), .high)
+        XCTAssertEqual(RunningImpact.of(cpu: 25 * 60, bytes: 310_000_000), .heavy)
+        XCTAssertEqual(RunningImpact.of(cpu: 30, bytes: 5_000_000_000), .heavy, "RAM alone can make it heavy")
+        XCTAssertEqual(RunningImpact.of(cpu: 60, bytes: nil), .medium, "a minute of CPU is the first step")
+        let row = RunningOverview.Row(id: "r", title: "make test", detail: "", cpu: 25 * 60, bytes: 310_000_000,
+                                      safety: .review, page: .sessions)
+        XCTAssertEqual(row.impact, .heavy)
+    }
+
 }

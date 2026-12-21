@@ -374,3 +374,23 @@ struct ColumnsLayout: Layout {
         }
     }
 }
+
+/// The row right above a page's group cards: the filter segments on the left, "Group by" and its
+/// menu on the right (DESIGN §4). It acts on the list below it, so it lives with it, not in the header.
+struct ListToolbar<Filter: View, GroupBy: View>: View {
+    @Environment(\.palette) private var p
+    @ViewBuilder var filter: () -> Filter
+    @ViewBuilder var groupBy: () -> GroupBy
+
+    var body: some View {
+        HStack(spacing: 12) {
+            filter()
+            Spacer(minLength: 12)
+            HStack(spacing: 6) {
+                Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
+                groupBy()
+            }
+        }
+        .padding(.top, 4)
+    }
+}

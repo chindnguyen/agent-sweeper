@@ -15,6 +15,8 @@ struct RunningOverview: Equatable {
         var bytes: Int64?
         var safety: Safety
         var page: RunningPage
+        /// How much the row weighs on the Mac; nil when neither its CPU nor its RAM is known.
+        var impact: RunningImpact? { RunningImpact.of(cpu: cpu, bytes: bytes) }
     }
 
     /// RAM held by `safe` and `review` rows, each process counted once.
@@ -134,5 +136,34 @@ struct RunningOverview: Equatable {
         if processes > 0 { parts.append(RunningCopy.processes(processes)) }
         if stacks > 0 { parts.append(RunningCopy.stacks(stacks)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+/// How much something left running weighs on the Mac, from CPU over the last hour and RAM
+/// (SPEC §15.4): the heavier of the two decides. Shown as a four-step meter, green to red.
+enum RunningImpact: Int, Comparable, CaseIterable {
+    case light = 1, medium, high, heavy
+
+    /// CPU over the last hour from which each level starts (≥ 20 min: a third of a core all hour).
+    static let cpuSteps: [(RunningImpact, TimeInterval)] = [(.heavy, 20 * 60), (.high, 10 * 60), (.medium, 60)]
+    /// RAM from which each level starts.
+    static let ramSteps: [(RunningImpact, Int64)] = [(.heavy, 4_000_000_000), (.high, 1_500_000_000), (.medium, 250_000_000)]
+
+    static func of(cpu: TimeInterval?, bytes: Int64?) -> RunningImpact? {
+        guard cpu != nil || bytes != nil else { return nil }
+        let byCPU = cpu.map { c in cpuSteps.first { c >= $0.1 }?.0 ?? .light } ?? .light
+        let byRAM = bytes.map { b in ramSteps.first { b >= $0.1 }?.0 ?? .light } ?? .light
+        return max(byCPU, byRAM)
+    }
+
+    static func < (a: RunningImpact, b: RunningImpact) -> Bool { a.rawValue < b.rawValue }
+
+    var title: String {
+        switch self {
+        case .light: return L("Light", context: "impact")
+        case .medium: return L("Medium", context: "impact")
+        case .high: return L("High", context: "impact")
+        case .heavy: return L("Heavy", context: "impact")
+        }
     }
 }

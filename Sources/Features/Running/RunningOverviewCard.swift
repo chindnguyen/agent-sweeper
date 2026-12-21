@@ -17,7 +17,8 @@ struct RunningOverviewCard: View {
                 Button(L("Review all")) { open(model.rows.first?.page ?? .sessions) }
                     .buttonStyle(.plain).font(Typo.small).foregroundColor(p.accent).pointer()
             }
-            HStack(alignment: .top, spacing: 28) {
+            // Summary on one row of four equal columns, the table under it (DESIGN §4).
+            HStack(alignment: .top, spacing: 20) {
                 stat(Fmt.bytes(model.ramBytes), L("RAM held by what can be stopped"))
                 stat("\(model.processes)", model.processes == 1 ? L("process") : L("processes"))
                 stat(model.cpuLastHour.map { RunningCopy.cpu($0) } ?? "—", L("CPU in the last hour"))
@@ -26,9 +27,11 @@ struct RunningOverviewCard: View {
                         stat("\(model.bootedSimulators)", model.bootedSimulators == 1 ? L("simulator booted") : L("simulators booted"))
                     }
                     .buttonStyle(.plain).pointer()
+                } else {
+                    Color.clear.frame(height: 1).frame(maxWidth: .infinity)
                 }
-                Spacer(minLength: 0)
             }
+            .padding(.bottom, 4)
             if !model.rows.isEmpty {
                 HStack(spacing: 10) {
                     Spacer()
@@ -36,6 +39,10 @@ struct RunningOverviewCard: View {
                         .frame(width: 64, alignment: .trailing)
                     Text(L("RAM")).font(Typo.monoColumn).textCase(.uppercase).foregroundColor(p.muted)
                         .frame(width: 64, alignment: .trailing)
+                    Text(L("Impact")).font(Typo.monoColumn).textCase(.uppercase).foregroundColor(p.muted)
+                        .padding(.leading, 10)
+                        .frame(width: Self.impactWidth, alignment: .leading)
+                        .help(L("How much it weighs on the Mac: CPU over the last hour and RAM, from green (light) to red (heavy)"))
                     Color.clear.frame(width: 70, height: 1)
                 }
                 ForEach(model.rows) { row in
@@ -63,11 +70,15 @@ struct RunningOverviewCard: View {
         .accessibilityElement(children: .contain)
     }
 
+    static let impactWidth: CGFloat = 92
+
     private func stat(_ value: String, _ label: String) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Text(value).font(Typo.cardNumber).monospacedDigit().foregroundColor(p.text)
-            Text(label).font(Typo.small).foregroundColor(p.secondary)
+            Text(label).font(Typo.small).foregroundColor(p.secondary).lineLimit(2)
+                .fixedSize(horizontal: false, vertical: true)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func line(_ row: RunningOverview.Row) -> some View {
@@ -81,11 +92,58 @@ struct RunningOverviewCard: View {
                 .frame(width: 64, alignment: .trailing)
             Text(row.bytes.map { Fmt.bytes($0) } ?? "—").font(Typo.monoPath).monospacedDigit().foregroundColor(p.secondary)
                 .frame(width: 64, alignment: .trailing)
+            Group {
+                if let impact = row.impact {
+                    ImpactMeter(impact: impact, showsTitle: true)
+                } else {
+                    Text("—").font(Typo.monoPath).foregroundColor(p.muted)
+                }
+            }
+            .padding(.leading, 10)
+            .frame(width: Self.impactWidth, alignment: .leading)
             SafetyBadge(safety: row.safety).frame(width: 70)
         }
         .padding(.vertical, 4)
         .contentShape(Rectangle())
         .hoverHighlight()
+    }
+}
+
+/// Four bars, as many filled as the level, in its colour: green, yellow, orange, red. With
+/// `showsTitle` the level's name follows in the same colour; without it, it is the tooltip.
+struct ImpactMeter: View {
+    let impact: RunningImpact
+    var showsTitle = false
+    var compact = false
+    @Environment(\.palette) private var p
+
+    static func color(_ impact: RunningImpact, _ p: Palette) -> Color {
+        switch impact {
+        case .light: return p.safe
+        case .medium: return p.review
+        case .high: return p.impactHigh
+        case .heavy: return p.danger
+        }
+    }
+
+    var body: some View {
+        let color = Self.color(impact, p)
+        HStack(spacing: 6) {
+            HStack(alignment: .bottom, spacing: 2) {
+                ForEach(1...4, id: \.self) { i in
+                    RoundedRectangle(cornerRadius: 1)
+                        .fill(i <= impact.rawValue ? color : p.border)
+                        .frame(width: compact ? 3 : 4, height: CGFloat((compact ? 4 : 5) + (i - 1) * 2))
+                }
+            }
+            .frame(height: compact ? 10 : 11, alignment: .bottom)
+            if showsTitle {
+                Text(impact.title).font(Typo.small).foregroundColor(color).lineLimit(1).fixedSize()
+            }
+        }
+        .help(L("Impact: \(impact.title)"))
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(L("Impact: \(impact.title)"))
     }
 }
 

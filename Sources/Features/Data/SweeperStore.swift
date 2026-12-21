@@ -32,7 +32,8 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4).
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? true }
 }
 
 /// A manual clean while it runs (SPEC §9.3): the progress card at the top of the page, which turns

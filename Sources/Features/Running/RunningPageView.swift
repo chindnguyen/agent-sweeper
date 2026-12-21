@@ -28,13 +28,6 @@ struct RunningPageView: View {
             PageHeader(title: page.title,
                        subtitle: loading ? L("Reading what runs…") : RunningCopy.subtitle(page, state: store.running, now: store.now()),
                        progress: store.isReadingRunning && loading ? 0.5 : nil) {
-                FilterBar(segments: ItemFilter.runningSegments.map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
-                          selection: Binding(get: { state.filter }, set: { f in store.updateRunning(page) { $0.filter = f } }))
-                HStack(spacing: 6) {
-                    Text(L("Group by")).font(Typo.small).foregroundColor(p.secondary).fixedSize()
-                    SelectMenu(options: page.groupOptions.map { ($0, $0.title) },
-                               selection: Binding(get: { state.groupBy }, set: { g in store.updateRunning(page) { $0.groupBy = g } }))
-                }
                 Button(L("Refresh")) { store.refreshRunning(docker: page == .docker) }
                     .buttonStyle(.sweep(.secondary))
                     .disabled(store.isReadingRunning || store.isCleaning)
@@ -53,6 +46,13 @@ struct RunningPageView: View {
                 }
                 PageSummaryView(state: PageSummaryBuilder.build(category: .processes, items: items, scanning: loading)) { action in
                     store.applySummaryAction(action, in: page)
+                }
+                ListToolbar {
+                    FilterBar(segments: ItemFilter.runningSegments.map { FilterSegment(id: $0, title: $0.title, count: counts[$0] ?? 0) },
+                              selection: Binding(get: { state.filter }, set: { f in store.updateRunning(page) { $0.filter = f } }))
+                } groupBy: {
+                    SelectMenu(options: page.groupOptions.map { ($0, $0.title) },
+                               selection: Binding(get: { state.groupBy }, set: { g in store.updateRunning(page) { $0.groupBy = g } }))
                 }
                 if groups.isEmpty && loading {
                     HStack(spacing: 8) {

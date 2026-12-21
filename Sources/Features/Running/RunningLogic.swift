@@ -82,7 +82,8 @@ struct RunningPageState: Equatable {
         groupBy = page == .docker ? .repo : .session
     }
 
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? g.isContext }
+    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4).
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? true }
 }
 
 /// The last read of what runs: process rows (and Docker stacks when Docker was read).
