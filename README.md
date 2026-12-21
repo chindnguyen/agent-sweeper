@@ -43,7 +43,7 @@ Agents also leave things running: sessions nobody returns to, tasks stuck waitin
 
 ![Sessions & tasks: what agents left running](docs/screenshots/running.png)
 
-Rows use the same Safe, To review and Keep tiers, each with its reason ("No activity for 18 h", "Its agent session has ended"). A session used in the last 6 hours (you can change this) is kept and cannot be selected. The Overview's **Running now** card shows the RAM held, the CPU used over the last hour and the items that weigh most, each with an impact meter; the menu bar shows the RAM held and the top three.
+Rows use the same Safe, To review and Kept tiers, each with its reason ("No activity for 18 h", "Its agent session has ended"). A session used in the last 6 hours (you can change this) is kept and cannot be selected. The Overview's **Running now** card shows the RAM held, the CPU used over the last hour and the items that weigh most, each with an impact meter; the menu bar shows the RAM held and the top three.
 
 **Stopping** always asks first and deletes nothing on disk. The confirmation lists what stops, the child processes that stop with a session, the ports freed and what is not affected. The process is checked again just before the signal and skipped if it changed. It gets a request to quit (SIGTERM); anything still running after 10 seconds is listed so you can force stop it (SIGKILL) behind an "I understand" checkbox. Docker stacks are stopped with `docker stop`, keeping volumes and data. Nothing is ever stopped automatically, and every stop is written to the history.
 

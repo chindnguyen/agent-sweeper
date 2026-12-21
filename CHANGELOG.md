@@ -27,6 +27,7 @@ Full release notes: [docs/release-notes/1.1.0.md](docs/release-notes/1.1.0.md).
 - The sidebar is grouped by what cleaning gives back: **Free up disk**, with the space its categories could free, and your own files as a subgroup.
 - The Safe / To review / Kept / All filter and **Group by** sit in a toolbar right above the list, on category pages and Running pages.
 - Only the first three groups start open, with **Expand all** / **Collapse all** next to Group by; what you open or close stays that way while you use the app.
+- Group headers count and size only the rows the filter shows, and a line under the list says what the filter hides ("Not shown here: 7 kept · 57.6 GB") with **Show all**. The Overview's bar uses one color per category.
 - Warnings and notes on category pages sit at the top, above the three-column summary.
 - **Running now** shows its figures in one row, only those that apply (no more "0 MB · 0 processes" when only Docker or an app keeping the Mac awake is listed), with the processes listed below.
 - Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.

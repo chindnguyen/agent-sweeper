@@ -7,7 +7,7 @@ description: Agent Sweeper finds what AI coding agents leave behind on your Mac 
 
 Agent Sweeper is a macOS app, with a main window and a menu bar item, that finds what AI coding agents leave behind on your Mac: git worktrees, iOS simulators, caches and `npx` packages, Xcode build folders, session transcripts and the folders of agents you stopped using. It works with Claude Code, Claude Desktop, Cursor, Codex, Windsurf, agent-browser, MCP servers started through `npx` and more.
 
-It also lists what agents left running and holding RAM or CPU: agent sessions and tasks, MCP servers, dev servers, Docker stacks and booted simulators. You stop them yourself, after a confirmation; nothing on disk is deleted.
+It also lists what agents left running and holding RAM or CPU: agent sessions and tasks, MCP servers, dev servers, Docker stacks and booted simulators. You stop them yourself, after a confirmation (booted simulators are shut down from the Simulators page); nothing on disk is deleted.
 
 It never cleans anything on its own unless you turn that on, and every item it lists says why.
 
