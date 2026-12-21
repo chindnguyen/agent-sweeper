@@ -7,12 +7,13 @@ final class ProcessRunnerTests: XCTestCase {
 
     /// Each command's pipes are closed when it returns: the timeout watchdog used to keep the process
     /// and both pipes alive for the whole timeout, so a scan piled up thousands of open pipes and
-    /// spawning failed with "Bad file descriptor".
+    /// spawning failed with "Bad file descriptor". 50 commands are enough: a leak of even one
+    /// descriptor per command ends far above the allowance (300 took ~45 s on the CI runner).
     func testPipesAreClosedWhenACommandReturns() {
         let runner = ProcessRunner()
         _ = runner.run("/bin/echo", ["warm up"], environment: [:])
         let before = openDescriptors()
-        for i in 0..<300 {
+        for i in 0..<50 {
             let r = runner.run("/bin/echo", ["\(i)"], environment: [:])
             XCTAssertEqual(r.out, "\(i)")
         }
