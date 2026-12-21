@@ -421,7 +421,6 @@ enum RunningClassifier {
 
     /// Inside an app, app extension or framework bundle: apps and their helpers have ppid 1 too.
     static func isBundled(_ executable: String) -> Bool {
-        if ProcessTable.isPythonInterpreter(executable) { return false }
         return executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
     }
 
@@ -458,6 +457,7 @@ enum RunningClassifier {
     /// is still seen whole. An argument that is a bundle path also counts (conservative).
     static func isBundledCommand(_ args: String) -> Bool {
         guard args.hasPrefix("/") else { return false }
+        if ProcessTable.isPythonInterpreter(args) { return false }
         let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
         return isBundled(head)
     }
