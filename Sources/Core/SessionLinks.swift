@@ -91,7 +91,13 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
                           let modified = attrs[.modificationDate] as? Date,
                           Date().timeIntervalSince(modified) <= Self.maxAge else { continue }
                     if let old = cache[path], old.modified == modified { seen[path] = old; continue }
-                    let parsed = (try? Data(contentsOf: path.fileURL)).flatMap(Self.parse)
+                    // Large files: free each one's objects before the next.
+                    let object: Any?? = autoreleasepool {
+                        (try? Data(contentsOf: path.fileURL)).map { try? JSONSerialization.jsonObject(with: $0) }
+                    }
+                    // Not readable or not whole JSON (Desktop may be writing it): try again next time.
+                    guard let read = object, let obj = read else { continue }
+                    let parsed = Self.parse(object: obj)
                     seen[path] = (modified, parsed?.cli, parsed?.session)
                 }
             }
@@ -121,7 +127,11 @@ final class ClaudeDesktopSessionIndex: DesktopSessionReading {
     /// Uses `sessionId` (`local_…`), `cliSessionId` (a UUID), `title` (masked like a command line: it
     /// often starts from the first prompt), `cwd`, `lastActivityAt` and `isArchived`; nothing else.
     static func parse(_ data: Data) -> (cli: String, session: DesktopSession)? {
-        guard let obj = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+        (try? JSONSerialization.jsonObject(with: data)).flatMap(parse(object:))
+    }
+
+    static func parse(object: Any) -> (cli: String, session: DesktopSession)? {
+        guard let obj = object as? [String: Any],
               let id = obj["sessionId"] as? String, SessionLinks.isDesktopID(id),
               let cli = obj["cliSessionId"] as? String, UUID(uuidString: cli) != nil else { return nil }
         if (obj["isArchived"] as? Bool) == true { return nil }
@@ -187,8 +197,9 @@ enum SessionLinks {
         }
         // A session Desktop brought back keeps writing to an old transcript, so no transcript matches
         // its process. Its folder still does, when exactly one Desktop-held process of that folder has no
-        // link: the only Desktop session of that folder; else the only one active since the process
-        // started; else, when none was (Desktop reopened them all at launch), the most recently active.
+        // link: the only one active since the process started; or, for a process Desktop started within
+        // 2 minutes of its own launch (it reopens its sessions then), the folder's only Desktop session,
+        // else its most recently active one.
         guard let desktop else { return out }
         let used = Set(out.compactMap(\.openLink?.url))
         let open = out.indices.filter {
@@ -202,9 +213,12 @@ enum SessionLinks {
                 isDesktopID(s.id) && !used.contains("claude://code/continue?session=" + s.id)
             }
             let recent = all.filter { s in s.lastActivity.map { $0 >= start.addingTimeInterval(-60) } ?? false }
+            let atLaunch = out[i].heldBySince.map { abs(start.timeIntervalSince($0)) <= 120 } ?? false
             let candidates: [DesktopSession]
-            if all.count <= 1 || !recent.isEmpty {
-                candidates = all.count <= 1 ? all : recent
+            if !recent.isEmpty || !atLaunch {
+                candidates = recent
+            } else if all.count <= 1 {
+                candidates = all
             } else {
                 let times = all.compactMap(\.lastActivity)
                 let newest = times.max()

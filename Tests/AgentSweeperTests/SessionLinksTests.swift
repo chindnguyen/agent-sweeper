@@ -69,6 +69,7 @@ final class SessionLinksTests: XCTestCase {
         let cwd = "/Users/me/code/demo-app"
         var row = session(heldBy: "Claude", id: nil)
         row.identity = ProcessIdentity(pid: 1, start: Date(timeIntervalSince1970: 100_000))
+        row.heldBySince = Date(timeIntervalSince1970: 99_950)
         let last = DesktopSession(id: desktopID, title: "Fix the login form", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 90_000))
         let older = DesktopSession(id: "local_old", title: "Old", cwd: cwd, lastActivity: Date(timeIntervalSince1970: 10))
         XCTAssertEqual(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": last]))[0].openLink?.url,
@@ -79,6 +80,10 @@ final class SessionLinksTests: XCTestCase {
         tie.id = "local_two"
         XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": last, "c": tie]))[0].openLink,
                      "two equally recent: no link")
+        var later = row
+        later.heldBySince = Date(timeIntervalSince1970: 50_000)
+        XCTAssertNil(SessionLinks.annotate([later], desktop: FakeDesktop(sessions: ["a": last]))[0].openLink,
+                     "started long after Desktop: not a reopened session, so no guess")
     }
 
     func testEditorAndTerminalSessions() throws {
