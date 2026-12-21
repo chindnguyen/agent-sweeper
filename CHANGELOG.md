@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [1.1.1] - 2026-12-21
 
+Full release notes: [docs/release-notes/1.1.1.md](docs/release-notes/1.1.1.md).
+
 ### Added
 
 - MCP servers: when the only thing to do is clear copies an app holds, the page summary has a **Quit and reopen** button (with a confirmation) that quits the app as with ⌘Q and opens it again.
