@@ -24,7 +24,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - The Safe / To review / Kept / All filter and **Group by** sit in a toolbar right above the list, on category pages and Running pages.
 - Only the first three groups start open, with **Expand all** / **Collapse all** next to Group by; what you open or close stays that way while you use the app.
 - Warnings and notes on category pages sit at the top, above the three-column summary.
-- **Running now** shows its figures in one row, with the processes listed below.
+- **Running now** shows its figures in one row, only those that apply (no more "0 MB · 0 processes" when only Docker or an app keeping the Mac awake is listed), with the processes listed below.
 - Dark theme: higher contrast for secondary text, labels, borders, checkboxes, chips, cards and banners.
 
 ### Fixed
