@@ -18,6 +18,8 @@ The sidebar group **Free up RAM & energy** shows the memory held by what agents 
 
 Every row says why it is listed, for example "No activity for 8 h" or "Its agent session has ended". Rows are **Safe**, **To review** or **Keep**. Kept rows, such as a session you used a few minutes ago, are shown for context and cannot be selected. The CPU 1 h column shows the CPU time used over the last hour. While a page is open, its processes are read again every 10 seconds; the time of the last read shows next to **Refresh**.
 
+A session started by Claude Desktop shows its name from Claude Desktop and an **Open in Claude** link; one in Cursor shows **Open in Cursor**. The link only brings the session up in that app. A session in a terminal has no link.
+
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then says the same.

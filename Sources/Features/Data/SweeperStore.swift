@@ -936,6 +936,14 @@ final class SweeperStore: ObservableObject {
         NSPasteboard.general.setString(path, forType: .string)
     }
 
+    /// Opens an agent session in its app (SPEC §15.2 a). Only the links the app builds itself, for the
+    /// schemes of the apps that hold sessions; nothing is sent to the session.
+    func openSession(_ link: SessionLink) {
+        guard let url = URL(string: link.url), let scheme = url.scheme,
+              scheme == "claude" || SessionLinks.editorSchemes.values.contains(scheme) else { NSSound.beep(); return }
+        NSWorkspace.shared.open(url)
+    }
+
     func openRemote(_ display: String) {
         guard let url = URL(string: "https://" + display) else { return }
         NSWorkspace.shared.open(url)
