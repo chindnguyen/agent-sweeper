@@ -142,7 +142,18 @@ struct ProcessTable {
 
     /// Basename of the executable. The path may contain spaces (`/Applications/Visual Studio Code.app/…`),
     /// so an argument list that holds `.app/Contents/MacOS/` is cut there.
+    /// python.org and Homebrew run `python3` from a bundle inside the framework
+    /// (`…/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python`): a command-line
+    /// interpreter, not an app.
+    static func isPythonInterpreter(_ args: String) -> Bool {
+        let head = args.range(of: " -").map { String(args[..<$0.lowerBound]) } ?? args
+        let path = head.split(separator: " ").first.map(String.init) ?? head
+        return path.range(of: "/Python\\.framework/Versions/[^/]+/Resources/Python\\.app/Contents/MacOS/Python[0-9.]*$",
+                          options: .regularExpression) != nil
+    }
+
     static func executableName(_ args: String) -> String {
+        if isPythonInterpreter(args) { return "python3" }
         // Only a bundle path of the command itself: in `…/disclaimer --pgroup -- …/claude.app/Contents/MacOS/claude`
         // the bundle comes after an option, in the arguments (`Code - Insiders.app` is not an option).
         if let r = args.range(of: ".app/Contents/MacOS/"), args[..<r.lowerBound].range(of: " -[^ ]", options: .regularExpression) == nil {

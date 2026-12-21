@@ -21,6 +21,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- A dev server or tool run by the `python3` of python.org or Homebrew was never seen as left behind: that Python runs from inside an app bundle, and was taken for an app.
+- Under the Safe filter, a Running page with nothing safe showed its kept sessions as if they were rows that could not be selected.
 - A tool left spinning after its agent exited (for example `ffmpeg` started with `sh -c "… && …"`) was missed when the shell it was started through was still waiting for it. It is now listed to review, and only the tool is stopped.
 
 - Claude Code sessions started by Claude Desktop from its bundled CLI were taken for the app itself: the Sessions & tasks page missed them, and the MCP server each session starts was shown as an extra copy held by the app.

@@ -421,7 +421,8 @@ enum RunningClassifier {
 
     /// Inside an app, app extension or framework bundle: apps and their helpers have ppid 1 too.
     static func isBundled(_ executable: String) -> Bool {
-        executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
+        if ProcessTable.isPythonInterpreter(executable) { return false }
+        return executable.contains(".app/") || executable.contains(".appex/") || executable.contains(".framework/")
     }
 
     /// Pagers and editors: always waiting for someone.

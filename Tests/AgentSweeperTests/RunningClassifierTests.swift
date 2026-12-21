@@ -636,6 +636,18 @@ final class SpinningOrphanTests: XCTestCase {
         XCTAssertFalse(tool.groupScope, "the tool alone, never the shell's group")
     }
 
+    /// python.org and Homebrew Python run from a bundle inside their framework: still a command-line tool.
+    func testFrameworkPythonIsNotAnApp() {
+        let org = "/Library/Frameworks/Python.framework/Versions/3.12/Resources/Python.app/Contents/MacOS/Python -m http.server 8000"
+        let brew = "/opt/homebrew/Cellar/python@3.13/3.13.1/Frameworks/Python.framework/Versions/3.13/Resources/Python.app/Contents/MacOS/Python serve.py"
+        for args in [org, brew] {
+            XCTAssertFalse(RunningClassifier.isBundledCommand(args), args)
+            XCTAssertEqual(ProcessTable.executableName(args), "python3")
+        }
+        XCTAssertTrue(RunningClassifier.isBundledCommand("/Applications/Some.app/Contents/MacOS/Some --x"))
+        XCTAssertNil(RunningClassifier.agentApp(org))
+    }
+
     func testOnlyCommandShells() {
         XCTAssertTrue(RunningClassifier.runsCommand("/bin/zsh -c ffmpeg -i a.wav b.wav"))
         XCTAssertTrue(RunningClassifier.runsCommand("/bin/zsh -c -l source x && eval y"))
