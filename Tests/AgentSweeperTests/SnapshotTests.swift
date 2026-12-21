@@ -92,8 +92,8 @@ final class SnapshotTests: XCTestCase {
             let s = store()
             s.route = .category(.caches)
             s.update(.caches) { $0.sort = ColumnSort(column: .size, ascending: true) }
-            let first = s.groups(.caches).first?.rows.first
-            s.update(.caches) { $0.detail = first?.id }
+            let group = s.groups(.caches).first
+            s.update(.caches) { $0.detail = group?.rows.first?.id; if let g = group { $0.collapsed[g.id] = false } }
             let url = outputDir.appendingPathComponent("16-sorted-detail-dark-vi.png")
             _ = try render(SnapshotFrame(store: s).environment(\.palette, .dark), to: url)
             written.append(url.path)
@@ -116,8 +116,8 @@ final class SnapshotTests: XCTestCase {
             for c in Category.fileCategories {
                 let s = store()
                 s.route = .category(c)
-                let first = s.groups(c).first(where: { $0.rows.contains(where: { $0.isSelectable }) })?.rows.first
-                s.update(c) { $0.detail = first?.id }
+                let group = s.groups(c).first(where: { $0.rows.contains(where: { $0.isSelectable }) })
+                s.update(c) { $0.detail = group?.rows.first?.id; if let g = group { $0.collapsed[g.id] = false } }
                 let name = c == .installers ? "19-installers" : "20-screenshots"
                 let url = outputDir.appendingPathComponent("\(name)-\(theme)-\(lang).png")
                 _ = try render(SnapshotFrame(store: s).environment(\.palette, palette), to: url)

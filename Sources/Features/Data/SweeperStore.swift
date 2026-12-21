@@ -14,7 +14,7 @@ struct PageState: Equatable {
     var filter: ItemFilter
     var groupBy: GroupBy
     var selection: Selection
-    /// User overrides of the default (context groups start collapsed, others open).
+    /// User overrides of the default (groups start collapsed, the "No grouping" list open).
     var collapsed: [String: Bool] = [:]
     /// Groups showing every row instead of the first `rowLimit`.
     var expanded: Set<String> = []
@@ -32,8 +32,9 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4).
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? true }
+    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4). The single
+    /// group of "No grouping" starts open, since closing the whole list hides it behind one more click.
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? (g.kind != .flat) }
 }
 
 /// A manual clean while it runs (SPEC §9.3): the progress card at the top of the page, which turns
@@ -311,6 +312,14 @@ final class SweeperStore: ObservableObject {
         update(c) { p in
             p.detail = itemID
             p.filter = .all
+        }
+        // Groups start collapsed: open the item's group, and show all its rows if it sits past the limit.
+        if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
+            let index = g.rows.firstIndex { $0.id == itemID } ?? 0
+            update(c) { p in
+                p.collapsed[g.id] = false
+                if index >= PageState.rowLimit { p.expanded.insert(g.id) }
+            }
         }
         highlighted = itemID
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in

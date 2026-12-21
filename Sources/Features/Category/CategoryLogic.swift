@@ -139,7 +139,7 @@ struct DisplayGroup: Identifiable, Equatable {
     /// Every item of the group (for totals and the badge).
     var allItems: [CleanItem]
     /// True when nothing in the group matches the filter and it is shown only as context
-    /// (kept groups under the Safe/To review filters). Such groups start collapsed.
+    /// (kept groups under the Safe/To review filters).
     var isContext: Bool
 
     var totalBytes: Int64 { allItems.reduce(0) { $0 + ($1.bytes ?? 0) } }

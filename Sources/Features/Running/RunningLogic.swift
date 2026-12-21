@@ -74,7 +74,7 @@ struct RunningPageState: Equatable {
     var filter: ItemFilter
     var groupBy: RunningGroupBy
     var selection = Selection()
-    /// User overrides of the default (context groups start collapsed, others open).
+    /// User overrides of the default (groups start collapsed, the "No grouping" list open).
     var collapsed: [String: Bool] = [:]
 
     init(page: RunningPage, items: [CleanItem]) {
@@ -82,8 +82,9 @@ struct RunningPageState: Equatable {
         groupBy = page == .docker ? .repo : .session
     }
 
-    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4).
-    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? true }
+    /// Every group starts collapsed; opening one is remembered for the page (DESIGN §4). The single
+    /// group of "No grouping" starts open, since closing the whole list hides it behind one more click.
+    func isCollapsed(_ g: DisplayGroup) -> Bool { collapsed[g.id] ?? (g.kind != .flat) }
 }
 
 /// The last read of what runs: process rows (and Docker stacks when Docker was read).

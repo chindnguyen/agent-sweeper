@@ -89,6 +89,9 @@ struct RunningOverview: Equatable {
         }
         let rows = order.compactMap { key in members[key].flatMap { row(key, $0) } }
         return rows.sorted { a, b in
+            // The heaviest first (impact = the higher of CPU 1 h and RAM), then CPU, then RAM.
+            let ia = a.impact?.rawValue ?? 0, ib = b.impact?.rawValue ?? 0
+            if ia != ib { return ia > ib }
             let ca = a.cpu ?? -1, cb = b.cpu ?? -1
             if ca != cb { return ca > cb }
             return (a.bytes ?? 0) > (b.bytes ?? 0)

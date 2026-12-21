@@ -86,7 +86,9 @@ final class MenuBarSnapshotTests: XCTestCase {
                 s.applyRunning(SampleScanProvider.sampleRunning(now: Self.scanDate))
                 var running = menu(s)
                 running.runningLine = s.runningOverview?.menuLine
+                running.runningRows = Array((s.runningOverview?.rows ?? []).prefix(3))
                 XCTAssertNotNil(running.runningLine)
+                XCTAssertFalse(running.runningRows.isEmpty)
                 written.append(try render(MenuBarFrame(state: running, palette: palette), palette: palette,
                                           name: "04-menubar-running-\(suffix)"))
                 // Screen 4 during the 60-second notice.
