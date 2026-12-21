@@ -19,7 +19,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
-          # A pull request checks out its merge commit: HEAD^1 is the base, for the change list below.
+          # A pull request checks out its merge commit: HEAD^1 is the base, for the change list below
+          # (--no-renames: a file moved into docs/ also lists its old path, so it still builds).
           fetch-depth: 2
       - name: Look for changes that need a build
         id: changes
@@ -30,7 +31,7 @@ jobs:
             echo "build=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          CHANGED="$(git diff --name-only HEAD^1 HEAD)"
+          CHANGED="$(git diff --no-renames --name-only HEAD^1 HEAD)"
           echo "$CHANGED"
           if [ -n "$CHANGED" ] && ! echo "$CHANGED" | grep -qvE '^(docs/|[^/]+\.md$|LICENSE$|NOTICE$)'; then
             echo "Only docs changed: nothing to build or test."
