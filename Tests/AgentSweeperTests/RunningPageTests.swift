@@ -382,7 +382,6 @@ final class RunningPageTests: XCTestCase {
     }
 
     /// The impact meter (SPEC §15.4): the heavier of CPU over the last hour and RAM decides.
-
     func testImpactLevelsFromCPUAndRAM() {
         XCTAssertNil(RunningImpact.of(cpu: nil, bytes: nil), "nothing known: no meter")
         XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 47_000_000), .light)
