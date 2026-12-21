@@ -312,7 +312,9 @@ final class SweeperStore: ObservableObject {
             p.detail = itemID
             p.filter = .all
         }
-        scrollTarget = ScrollTarget(category: c, itemID: itemID)
+        let title = (growth.growers + growth.recent).first { $0.itemID == itemID }?.title
+            ?? scan(c).items.first { $0.id == itemID }?.title ?? ""
+        scrollTarget = ScrollTarget(category: c, itemID: itemID, title: title)
         reveal(itemID: itemID, in: c)
     }
 
@@ -335,6 +337,8 @@ final class SweeperStore: ObservableObject {
     struct ScrollTarget: Equatable {
         var category: Category
         var itemID: String
+        /// Shown while the page waits for the scan that lists the item.
+        var title: String
     }
     @Published var scrollTarget: ScrollTarget?
 

@@ -262,7 +262,7 @@ final class UILogicTests: XCTestCase {
             XCTAssertFalse(page.isCollapsed(g))
             XCTAssertTrue(page.expanded.contains(g.id), "shows every row, not the first \(PageState.rowLimit)")
         }
-        XCTAssertEqual(store.scrollTarget, .init(category: .caches, itemID: "k"))
+        XCTAssertEqual(store.scrollTarget, .init(category: .caches, itemID: "k", title: "k"))
         XCTAssertEqual(store.highlighted, "k")
     }
 

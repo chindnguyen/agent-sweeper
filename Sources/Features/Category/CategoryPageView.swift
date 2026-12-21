@@ -19,6 +19,7 @@ struct CategoryPageView: View {
                     .onChange(of: store.scrollTarget) { _ in scrollToTarget(proxy) }
                     .onChange(of: category) { _ in scrollToTarget(proxy) }
                     .onChange(of: store.isPending(category)) { _ in scrollToTarget(proxy) }
+                    .onChange(of: store.scannedAt[category]) { _ in scrollToTarget(proxy) }
             }
         }
     }
@@ -26,8 +27,9 @@ struct CategoryPageView: View {
     private func scrollToTarget(_ proxy: ScrollViewProxy) {
         guard let t = store.scrollTarget, t.category == category else { return }
         guard store.scan(category).items.contains(where: { $0.id == t.itemID }) else {
-            // Scanned and the item is gone (cleaned since it grew): nothing to scroll to.
-            if !store.isPending(category) { store.scrollTarget = nil }
+            // The whole scan is in and the item is gone (cleaned since it grew): nothing to scroll to.
+            // Until then the page says it will open the item when the scan lists it.
+            if store.scan(category).complete && !store.isPending(category) { store.scrollTarget = nil }
             return
         }
         // The scan may have arrived after the click: open the group now, then scroll after this layout pass.
@@ -76,6 +78,10 @@ struct CategoryPageView: View {
                 }
                 if let b = CategoryCopy.banner(category, items: scan.items) { Banner(kind: b.0, text: b.1) }
                 if let b = CategoryCopy.runningBanner(category, items: scan.items) { Banner(kind: .info, text: b) }
+                if let t = store.scrollTarget, t.category == category, !t.title.isEmpty,
+                   !scan.items.contains(where: { $0.id == t.itemID }) {
+                    Banner(kind: .info, text: L("\(t.title) opens here when the scan finishes."))
+                }
                 if groups.isEmpty && pending {
                     HStack(spacing: 8) {
                         Spinner(size: 12)
