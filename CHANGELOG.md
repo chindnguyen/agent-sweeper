@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-21
+
+Full release notes: [docs/release-notes/1.1.2.md](docs/release-notes/1.1.2.md).
+
 ### Added
 
 - Simulators: **Erase data…** in a simulator's details deletes the apps installed in it and their data and keeps the device (same name, runtime and UDID), with its own confirmation. It works on kept simulators that are not running, and never runs automatically.
@@ -100,7 +104,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...HEAD
+[1.1.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.0...v1.0.1
