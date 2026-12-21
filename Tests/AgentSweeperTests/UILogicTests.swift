@@ -238,6 +238,34 @@ final class UILogicTests: XCTestCase {
         XCTAssertNil(store.confirm)
     }
 
+    /// Fast growth / a growth notice opens the item where it can be seen: no filter, its group open
+    /// with every row (the item is past the first six here), its detail open, scrolled to and highlighted.
+    @MainActor
+    func testFocusOpensTheItemsGroupAndScrollsToIt() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        var items = (1...8).map { item("s\($0)", .safe, bytes: Int64(100 - $0)) }
+        items.append(item("k", .keep, bytes: 1))
+        store.apply(.finished(CategoryScan(category: .caches, items: items)))
+        let start = store.page(.caches)
+        XCTAssertNotEqual(start.filter, .all, "kept item hidden by the default filter")
+        if let g = store.groups(.caches).first {
+            store.update(.caches) { $0.collapsed[g.id] = true }
+        }
+
+        store.focus(itemID: "k", in: .caches)
+        let page = store.page(.caches)
+        XCTAssertEqual(page.filter, .all)
+        XCTAssertEqual(page.detail, "k")
+        let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
+        XCTAssertNotNil(g)
+        if let g {
+            XCTAssertFalse(page.isCollapsed(g))
+            XCTAssertTrue(page.expanded.contains(g.id), "shows every row, not the first \(PageState.rowLimit)")
+        }
+        XCTAssertEqual(store.scrollTarget, "k")
+        XCTAssertEqual(store.highlighted, "k")
+    }
+
     func testPruneDropsItemsThatBecameKept() {
         var s = Selection()
         s.set([item("a", .safe), item("b", .review)], selected: true)

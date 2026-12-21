@@ -10,9 +10,26 @@ struct CategoryPageView: View {
         if category.isUserFiles && !store.isEnabled(category) {
             UserFilesOffView(store: store, category: category)
         } else {
-            page
-                .onAppear { store.ensureScanned(category) }
-                .onChange(of: category) { store.ensureScanned($0) }
+            ScrollViewReader { proxy in
+                page
+                    .onAppear { store.ensureScanned(category) }
+                    .onChange(of: category) { store.ensureScanned($0) }
+                    // A row opened from Fast growth or a growth notice: scroll to it once it is laid out.
+                    .onAppear { scrollToTarget(proxy) }
+                    .onChange(of: store.scrollTarget) { _ in scrollToTarget(proxy) }
+                    .onChange(of: category) { _ in scrollToTarget(proxy) }
+                    .onChange(of: store.isPending(category)) { _ in scrollToTarget(proxy) }
+            }
+        }
+    }
+
+    private func scrollToTarget(_ proxy: ScrollViewProxy) {
+        guard let id = store.scrollTarget, store.scan(category).items.contains(where: { $0.id == id }) else { return }
+        // After this layout pass: the page may have just appeared, or the item's group just opened.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
+            guard store.scrollTarget == id else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(GroupSection.anchor(id), anchor: .center) }
+            store.scrollTarget = nil
         }
     }
 
@@ -141,6 +158,9 @@ struct GroupSection: View {
         if id == "finder" { store.revealInFinder([repo.path]) }
     }
 
+    /// Scroll anchor of an item's row (`CategoryPageView` scrolls to it after `SweeperStore.focus`).
+    static func anchor(_ itemID: String) -> String { "row:" + itemID }
+
     // MARK: Table
 
     private var columns: [(CategoryCopy.Column, CGFloat)] { CategoryCopy.columns(category) }
@@ -167,7 +187,7 @@ struct GroupSection: View {
             .overlay(alignment: .bottom) { Rule(color: p.border) }
 
             ForEach(Array(shown.enumerated()), id: \.element.id) { i, item in
-                rowWithDetail(item)
+                rowWithDetail(item).id(Self.anchor(item.id))
                 if i < shown.count - 1 { Rule(color: p.line) }
             }
             if hidden > 0 {

@@ -305,17 +305,28 @@ final class SweeperStore: ObservableObject {
         return (e.points, e.profile)
     }
 
-    /// Shows an item: its group expanded, its detail open, the row highlighted.
+    /// Shows an item: every filter off, its group open with all its rows, its detail open, the page
+    /// scrolled to it and the row highlighted for a few seconds.
     func focus(itemID: String, in c: Category) {
         update(c) { p in
             p.detail = itemID
             p.filter = .all
         }
+        if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
+            update(c) { p in
+                p.collapsed[g.id] = false
+                p.expanded.insert(g.id)
+            }
+        }
+        scrollTarget = itemID
         highlighted = itemID
-        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.highlighted == itemID { self?.highlighted = nil }
         }
     }
+
+    /// Row the category page scrolls to once it is on screen (set by `focus`, cleared by the page).
+    @Published var scrollTarget: String?
 
     /// Opens Settings on a tab (wired by the app; nil in tests and snapshots).
     var onOpenSettings: ((SettingsTab?) -> Void)?
