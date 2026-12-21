@@ -285,6 +285,27 @@ final class UILogicTests: XCTestCase {
         if let g { XCTAssertTrue(store.page(.caches).expanded.contains(g.id)) }
     }
 
+    /// The page waits for an item only while a scan may still list it: not when nothing scans the
+    /// category (it would say "opens here when the scan finishes" for good), nor after the scan is done.
+    @MainActor
+    func testAwaitsScanOnlyWhileAScanMayListTheItem() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        store.focus(itemID: "k", in: .caches)
+        XCTAssertFalse(store.awaitsScan(.caches), "no scan running: nothing will list it")
+
+        store.beginScan([.caches])
+        XCTAssertTrue(store.awaitsScan(.caches))
+        let others = (1...3).map { item("s\($0)", .safe, bytes: 10) }
+        store.apply(.finished(CategoryScan(category: .caches, items: others)))
+        XCTAssertTrue(store.awaitsScan(.caches), "listed, sizes still coming: not complete yet")
+        var done = CategoryScan(category: .caches, items: others)
+        done.complete = true
+        store.apply(.finished(done))
+        XCTAssertFalse(store.awaitsScan(.caches), "the scan is done and the item is not in it")
+        store.apply(.completed(Date()))
+        XCTAssertFalse(store.awaitsScan(.build), "a scan of other categories ended without it")
+    }
+
     func testPruneDropsItemsThatBecameKept() {
         var s = Selection()
         s.set([item("a", .safe), item("b", .review)], selected: true)

@@ -342,6 +342,13 @@ final class SweeperStore: ObservableObject {
     }
     @Published var scrollTarget: ScrollTarget?
 
+    /// Whether a scroll target that `c` has not listed yet may still appear: a scan of `c` is running
+    /// or has not completed it. Otherwise the item is gone, or nothing is going to scan it (the
+    /// category is off), so the page drops the target instead of waiting for good.
+    func awaitsScan(_ c: Category) -> Bool {
+        isPending(c) || (isScanning && !scan(c).complete)
+    }
+
     /// Opens Settings on a tab (wired by the app; nil in tests and snapshots).
     var onOpenSettings: ((SettingsTab?) -> Void)?
 
