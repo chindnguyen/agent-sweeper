@@ -12,26 +12,36 @@ struct RunningOverviewCard: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
                 Text(L("Running now")).font(Typo.groupTitle).foregroundColor(p.text)
-                if !model.rows.isEmpty { SafetyBadge(safety: .review, text: L("Left running")) }
+                if model.showsLeftRunning { SafetyBadge(safety: .review, text: L("Left running")) }
                 Spacer(minLength: 6)
                 Button(L("Review all")) { open(model.rows.first?.page ?? .sessions) }
                     .buttonStyle(.plain).font(Typo.small).foregroundColor(p.accent).pointer()
             }
-            // Summary on one row of four equal columns, the table under it (DESIGN §4).
-            HStack(alignment: .top, spacing: 20) {
-                stat(Fmt.bytes(model.ramBytes), L("RAM held by what can be stopped"))
-                stat("\(model.processes)", model.processes == 1 ? L("process") : L("processes"))
-                stat(model.cpuLastHour.map { RunningCopy.cpu($0) } ?? "—", L("CPU in the last hour"))
-                if model.bootedSimulators > 0 {
-                    Button(action: openSimulators) {
-                        stat("\(model.bootedSimulators)", model.bootedSimulators == 1 ? L("simulator booted") : L("simulators booted"))
+            // Summary on one row of four equal columns, only the figures that apply, the table under it
+            // (DESIGN §4).
+            let stats = model.stats
+            if !stats.isEmpty {
+                HStack(alignment: .top, spacing: 20) {
+                    ForEach(0..<4, id: \.self) { i in
+                        if i < stats.count {
+                            let s = stats[i]
+                            switch s.kind {
+                            case .simulators:
+                                Button(action: openSimulators) { stat(s.value, s.label) }
+                                    .buttonStyle(.plain).pointer()
+                            case .stacks:
+                                Button { open(.docker) } label: { stat(s.value, s.label) }
+                                    .buttonStyle(.plain).pointer()
+                            default:
+                                stat(s.value, s.label)
+                            }
+                        } else {
+                            Color.clear.frame(height: 1).frame(maxWidth: .infinity)
+                        }
                     }
-                    .buttonStyle(.plain).pointer()
-                } else {
-                    Color.clear.frame(height: 1).frame(maxWidth: .infinity)
                 }
+                .padding(.bottom, 4)
             }
-            .padding(.bottom, 4)
             if !model.rows.isEmpty {
                 HStack(spacing: 10) {
                     Spacer()

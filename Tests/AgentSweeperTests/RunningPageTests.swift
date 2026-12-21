@@ -363,6 +363,23 @@ final class RunningPageTests: XCTestCase {
     }
 
     /// The impact meter (SPEC §15.4): the heavier of CPU over the last hour and RAM decides.
+    /// Only Docker (or only a sleep blocker): no "0 MB · 0 processes", no "Left running" for a blocker.
+    func testSummaryShowsOnlyTheFiguresThatApply() {
+        var o = RunningOverview(ramBytes: 0, processes: 0, stacks: 2, cpuLastHour: nil, bootedSimulators: 0,
+                                rows: [], blockers: [])
+        XCTAssertEqual(o.stats.map(\.kind), [.stacks])
+        XCTAssertTrue(o.showsLeftRunning)
+        o.stacks = 0
+        o.blockers = ["Claude has kept the Mac awake for 46 h"]
+        XCTAssertTrue(o.stats.isEmpty)
+        XCTAssertFalse(o.showsLeftRunning)
+        o.processes = 3
+        o.ramBytes = 500_000_000
+        o.bootedSimulators = 1
+        XCTAssertEqual(o.stats.map(\.kind), [.ram, .processes, .cpu, .simulators])
+        XCTAssertTrue(o.showsLeftRunning)
+    }
+
     func testImpactLevelsFromCPUAndRAM() {
         XCTAssertNil(RunningImpact.of(cpu: nil, bytes: nil), "nothing known: no meter")
         XCTAssertEqual(RunningImpact.of(cpu: 0, bytes: 47_000_000), .light)
