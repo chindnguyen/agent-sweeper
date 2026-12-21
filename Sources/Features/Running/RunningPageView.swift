@@ -10,8 +10,9 @@ struct RunningPageView: View {
 
     var body: some View {
         content
-            .onAppear { if !isSnapshot { store.runningPageShown(page) } }
-            .onChange(of: page) { if !isSnapshot { store.runningPageShown($0) } }
+            .onAppear { if !isSnapshot { store.runningPageShown(page) }; store.seedRunningGroupDefaults(page) }
+            .onChange(of: page) { if !isSnapshot { store.runningPageShown($0) }; store.seedRunningGroupDefaults($0) }
+            .onChange(of: store.runningGroups(page).map(\.id)) { _ in store.seedRunningGroupDefaults(page) }
             .onDisappear { store.runningPageHidden() }
     }
 

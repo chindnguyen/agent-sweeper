@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// Screens 2 and 8–12: header with rescan, banner, filter and group-by right above the groups, group
-/// cards (collapsed until opened), footer.
+/// Screens 2 and 8–12: header with rescan, banners, page summary, filter, Expand all and group-by right
+/// above the groups, group cards (the first 3 open), footer.
 struct CategoryPageView: View {
     @ObservedObject var store: SweeperStore
     let category: Category
@@ -12,8 +12,9 @@ struct CategoryPageView: View {
             UserFilesOffView(store: store, category: category)
         } else {
             page
-                .onAppear { store.ensureScanned(category) }
-                .onChange(of: category) { store.ensureScanned($0) }
+                .onAppear { store.ensureScanned(category); store.seedGroupDefaults(category) }
+                .onChange(of: category) { store.ensureScanned($0); store.seedGroupDefaults($0) }
+                .onChange(of: store.groups(category).map(\.id)) { _ in store.seedGroupDefaults(category) }
         }
     }
 

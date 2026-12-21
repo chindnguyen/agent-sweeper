@@ -177,7 +177,7 @@ enum CategoryGrouping {
     /// Builds the group cards for a page.
     ///
     /// - Rows are the items matching `filter`; groups with no matching row are dropped, except that
-    ///   under Safe / To review, groups made only of kept items stay at the end as collapsed context
+    ///   under Safe / To review, groups made only of kept items stay at the end as context, starting collapsed
     ///   (as in the design: "No repo · 22 kept", "Cursor is open").
     static func groups(for scan: CategoryScan, filter: ItemFilter, groupBy: GroupBy, home: String) -> [DisplayGroup] {
         let buckets = bucket(scan, groupBy: groupBy, home: home)

@@ -27,6 +27,10 @@ struct PageState: Equatable {
     /// Groups open when a page is first shown (DESIGN §4).
     static let openByDefault = 3
 
+    static func startsCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
+        g.kind != .flat && (g.isContext || index >= openByDefault)
+    }
+
     init(category: Category, items: [CleanItem]) {
         filter = ItemFilter.defaultFor(items)
         groupBy = GroupBy.defaultFor(category)
@@ -34,10 +38,22 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    /// The first `openByDefault` groups start open, the rest collapsed; what the user opens or closes is
-    /// remembered for the page (DESIGN §4). The single group of "No grouping" always starts open.
+    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
+    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
+    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
+    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
     func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
-        collapsed[g.id] ?? (g.kind != .flat && index >= PageState.openByDefault)
+        collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
+    }
+
+    /// Records the start state of groups seen for the first time; false when nothing was new.
+    mutating func seedDefaults(_ groups: [DisplayGroup]) -> Bool {
+        var changed = false
+        for (i, g) in groups.enumerated() where collapsed[g.id] == nil {
+            collapsed[g.id] = PageState.startsCollapsed(g, at: i)
+            changed = true
+        }
+        return changed
     }
 
     /// True when every group shown is open (the toolbar then offers "Collapse all").
@@ -497,6 +513,12 @@ final class SweeperStore: ObservableObject {
         pages[c] = p
     }
 
+    /// Fixes the start state (open/collapsed) of groups shown for the first time on a page.
+    func seedGroupDefaults(_ c: Category) {
+        var p = page(c)
+        if p.seedDefaults(groups(c)) { pages[c] = p }
+    }
+
     func groups(_ c: Category) -> [DisplayGroup] {
         let p = page(c)
         let groups = CategoryGrouping.groups(for: scan(c), filter: p.filter, groupBy: p.groupBy, home: provider.displayHome)
@@ -688,6 +710,12 @@ final class SweeperStore: ObservableObject {
 
     func runningPage(_ page: RunningPage) -> RunningPageState {
         runningPages[page] ?? RunningPageState(page: page, items: runningItems(page))
+    }
+
+    /// Fixes the start state of Running groups shown for the first time (see `PageState.seedDefaults`).
+    func seedRunningGroupDefaults(_ page: RunningPage) {
+        var s = runningPage(page)
+        if s.seedDefaults(runningGroups(page)) { updateRunning(page) { $0 = s } }
     }
 
     func updateRunning(_ page: RunningPage, _ change: (inout RunningPageState) -> Void) {

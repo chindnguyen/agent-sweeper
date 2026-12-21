@@ -19,6 +19,8 @@ A category page opens with nothing selected. Items you used recently are usually
 
 The top of each category page sums it up in three columns: **The problem** (what was found and the most common reason), **What you get** (how much space the safe items free, and what cleaning costs) and **What to do** (the next step and the category's safety rule). Its button picks the next step for you: **Select N safe** selects exactly the safe items, never a kept one; **Review N** and **Show N kept** only switch the filter and select nothing.
 
+Warnings about a category sit above that summary. Right above the list, the filter (Safe, To review, Kept, All), **Expand all** / **Collapse all** and **Group by** decide what you see. The first three groups start open and the rest closed; a group you open or close stays that way while you use the app. The Running pages work the same way.
+
 **Clean N safe items** on the Overview (and in the menu bar) cleans the safe items of Caches & downloads, Xcode build cache, Git worktrees and Session history in one go, through a confirmation sheet. Simulators, unused agent data and your files are only ever cleaned from their own page.
 
 ## How things are removed

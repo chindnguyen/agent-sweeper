@@ -82,10 +82,22 @@ struct RunningPageState: Equatable {
         groupBy = page == .docker ? .repo : .session
     }
 
-    /// The first `openByDefault` groups start open, the rest collapsed; what the user opens or closes is
-    /// remembered for the page (DESIGN §4). The single group of "No grouping" always starts open.
+    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
+    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
+    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
+    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
     func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
-        collapsed[g.id] ?? (g.kind != .flat && index >= PageState.openByDefault)
+        collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
+    }
+
+    /// Records the start state of groups seen for the first time; false when nothing was new.
+    mutating func seedDefaults(_ groups: [DisplayGroup]) -> Bool {
+        var changed = false
+        for (i, g) in groups.enumerated() where collapsed[g.id] == nil {
+            collapsed[g.id] = PageState.startsCollapsed(g, at: i)
+            changed = true
+        }
+        return changed
     }
 
     /// True when every group shown is open (the toolbar then offers "Collapse all").
@@ -158,7 +170,7 @@ enum RunningGrouping {
     /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
     /// agent app with no session under the app; orphans together), by repo, or one flat group.
     /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
-    /// review, which stay at the end, collapsed, as context (as on the disk pages).
+    /// review, which stay at the end, starting collapsed, as context (as on the disk pages).
     static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
                        home: String) -> [DisplayGroup] {
         let buckets = bucket(items, page: page, groupBy: groupBy, home: home)

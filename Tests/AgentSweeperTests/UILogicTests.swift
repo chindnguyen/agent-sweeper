@@ -93,8 +93,12 @@ final class UILogicTests: XCTestCase {
         XCTAssertFalse(groups[1].hasSelectable)
         let state = PageState(category: .simulators, items: scan.items)
         XCTAssertFalse(state.isCollapsed(groups[0], at: 0), "the first three groups start open")
-        XCTAssertFalse(state.isCollapsed(groups[1], at: 1))
-        XCTAssertTrue(state.isCollapsed(groups[1], at: PageState.openByDefault), "later groups start collapsed")
+        XCTAssertTrue(state.isCollapsed(groups[1], at: 1), "a kept-only context group starts collapsed")
+        XCTAssertTrue(state.isCollapsed(groups[0], at: PageState.openByDefault), "later groups start collapsed")
+        var seeded = state
+        XCTAssertTrue(seeded.seedDefaults(groups))
+        XCTAssertFalse(seeded.seedDefaults(groups), "nothing new the second time")
+        XCTAssertFalse(seeded.isCollapsed(groups[0], at: 5), "the start state does not follow a later re-sort")
         var closed = state
         closed.collapsed[groups[0].id] = true
         XCTAssertTrue(closed.isCollapsed(groups[0], at: 0), "closing a group is remembered")
