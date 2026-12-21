@@ -58,9 +58,10 @@ enum PageSummaryBuilder {
         let review = items.filter { $0.safety == .review && $0.isSelectable }
         let kept = items.filter { $0.safety == .keep }
 
-        // Running pages: rows to review that offer no stop (copies an app holds, SPEC §15.2 c). Only
+        // Running pages: copies an app holds (SPEC §15.2 c), to review but with no stop. Only
         // quitting their app clears them, so the header says that instead of "Nothing to do".
-        let hinted = c.isRunning ? items.filter { $0.safety == .review && !$0.isSelectable } : []
+        let hinted = c.isRunning
+            ? items.filter { $0.safety == .review && !$0.isSelectable && $0.process?.reason.kind == "extraCopies" } : []
 
         let button: PageSummary.Action?
         if !safe.isEmpty { button = .selectSafe(safe.count) }

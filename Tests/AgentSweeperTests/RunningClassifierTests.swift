@@ -242,6 +242,10 @@ final class RunningClassifierTests: XCTestCase {
         let snap = ProcessSnapshot(takenAt: now, uid: uid, processes: rows, listeningPorts: [:], sleepAssertions: [])
         let items = RunningClassifier.classify(snap, context: RunningContext(selfPID: 99))
         XCTAssertNil(RunningClassifier.agentApp(cli))
+        XCTAssertEqual(ProcessTable.executableName(app + "/Helpers/disclaimer --pgroup -- " + cli), "disclaimer",
+                       "the bundle in its arguments is not its executable")
+        XCTAssertEqual(ProcessTable.executableName(cli), "claude")
+        XCTAssertEqual(ProcessTable.executableName("/Applications/Visual Studio Code - Insiders.app/Contents/MacOS/Electron --x"), "Electron")
         let sessions = items.filter { $0.group == .session }
         XCTAssertEqual(Set(sessions.map(\.identity.pid)), [30, 31, 32])
         XCTAssertTrue(sessions.allSatisfy { $0.heldBy == "Claude" && !$0.canStop && $0.groupScope })
@@ -656,7 +660,7 @@ final class RunningRecognizerTests: XCTestCase {
                           RunningClassifier.mcpKey("npx mcp-remote https://two.example.com/sse").key)
         let k = RunningClassifier.mcpKey("npx mcp-remote https://mcp.example.com/sse --header Authorization: Bearer s3cr3t")
         XCTAssertEqual(k.key, "mcp-remote https://mcp.example.com/sse --header ***")
-        XCTAssertEqual(k.title, "mcp-remote")
+        XCTAssertEqual(k.title, "mcp-remote · mcp.example.com")
     }
 
     func testDisplayName() {

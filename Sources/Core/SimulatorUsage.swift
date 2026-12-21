@@ -143,7 +143,9 @@ struct ProcessTable {
     /// Basename of the executable. The path may contain spaces (`/Applications/Visual Studio Code.app/…`),
     /// so an argument list that holds `.app/Contents/MacOS/` is cut there.
     static func executableName(_ args: String) -> String {
-        if let r = args.range(of: ".app/Contents/MacOS/") {
+        // Only a bundle path of the command itself: in `…/disclaimer --pgroup -- …/claude.app/Contents/MacOS/claude`
+        // the bundle comes after an option, in the arguments (`Code - Insiders.app` is not an option).
+        if let r = args.range(of: ".app/Contents/MacOS/"), args[..<r.lowerBound].range(of: " -[^ ]", options: .regularExpression) == nil {
             let rest = args[r.upperBound...]
             return String(rest.split(separator: " ").first ?? "")
         }

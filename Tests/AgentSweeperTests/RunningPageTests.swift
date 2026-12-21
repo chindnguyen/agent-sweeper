@@ -288,6 +288,14 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(s.gain?.title, "Up to \(Fmt.bytes(90 * mb)) RAM back after reopening Claude")
         XCTAssertEqual(s.action?.title, "Quit and reopen Claude")
         XCTAssertEqual(s.button, .review(1), "switches to To review, selects nothing")
+
+        // A row that follows its session is not a copy: no "reopen" advice for it.
+        var follower = p
+        follower.reason = .followsSession
+        follower.hint = nil
+        guard case .ready(let f) = PageSummaryBuilder.build(category: .processes, items: kept + [RunningScanner.item(follower, repoRoot: { _ in nil })],
+                                                            scanning: false, now: now) else { return XCTFail("a summary") }
+        XCTAssertEqual(f.gain?.title, "Nothing to stop right now")
     }
 
     // MARK: Running now (Overview card, menu bar)
