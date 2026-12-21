@@ -35,6 +35,37 @@ struct RunningOverview: Equatable {
 
     static let maxRows = 4
 
+    /// One figure of the summary row.
+    struct Stat: Equatable {
+        enum Kind: Equatable { case ram, processes, cpu, stacks, simulators }
+        var kind: Kind
+        var value: String
+        var label: String
+    }
+
+    /// The summary row shows only what is there (DESIGN §4): RAM, processes and CPU when processes can
+    /// be stopped, the Docker stacks when there are some, booted simulators. With only Docker or only a
+    /// sleep blocker the card never shows "0 MB · 0 processes" next to its rows.
+    var stats: [Stat] {
+        var out: [Stat] = []
+        if processes > 0 {
+            out.append(Stat(kind: .ram, value: Fmt.bytes(ramBytes), label: L("RAM held by what can be stopped")))
+            out.append(Stat(kind: .processes, value: "\(processes)", label: processes == 1 ? L("process") : L("processes")))
+            out.append(Stat(kind: .cpu, value: cpuLastHour.map { RunningCopy.cpu($0) } ?? "—", label: L("CPU in the last hour")))
+        }
+        if stacks > 0 {
+            out.append(Stat(kind: .stacks, value: "\(stacks)", label: stacks == 1 ? L("Docker stack") : L("Docker stacks")))
+        }
+        if bootedSimulators > 0 {
+            out.append(Stat(kind: .simulators, value: "\(bootedSimulators)",
+                            label: bootedSimulators == 1 ? L("simulator booted") : L("simulators booted")))
+        }
+        return out
+    }
+
+    /// The "Left running" label beside the title: only when processes or Docker stacks can be stopped.
+    var showsLeftRunning: Bool { processes > 0 || stacks > 0 }
+
     /// Something to show: a row to stop or a sleep blocker.
     var isEmpty: Bool { rows.isEmpty && blockers.isEmpty }
 
