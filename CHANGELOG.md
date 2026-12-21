@@ -12,16 +12,16 @@ Full release notes: [docs/release-notes/1.1.2.md](docs/release-notes/1.1.2.md).
 
 ### Added
 
-- Simulators: **Erase data…** in a simulator's details deletes the apps installed in it and their data and keeps the device (same name, runtime and UDID), with its own confirmation. It works on kept simulators that are not running, and never runs automatically.
+- Simulators: **Erase data…** in a simulator's details deletes the apps installed in it and their data and keeps the device (same name, runtime and UDID), with its own confirmation. It works on any simulator that is not running and whose runtime is installed, kept ones too, and never runs automatically.
 - Simulators: each row starts with its runtime (iOS 26.1); simulators sharing a name get a **×2** badge that says whether they differ by runtime; kept simulators of 5 GB or more get a **Large** badge.
-
-### Fixed
-
-- Git worktrees whose only untracked files were agent settings could fail to be removed ("contains modified or untracked files") when the repo uses git's untracked cache: the emptied `.claude/` folder was left behind and blocked `git worktree remove`. The folders those files leave empty are now removed too.
 
 ### Changed
 
 - The result banner of a clean or a stop turns red (critical) when anything failed.
+
+### Fixed
+
+- Git worktrees whose only untracked files were agent settings could fail to be removed ("contains modified or untracked files") when the repo uses git's untracked cache: the emptied `.claude/` folder was left behind and blocked `git worktree remove`. The folders those files leave empty are now removed too.
 
 ## [1.1.1] - 2026-12-21
 
