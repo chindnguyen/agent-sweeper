@@ -75,6 +75,9 @@ final class SessionLinksTests: XCTestCase {
         XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].openLink, "nothing recent: no guess")
         s.written = Date(timeIntervalSince1970: 500_010)
         XCTAssertEqual(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].sessionName, "Fix the login form")
+        s.written = Date(timeIntervalSince1970: 590_000)
+        XCTAssertNil(SessionLinks.annotate([row], desktop: FakeDesktop(sessions: ["a": s]))[0].openLink,
+                     "written long after the process started (a rename): not a sign of this process")
     }
 
     /// Desktop reopens its sessions at launch: none was active since the process started.

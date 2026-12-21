@@ -202,9 +202,10 @@ enum SessionLinks {
         }
         // A session Desktop brought back keeps writing to an old transcript, so no transcript matches
         // its process. Its folder still does, when exactly one Desktop-held process of that folder has no
-        // link: the only one active since the process started; or, for a process Desktop started within
-        // 2 minutes of its own launch (it reopens its sessions then), the folder's only Desktop session,
-        // else its most recently active one.
+        // link: the only one active since the process started, or whose file Desktop wrote as it started
+        // the process (it rewrites the file when it reopens a session); or, for a process Desktop started
+        // within 2 minutes of its own launch (it reopens its sessions then), the folder's only Desktop
+        // session, else its most recently active one.
         guard let desktop else { return out }
         let used = Set(out.compactMap(\.openLink?.url))
         let open = out.indices.filter {
@@ -217,12 +218,16 @@ enum SessionLinks {
             let all = desktop.sessions(cwd: cwd).filter { s in
                 isDesktopID(s.id) && !used.contains("claude://code/continue?session=" + s.id)
             }
-            // Active, or its file written (Desktop reopening it), since the process started.
+            // Active since the process started, or its file written as the process started (Desktop
+            // reopening it). A later write alone (a rename, a pin) says nothing about this process.
             let since = start.addingTimeInterval(-60)
-            let recent = all.filter { s in [s.lastActivity, s.written].contains { $0.map { $0 >= since } ?? false } }
+            let recent = all.filter { s in
+                (s.lastActivity.map { $0 >= since } ?? false)
+                    || (s.written.map { $0 >= since && $0 <= start.addingTimeInterval(300) } ?? false)
+            }
             let atLaunch = out[i].heldBySince.map { abs(start.timeIntervalSince($0)) <= 120 } ?? false
             let candidates: [DesktopSession]
-            if !recent.isEmpty || !atLaunch {
+            if recent.count == 1 || !atLaunch {
                 candidates = recent
             } else if all.count <= 1 {
                 candidates = all
