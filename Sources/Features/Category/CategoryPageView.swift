@@ -24,11 +24,17 @@ struct CategoryPageView: View {
     }
 
     private func scrollToTarget(_ proxy: ScrollViewProxy) {
-        guard let id = store.scrollTarget, store.scan(category).items.contains(where: { $0.id == id }) else { return }
-        // After this layout pass: the page may have just appeared, or the item's group just opened.
+        guard let t = store.scrollTarget, t.category == category else { return }
+        guard store.scan(category).items.contains(where: { $0.id == t.itemID }) else {
+            // Scanned and the item is gone (cleaned since it grew): nothing to scroll to.
+            if !store.isPending(category) { store.scrollTarget = nil }
+            return
+        }
+        // The scan may have arrived after the click: open the group now, then scroll after this layout pass.
+        store.reveal(itemID: t.itemID, in: category)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) {
-            guard store.scrollTarget == id else { return }
-            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(GroupSection.anchor(id), anchor: .center) }
+            guard store.scrollTarget == t else { return }
+            withAnimation(.easeInOut(duration: 0.35)) { proxy.scrollTo(GroupSection.anchor(t.itemID), anchor: .center) }
             store.scrollTarget = nil
         }
     }

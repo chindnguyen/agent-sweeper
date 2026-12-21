@@ -262,8 +262,27 @@ final class UILogicTests: XCTestCase {
             XCTAssertFalse(page.isCollapsed(g))
             XCTAssertTrue(page.expanded.contains(g.id), "shows every row, not the first \(PageState.rowLimit)")
         }
-        XCTAssertEqual(store.scrollTarget, "k")
+        XCTAssertEqual(store.scrollTarget, .init(category: .caches, itemID: "k"))
         XCTAssertEqual(store.highlighted, "k")
+    }
+
+    /// Opened before the category's first scan: no group yet. `reveal`, run by the page when the scan
+    /// lands, opens it then.
+    @MainActor
+    func testRevealOpensTheGroupOnceTheScanArrives() {
+        let store = SweeperStore(provider: SampleScanProvider(stepDelay: 0))
+        store.focus(itemID: "k", in: .caches)
+        XCTAssertTrue(store.page(.caches).expanded.isEmpty, "nothing scanned yet")
+        XCTAssertEqual(store.scrollTarget?.itemID, "k")
+
+        var items = (1...8).map { item("s\($0)", .safe, bytes: Int64(100 - $0)) }
+        items.append(item("k", .keep, bytes: 1))
+        store.apply(.finished(CategoryScan(category: .caches, items: items)))
+        XCTAssertEqual(store.page(.caches).filter, .all, "kept from the click")
+        store.reveal(itemID: "k", in: .caches)
+        let g = store.groups(.caches).first { $0.rows.contains { $0.id == "k" } }
+        XCTAssertNotNil(g)
+        if let g { XCTAssertTrue(store.page(.caches).expanded.contains(g.id)) }
     }
 
     func testPruneDropsItemsThatBecameKept() {

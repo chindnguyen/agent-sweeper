@@ -312,13 +312,19 @@ final class SweeperStore: ObservableObject {
             p.detail = itemID
             p.filter = .all
         }
+        scrollTarget = ScrollTarget(category: c, itemID: itemID)
+        reveal(itemID: itemID, in: c)
+    }
+
+    /// Opens the item's group with all its rows and highlights the row. Run again by the page when it
+    /// scrolls, since before the category's first scan there is no group to open yet.
+    func reveal(itemID: String, in c: Category) {
         if let g = groups(c).first(where: { $0.rows.contains { $0.id == itemID } }) {
             update(c) { p in
                 p.collapsed[g.id] = false
                 p.expanded.insert(g.id)
             }
         }
-        scrollTarget = itemID
         highlighted = itemID
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in
             if self?.highlighted == itemID { self?.highlighted = nil }
@@ -326,7 +332,11 @@ final class SweeperStore: ObservableObject {
     }
 
     /// Row the category page scrolls to once it is on screen (set by `focus`, cleared by the page).
-    @Published var scrollTarget: String?
+    struct ScrollTarget: Equatable {
+        var category: Category
+        var itemID: String
+    }
+    @Published var scrollTarget: ScrollTarget?
 
     /// Opens Settings on a tab (wired by the app; nil in tests and snapshots).
     var onOpenSettings: ((SettingsTab?) -> Void)?
