@@ -1310,24 +1310,24 @@
         }
       }
     },
-    "updated %@ s ago": {
+    "Updated %@ s ago": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "cập nhật %@ giây trước"
+            "value": "Cập nhật %@ giây trước"
           }
         }
       }
     },
-    "updated %@ min ago": {
+    "Updated %@ min ago": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "cập nhật %@ phút trước"
+            "value": "Cập nhật %@ phút trước"
           }
         }
       }
@@ -15792,6 +15792,61 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không có tác dụng khi chưa bật kiểm tra tiến trình còn chạy."
+          }
+        }
+      }
+    },
+    "Scanned %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quét %@"
+          }
+        }
+      }
+    },
+    "changed since": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "đã thay đổi từ đó"
+          }
+        }
+      }
+    },
+    "removed with git worktree remove": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "xoá bằng git worktree remove"
+          }
+        }
+      }
+    },
+    "%@ categories": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ hạng mục"
+          }
+        }
+      }
+    },
+    "1 category": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 hạng mục"
           }
         }
       }

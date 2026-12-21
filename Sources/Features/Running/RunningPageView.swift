@@ -35,6 +35,9 @@ struct RunningPageView: View {
                     SelectMenu(options: page.groupOptions.map { ($0, $0.title) },
                                selection: Binding(get: { state.groupBy }, set: { g in store.updateRunning(page) { $0.groupBy = g } }))
                 }
+                if !loading, let at = store.running?.at {
+                    ScanStamp(text: RunningCopy.updated(at, now: store.now()), help: Fmt.dayTime(at, now: store.now()))
+                }
                 Button(L("Refresh")) { store.refreshRunning(docker: page == .docker) }
                     .buttonStyle(.sweep(.secondary))
                     .disabled(store.isReadingRunning || store.isCleaning)
