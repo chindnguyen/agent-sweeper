@@ -540,10 +540,12 @@ final class Executor {
             var msg = L("Worktree removed")
             // Never in an automatic run: deleting a branch is a separate, manual decision.
             if policy.deleteMergedBranches, trigger == .manual, let b = branch, !b.isEmpty {
-                // -d (never -D): git refuses a branch that is not fully merged.
-                let br = Shell.git(["branch", "-d", b], in: repo, runner: runner)
-                msg += br.code == 0 ? L("; deleted branch \(b)")
-                                    : L("; kept branch \(b)")
+                // -d (never -D): git refuses a branch that is not fully merged. But it accepts one that is only
+                // on its own remote branch, which goes away after a squash merge: main must have its commits.
+                let main = WorktreeInspector(runner: runner).mainRef(repo: repo)
+                let inMain = Shell.git(["merge-base", "--is-ancestor", "refs/heads/" + b, main], in: repo, runner: runner).code == 0
+                let deleted = inMain && Shell.git(["branch", "-d", b], in: repo, runner: runner).code == 0
+                msg += deleted ? L("; deleted branch \(b)") : L("; kept branch \(b)")
             }
             return done(msg)
 

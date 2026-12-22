@@ -78,7 +78,19 @@ final class SquashMergeTests: XCTestCase {
         let out = env.executor(deleteMergedBranches: true).execute([item], trigger: .manual)
         XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
         XCTAssertFalse(FS.exists(wt))
-        XCTAssertEqual(try git.git(repo, "rev-parse", "feature"), tip, "git branch -d refuses it: commits stay")
+        XCTAssertEqual(try git.git(repo, "rev-parse", "feature"), tip, "main lacks its commits: they stay")
+    }
+
+    /// `git branch -d` accepts a branch that is on its own remote branch, though main lacks its commits.
+    func testPushedBranchIsKeptToo() throws {
+        try git.git(wt, "push", "-q", "-u", "origin", "feature")
+        try squash()
+        let runner = RecordingRunner()
+        let out = env.executor(runner: runner, deleteMergedBranches: true)
+            .execute([try info().cleanItem(idleDays: 0)], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(runner.gitArgs.contains { $0.first == "branch" })
+        XCTAssertNoThrow(try git.git(repo, "rev-parse", "--verify", "refs/heads/feature"))
     }
 
     func testCommitAfterTheSquashIsKept() throws {
@@ -137,6 +149,11 @@ final class SquashMergeTests: XCTestCase {
         try assertKept(detached)
         try git.git(repo, "push", "-q", "origin", "feature")
         XCTAssertTrue(try info(detached).squashMerged)
+        // A count that fails says nothing about what is pushed.
+        let runner = RecordingRunner()
+        runner.fake = { $0.contains("rev-list") ? ShellResult(out: "", err: "fatal: bad object", code: 128) : nil }
+        let i = try XCTUnwrap(WorktreeInspector(runner: runner).inspectOne(repo: repo, path: detached))
+        XCTAssertFalse(i.merged)
     }
 
     func testCustomMergeDriverIsNotTrustedOrRun() throws {
@@ -146,6 +163,17 @@ final class SquashMergeTests: XCTestCase {
         try env.write(repo + "/.git/info/attributes", "* merge=mine\n")
         try assertKept()
         XCTAssertFalse(FS.exists(ran))
+    }
+
+    /// `union` keeps both sides, so a line the branch deleted may still be in main.
+    func testUnionMergeIsNotTrusted() throws {
+        try squash()
+        try env.write(repo + "/.git/info/attributes", "*.txt merge=union\n")
+        try assertKept()
+        try env.write(repo + "/.git/info/attributes", "")
+        XCTAssertTrue(try info().squashMerged)
+        try git.git(repo, "config", "merge.default", "union")
+        try assertKept()
     }
 
     /// git before 2.38 has no `merge-tree --write-tree`.

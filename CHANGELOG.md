@@ -14,7 +14,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with anything that is not in main is still kept.
+- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch.
 
 ### Fixed
 

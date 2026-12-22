@@ -142,7 +142,7 @@ struct WorktreeInspector {
 
     var runner: CommandRunning = ProcessRunner()
 
-    func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
+    private func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
 
     func listWorktrees(repo: String) -> [RawWT] {
         let out = git(["worktree", "list", "--porcelain"], repo).out
@@ -264,14 +264,18 @@ struct WorktreeInspector {
         }
         var merged = git(["merge-base", "--is-ancestor", "HEAD", main], wt).code == 0
         // Merged into a remote-tracking ref: every commit of HEAD is on a remote, so nothing is unpushed.
-        var unpushed = merged && facts?.mainIsRemote == true
-            ? 0 : Int(git(["rev-list", "--count", "HEAD", "--not", "--remotes"], wt).out) ?? 0
+        var unpushed = 0, isPushed = true
+        if !(merged && facts?.mainIsRemote == true) {
+            let r = git(["rev-list", "--count", "HEAD", "--not", "--remotes"], wt)
+            unpushed = Int(r.out) ?? 0
+            isPushed = r.code == 0 && r.out == "0"   // a failed count is not "nothing unpushed"
+        }
         let inside = nested ?? Self.checkoutInside(wt)
         // Only when nothing else keeps it: this takes several more commands. A detached HEAD must be on a
         // remote, since no branch keeps its commits once the worktree is gone.
         var squashMerged = false
         if !merged, changedFiles.isEmpty, untrackedFiles.isEmpty, !raw.locked, inside == nil,
-           unpushed == 0 || !(raw.branch.isEmpty || raw.branch.hasPrefix("(")),
+           isPushed || !(raw.branch.isEmpty || raw.branch.hasPrefix("(")),
            facts?.mainIsRemote ?? isRemoteRef(main, repo: repo), isSquashMerged(wt, into: main) {
             squashMerged = true
             merged = true
