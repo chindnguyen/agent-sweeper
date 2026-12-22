@@ -23,6 +23,7 @@ final class CLITests: XCTestCase {
         var report: ScanReport
         func scan(_ ctx: ScanContext) async -> [CleanItem] { report.items }
         func scanReport(_ ctx: ScanContext) async -> ScanReport { report }
+        func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult { .current(item) }
     }
 
     /// A dev app working in the fake HOME, its data folder in the sandbox too.
