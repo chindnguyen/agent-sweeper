@@ -18,6 +18,8 @@ struct CLICleanList: Codable, Equatable {
         var paths: [String]
         var bytes: Int64?
         var lastUsed: Date?
+        /// The repo it belongs to, if any.
+        var project: String?
         /// Worktrees: files that are not in git (`.env`, `node_modules/`), which go with it, and a digest.
         var loose: [String]?
         var looseDigest: String?
@@ -28,6 +30,7 @@ struct CLICleanList: Codable, Equatable {
             guard let action = i.action else { return nil }
             id = i.id; category = i.category; title = i.title; path = i.path; reason = i.reason
             kind = action.kind; paths = CLICleanSelector.touched(action); bytes = i.bytes; lastUsed = i.lastUsed
+            project = i.repoPath
             self.loose = loose?.names
             looseDigest = loose?.digest
         }
@@ -201,6 +204,8 @@ struct CLICleanOutput: Codable, Equatable {
         var bytes: Int64?
         var lastUsed: Date?
         var reason: String
+        /// The repo it belongs to, if any.
+        var project: String?
         /// Worktrees: files that are not in git, deleted with it.
         var looseFiles: [String]?
         /// After cleaning: `done`, `skipped` or `failed`, and why.
@@ -247,7 +252,7 @@ struct CLICleanOutput: Codable, Equatable {
         summary = s
         items = list.items.map {
             Item(category: CLIParser.name($0.category), title: $0.title, path: $0.path, paths: $0.paths.count > 1 ? $0.paths : nil,
-                 action: $0.kind, bytes: $0.bytes, lastUsed: $0.lastUsed, reason: $0.reason,
+                 action: $0.kind, bytes: $0.bytes, lastUsed: $0.lastUsed, reason: $0.reason, project: $0.project,
                  looseFiles: $0.loose?.isEmpty == false ? $0.loose : nil)
         }
         self.leftOut = leftOut.isEmpty ? nil : leftOut
@@ -285,41 +290,93 @@ extension CLIText {
                 line("Total", s.count, s.bytes)]
     }
 
-    private static func row(_ i: CLICleanOutput.Item, home: String, note: String) -> [String] {
-        ["  " + pad(bytes(i.bytes), 8, right: true) + "  " + clean(i.title) + (i.action == .trash ? "  (to Trash)" : "")
-        ] + (i.paths ?? [i.path]).map { "            " + clean(Fmt.abbreviate($0, home: home)) } + ["            " + clean(note)]
+    private static func row(_ size: Int64?, _ text: String) -> String { "  " + pad(bytes(size), 8, right: true) + "  " + text }
+
+    private static func loose(_ i: CLICleanOutput.Item) -> String? { i.looseFiles.map { clean($0.joined(separator: ", ")) } }
+
+    /// `--all`: the item with every path and its reason.
+    private static func full(_ i: CLICleanOutput.Item, home: String) -> [String] {
+        var details = (i.paths ?? [i.path]).map { clean(Fmt.abbreviate($0, home: home)) }
+        details.append(clean(i.reason))
+        if let files = loose(i) { details.append("Also deletes files that are not in git: " + files) }
+        return [row(i.bytes, clean(i.title) + (i.action == .trash ? "  (to Trash)" : ""))] + details.map { "            " + $0 }
     }
 
-    /// The whole list, always: nobody should say yes to something that was not shown.
-    static func cleanList(_ o: CLICleanOutput, worktreesNamed: Bool, home: String) -> String {
-        var out: [String] = []
-        if o.items.isEmpty {
-            out.append("Nothing to clean.")
-        } else {
-            for c in CLIParser.categoryNames.map(\.name) {
-                let list = o.items.filter { $0.category == c }
-                guard !list.isEmpty else { continue }
-                out.append("\(c.uppercased()): \(items(list.count)), \(bytes(list.reduce(0) { $0 + ($1.bytes ?? 0) }))")
-                for i in list {
-                    out += row(i, home: home, note: i.reason)
-                    if let f = i.looseFiles {
-                        out.append("            Also deletes files that are not in git: " + clean(f.joined(separator: ", ")))
-                    }
-                }
-                out.append("")
+    private static func total(_ list: [CLICleanOutput.Item]) -> Int64 { list.reduce(0) { $0 + ($1.bytes ?? 0) } }
+
+    /// Items by project, the largest project first. Two projects with one name show their paths.
+    private static func byProject(_ list: [CLICleanOutput.Item], home: String) -> [(name: String, items: [CLICleanOutput.Item])] {
+        let groups = Dictionary(grouping: list) { $0.project ?? "" }
+        let names = Dictionary(grouping: groups.keys) { ($0 as NSString).lastPathComponent }
+        return groups.sorted { total($0.value) != total($1.value) ? total($0.value) > total($1.value) : $0.key < $1.key }.map { path, items in
+            let name = (path as NSString).lastPathComponent
+            return (path.isEmpty ? "No project" : clean(names[name]?.count == 1 ? name : Fmt.abbreviate(path, home: home)), items)
+        }
+    }
+
+    /// Rows shown per category; what is left is counted in one more line.
+    static let shortRows = 5
+
+    /// One line per item, or per project for sessions. Worktrees are all shown, with the files that go
+    /// with them: they cannot be got back.
+    private static func short(_ list: [CLICleanOutput.Item], category: Category, home: String) -> [String] {
+        if category == .worktrees {
+            var out: [String] = []
+            for g in byProject(list, home: home) {
+                out.append("  " + g.name)
+                for i in g.items { out.append(row(i.bytes, clean(i.title) + (loose(i).map { "  (not in git: " + $0 + ")" } ?? ""))) }
             }
-            out.append("SUMMARY")
-            out += summary(o.summary)
-            if o.sizes != .complete { out.append("  Some sizes (?) could not be measured in time.") }
+            return out
+        }
+        var rows: [(bytes: Int64?, count: Int, text: String)] = []
+        if category == .sessions {
+            for g in byProject(list, home: home) {
+                rows.append((bytes: total(g.items), count: g.items.count, text: g.name + "  (\(items(g.items.count)))"))
+            }
+        } else {
+            for i in list { rows.append((bytes: i.bytes, count: 1, text: clean(i.title))) }
+        }
+        // Not worth a line that only says "1 more".
+        guard rows.count > shortRows + 1 else { return rows.map { row($0.bytes, $0.text) } }
+        let rest = rows.dropFirst(shortRows)
+        let size = rest.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }, count = rest.reduce(0) { $0 + $1.count }
+        return rows.prefix(shortRows).map { row($0.bytes, $0.text) } + [row(size, "… and \(count) more")]
+    }
+
+    private static func fate(_ list: [CLICleanOutput.Item]) -> String {
+        let trash = list.filter { $0.action == .trash }.count
+        return trash == 0 ? "deleted for good" : trash == list.count ? "to Trash" : "deleted for good or to Trash"
+    }
+
+    /// Short by default, so that the summary and the question are on one screen; `all` shows every item
+    /// with its paths. What is not shown is always counted.
+    static func cleanList(_ o: CLICleanOutput, named: [Category], all: Bool, home: String) -> String {
+        var out: [String] = []
+        if o.items.isEmpty { out += ["Nothing to clean.", ""] }
+        for (name, category) in CLIParser.categoryNames {
+            let list = o.items.filter { $0.category == name }
+            guard !list.isEmpty else { continue }
+            out.append("\(name.uppercased()): \(items(list.count)), \(bytes(total(list))), \(fate(list))")
+            out += all ? list.flatMap { full($0, home: home) } : short(list, category: category, home: home)
             out.append("")
-            out.append(o.dryRun == true ? "Dry run (development build): nothing will be deleted." : "Nothing has been deleted yet.")
         }
         if let left = o.leftOut {
-            out.append("Left out, in use or could not be checked:")
-            for i in left { out.append("  " + clean(i.title) + " (" + clean(i.reason) + ")") }
+            out.append("Left out, in use or could not be checked: \(items(left.count))")
+            let shown = all || left.count <= shortRows + 1 ? left.count : shortRows
+            for i in left.prefix(shown) { out.append("  " + clean(i.title) + " (" + clean(i.reason) + ")") }
+            if shown < left.count { out.append("  … and \(left.count - shown) more") }
         }
         for (c, why) in (o.problems ?? [:]).sorted(by: { $0.key < $1.key }) { out.append("Incomplete: \(c): \(clean(why))") }
-        if !worktreesNamed { out.append("Git worktrees are not included. See them with: agent-sweeper clean worktrees") }
+        if !named.contains(.worktrees) { out.append("Git worktrees are not included. See them with: agent-sweeper clean worktrees") }
+        if !all, !o.items.isEmpty || o.leftOut != nil {
+            out.append("See every item and its path: agent-sweeper clean" + named.map { " " + CLIParser.name($0) }.joined() + " --all")
+        }
+        guard !o.items.isEmpty else { return out.joined(separator: "\n") }
+        if out.last != "" { out.append("") }
+        out.append("SUMMARY")
+        out += summary(o.summary)
+        if o.sizes != .complete { out.append("  Some sizes (?) could not be measured in time.") }
+        out.append(o.dryRun == true ? "Dry run (development build): nothing will be deleted." : "Nothing has been deleted yet.")
         if let next = o.next {
             out.append("")
             out.append("To clean exactly this list, within 15 minutes:")
@@ -333,7 +390,7 @@ extension CLIText {
         return "Clean \(what) (\(bytes(o.summary.bytes)))? [y/N] "
     }
 
-    static func cleanResult(_ o: CLICleanOutput, home: String) -> String {
+    static func cleanResult(_ o: CLICleanOutput) -> String {
         let s = o.summary
         var out = [(o.dryRun == true ? "DRY RUN, nothing was deleted. Would clean: " : "CLEANED: ") + "\(items(s.count)), \(bytes(s.bytes))"]
         if s.count > 0, o.dryRun != true {
@@ -345,7 +402,10 @@ extension CLIText {
             guard !list.isEmpty else { continue }
             out.append("")
             out.append("\(title): \(items(list.count))")
-            for i in list { out += row(i, home: home, note: i.detail ?? "") }
+            // Failures are all shown; many skips are only counted.
+            let shown = result == .failed || list.count <= shortRows + 1 ? list.count : shortRows
+            for i in list.prefix(shown) { out.append(row(i.bytes, clean(i.title) + ": " + clean(i.detail ?? ""))) }
+            if shown < list.count { out.append("  … and \(list.count - shown) more. See them with: agent-sweeper history --all") }
         }
         return out.joined(separator: "\n")
     }
@@ -431,7 +491,7 @@ extension CLI {
         }
         var output = CLICleanOutput(list, leftOut: left, scan: scan, saved: saved, dryRun: environment.actionGate.isDryRun)
         if let saveProblem { output.problems = (output.problems ?? [:]).merging(["list": saveProblem]) { a, _ in a } }
-        out(o.json ? try Self.json(output) : CLIText.cleanList(output, worktreesNamed: cats.contains(.worktrees), home: environment.home))
+        out(o.json ? try Self.json(output) : CLIText.cleanList(output, named: o.categories, all: o.all, home: environment.home))
         guard asks, let ask, !items.isEmpty else { return .ok }
 
         let answer = ask(CLIText.question(output))
@@ -518,7 +578,7 @@ extension CLI {
             return (listed, r.result, r.reason)
         }
         let output = CLICleanOutput(results, dryRun: executor.gate.isDryRun)
-        out(json ? try Self.json(output) : CLIText.cleanResult(output, home: environment.home))
+        out(json ? try Self.json(output) : CLIText.cleanResult(output))
         return (output.summary.failed ?? 0) > 0 ? .failed : .ok
     }
 

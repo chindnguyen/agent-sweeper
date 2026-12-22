@@ -44,9 +44,10 @@ The first scan measures every folder, which can take a few minutes. When the out
 agent-sweeper clean               # caches, Xcode build cache and sessions
 agent-sweeper clean caches        # only these categories
 agent-sweeper clean worktrees     # git worktrees, only when you name them
+agent-sweeper clean --all         # the same list, with every item and its path
 ```
 
-It first prints the whole list of what would go, by category, then a summary: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
+It first shows what would go: for each category the largest items (sessions are added up by project), with how many more there are. Worktrees are always all listed. `--all` lists every item with its path and the reason. A summary follows, and counts everything: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
 
 Without a terminal, as when a coding agent runs it, it prints the list and stops. The last line is the command that cleans exactly that list, with its code:
 
@@ -61,7 +62,7 @@ agent-sweeper clean --yes 7f3a
 - Simulators, agent data, installers, screenshots and running processes can only be cleaned in the app.
 - Pressing Control-C stops after the current item and prints what was done.
 
-Add `--json` for JSON, with the same steps: the list has a `code` and the `next` command, the result has one `result` per item (`done`, `skipped` or `failed`).
+Add `--json` for JSON, with the same steps: the list has every item, a `code` and the `next` command, the result has one `result` per item (`done`, `skipped` or `failed`).
 
 ## History
 

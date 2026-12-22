@@ -43,6 +43,8 @@ enum CLICommand: Equatable {
         /// Empty = caches, build and sessions.
         var categories: [Category] = []
         var yes = false
+        /// Print every item with its paths. JSON always has them.
+        var all = false
         /// Which list `--yes` means.
         var code: String?
         var json = false
@@ -96,12 +98,15 @@ enum CLIParser {
                 switch a {
                 case "--json": o.json = true
                 case "--yes": o.yes = true
+                case "--all": o.all = true
                 case _ where o.yes && o.code == nil && CLIListStore.isCode(a): o.code = a
                 default:
                     let c = try category(a)
                     if !o.categories.contains(c) { o.categories.append(c) }
                 }
             }
+            // Must not be read as "clean everything".
+            if o.yes, o.all { throw CLIError.usage("--all only shows the list; leave it out with --yes") }
             return .clean(o)
         case "history":
             var o = CLICommand.History()

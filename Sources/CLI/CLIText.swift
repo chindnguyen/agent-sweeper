@@ -20,7 +20,7 @@ enum CLIText {
 
     Options:
       --json        Print JSON, for scripts and agents.
-      --all         List every item, not only the 20 largest that can be cleaned.
+      --all         List every item with its path. It does not change what is cleaned.
       --no-sizes    scan only: skip measuring folders; much faster.
 
     Tiers: safe (nothing is lost that cannot be got back), review (look first), keep (in use or unfinished).

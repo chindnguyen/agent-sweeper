@@ -153,8 +153,56 @@ final class CLICleanCommandTests: XCTestCase {
             try env.write(env.home + "/.cargo/" + d + "/x")
             try age(env.home + "/.cargo/" + d)
         }
-        let r = run(["clean", "caches"])
+        let r = run(["clean", "caches", "--all"])
         for d in ["registry/cache", "registry/src", "git/db"] { XCTAssertTrue(r.out.contains("~/.cargo/" + d), r.out) }
+    }
+
+    private func listed(_ items: [CleanItem]) -> CLICleanOutput {
+        let list = CLICleanList(code: "7f3a", created: Date(), directory: "/work", named: [], categories: [.caches, .sessions, .worktrees],
+                                items: items.compactMap { CLICleanList.Item($0, loose: $0.category == .worktrees ? CLILooseFiles(names: [".env"], digest: "") : nil) })
+        return CLICleanOutput(list, leftOut: [], scan: CLIScanResult(), saved: true, dryRun: false)
+    }
+
+    /// Hundreds of items fit on one screen, and those not shown are still counted.
+    func testTheListIsShortAndCountsWhatItDoesNotShow() {
+        let sessions = (0..<300).map { n in
+            CleanItem(id: "s\(n)", category: .sessions, title: "session-\(n)", path: "/h/s\(n)", repoPath: "/code/app\(n % 10)",
+                      safety: .safe, reason: "Worktree deleted", bytes: 1_000_000, lastUsed: nil, action: .trash(["/h/s\(n)"]))
+        }
+        let caches = (0..<20).map { n in
+            CleanItem(id: "c\(n)", category: .caches, title: "cache-\(n)", path: "/h/c\(n)", safety: .safe, reason: "r",
+                      bytes: 1_000_000, lastUsed: nil, action: .delete(["/h/c\(n)"]))
+        }
+        let o = listed(caches + sessions)
+        let text = CLIText.cleanList(o, named: [], all: false, home: "/h")
+        XCTAssertLessThanOrEqual(text.components(separatedBy: "\n").count, 30, text)
+        XCTAssertTrue(text.contains("SESSIONS: 300 items"), text)
+        XCTAssertTrue(text.contains("app0  (30 items)"), text)
+        XCTAssertTrue(text.contains("… and 150 more"), text)
+        XCTAssertTrue(text.contains("… and 15 more"), text)
+        XCTAssertTrue(text.contains("agent-sweeper clean --all"), text)
+        XCTAssertFalse(text.contains("/h/s0"), text)
+        XCTAssertEqual(o.summary.count, 320)
+        XCTAssertEqual(o.items.count, 320, "JSON has every item")
+        let all = CLIText.cleanList(o, named: [], all: true, home: "/h")
+        for n in 0..<300 { XCTAssertTrue(all.contains("~/s\(n)\n"), "s\(n)") }
+    }
+
+    func testEveryWorktreeIsShownWithItsLooseFiles() {
+        let items = (0..<30).map { n in
+            CleanItem(id: "w\(n)", category: .worktrees, title: "tree-\(n).", path: "/w/\(n)", repoPath: n < 15 ? "/a/app" : "/b/app",
+                      safety: .safe, reason: "r", bytes: 1, lastUsed: nil, action: .gitWorktreeRemove(repo: "/a/app", path: "/w/\(n)", branch: nil))
+        }
+        let text = CLIText.cleanList(listed(items), named: [.worktrees], all: false, home: "/h")
+        for n in 0..<30 { XCTAssertTrue(text.contains("tree-\(n).  (not in git: .env)"), text) }
+        XCTAssertTrue(text.contains("/a/app") && text.contains("/b/app"), "two projects with one name: \(text)")
+        XCTAssertTrue(text.contains("agent-sweeper clean worktrees --all"), text)
+    }
+
+    func testAllOnlyShowsAndIsRefusedWithYes() throws {
+        XCTAssertEqual(run(["clean", "--yes", "--all"]).code, 2)
+        XCTAssertTrue(run(["clean", "caches", "--all"], ask: { _ in "n" }).out.contains("Nothing was deleted."))
+        XCTAssertTrue(FS.exists(npm))
     }
 
     func testANewListReplacesTheOldOneAndOldListsExpire() throws {
