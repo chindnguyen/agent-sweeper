@@ -179,6 +179,18 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertTrue(FS.exists(inner + "/draft.txt"))
     }
 
+    /// After `git worktree move` of the outer one, git still lists the inner one at its old path.
+    func testMovedWorktreeWithAnotherInsideIsKept() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", ".claude/\n")
+        try git.git(repo, "worktree", "add", "-q", "-b", "inner", wt + "/.claude/worktrees/inner")
+        let moved = wt + "-moved"
+        try git.git(repo, "worktree", "move", wt, moved)
+        let item = try scanItem(repo: repo, wt: moved)
+        XCTAssertEqual(item.safety, .keep, item.reason)
+        XCTAssertTrue(item.reason.contains("inner"), item.reason)
+    }
+
     /// The dry run records an emptied folder instead of removing it.
     func testDryRunOnlyRecordsEmptiedAgentFolder() throws {
         let (repo, wt) = try git.repoWithWorktree()
