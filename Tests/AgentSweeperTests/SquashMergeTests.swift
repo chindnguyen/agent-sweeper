@@ -94,6 +94,19 @@ final class SquashMergeTests: XCTestCase {
         XCTAssertNoThrow(try git.git(repo, "rev-parse", "--verify", "refs/heads/feature"))
     }
 
+    /// The Executor checks for itself, whatever the action names.
+    func testExecutorKeepsABranchMainLacks() throws {
+        try git.git(wt, "push", "-q", "-u", "origin", "feature")
+        try squash()
+        var item = try info().cleanItem(idleDays: 0)
+        item.action = .gitWorktreeRemove(repo: repo, path: item.path, branch: "feature")
+        let runner = RecordingRunner()
+        let out = env.executor(runner: runner, deleteMergedBranches: true).execute([item], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(runner.gitArgs.contains { $0.first == "branch" })
+        XCTAssertNoThrow(try git.git(repo, "rev-parse", "--verify", "refs/heads/feature"))
+    }
+
     func testCommitAfterTheSquashIsKept() throws {
         try squash()
         let listed = try info().cleanItem(idleDays: 0)

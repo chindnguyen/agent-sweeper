@@ -7,7 +7,7 @@ description: Common questions about Agent Sweeper.
 
 ## Why is my worktree kept?
 
-Its row says why: modified or untracked files, unpushed commits, not merged, locked, or used recently. A squash-merged branch counts as merged once your copy of the remote's main branch has the squash commit (`git fetch`) and nothing was added to the branch since. Agent Sweeper never removes a worktree with unfinished work, and never uses `git worktree remove --force`.
+Its row says why: modified or untracked files, unpushed commits, not merged, locked, used recently, or another git checkout inside its folder. A squash-merged branch counts as merged once your copy of the remote's main branch has the squash commit (`git fetch`) and nothing was added to the branch since. Agent Sweeper never removes a worktree with unfinished work, and never uses `git worktree remove --force`.
 
 ## I removed something by mistake. Can I get it back?
 

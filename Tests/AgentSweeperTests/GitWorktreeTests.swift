@@ -294,6 +294,26 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(try safety(), .keep, "commit on another branch")
 
         try reset()
+        try git.git(dep, "checkout", "-q", "--detach")
+        XCTAssertEqual(try safety(), .safe, "how SwiftPM leaves it")
+        try git.git(dep, "commit", "-q", "--allow-empty", "-m", "mine")
+        try git.git(dep, "tag", "mine")
+        XCTAssertEqual(try safety(), .keep, "commit that only a local tag has")
+        try git.git(dep, "tag", "-d", "mine")
+        try git.git(dep, "checkout", "-q", "main")
+        XCTAssertEqual(try safety(), .keep, "commit that only the reflog has")
+
+        try reset()
+        try git.git(dep, "tag", "v1")
+        try git.git(dep, "remote", "remove", "origin")
+        XCTAssertEqual(try safety(), .keep, "no remote")
+
+        try reset()
+        try git.git(dep, "update-index", "--assume-unchanged", "a.txt")
+        try env.write(dep + "/a.txt", "edited\n")
+        XCTAssertEqual(try safety(), .keep, "edit hidden from status")
+
+        try reset()
         try git.git(dep, "worktree", "add", "-q", "--detach", env.home + "/worktrees/of-dep")
         XCTAssertEqual(try safety(), .keep, "has a worktree elsewhere")
 
@@ -324,6 +344,23 @@ final class GitWorktreeTests: XCTestCase {
         try git.git(dep + "/sub", "commit", "-q", "--allow-empty", "-m", "mine")
         try git.git(dep + "/sub", "checkout", "-q", "main")
         XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+        // Its commit stays in `.git/modules` when the submodule is no longer checked out.
+        try git.git(dep, "submodule", "--quiet", "deinit", "-f", "sub")
+        XCTAssertFalse(FS.exists(dep + "/sub/.git"))
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+    }
+
+    /// A bare repo has no `.git`; SwiftPM's own mirrors are the exception.
+    func testBareRepoInAnIgnoredFolderKeepsTheWorktree() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: "tmp/\n.build/\n")
+        try env.mkdir(wt + "/.build/repositories")
+        try git.git(other, "clone", "-q", "--mirror", other, wt + "/.build/repositories/other-1a2b")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .safe)
+        try env.mkdir(wt + "/tmp")
+        try git.git(other, "clone", "-q", "--bare", other, wt + "/tmp/b.git")
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .keep)
+        XCTAssertEqual(item.reason, L("contains git checkout \("tmp/b.git")"))
     }
 
     func testDependencyFolders() {

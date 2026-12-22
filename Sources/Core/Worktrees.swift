@@ -43,8 +43,8 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// `git worktree remove` would delete it with everything in it, committed or not.
     var nested: String?
 
-    /// Any other checkout in the folder, found by a full search. Only searched when nothing else keeps the
-    /// worktree: `.none` on one that is kept anyway says nothing.
+    /// Any other checkout in the folder, found by a full search. Only searched when its work is
+    /// done: `.none` on one with work, or locked, says nothing.
     var inner: InnerCheckout = .none
 
     /// `merged` through a squash commit: main has the work, not the branch's own commits.
@@ -290,7 +290,7 @@ struct WorktreeInspector {
             merged = true
             unpushed = 0   // their content is on the remote's main, and the branch keeps the commits
         }
-        // Last, and only for one that would be offered: it reads every folder of the worktree.
+        // Last, and only for one whose work is done: it reads every folder of the worktree.
         var inner = InnerCheckout.none
         if merged, changedFiles.isEmpty, untrackedFiles.isEmpty, unpushed == 0, !raw.locked, inside == nil {
             inner = innerCheckout(in: wt)
