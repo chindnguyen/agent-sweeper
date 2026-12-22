@@ -11130,19 +11130,19 @@
         }
       }
     },
-    "Only clean worktrees: no changes, nothing unpushed, merged": {
+    "Only clean worktrees: no changes, merged or squash merged": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Only clean worktrees: no changes, nothing unpushed, merged"
+            "value": "Only clean worktrees: no changes, merged or squash merged"
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chỉ worktree sạch: không sửa, không có commit chưa push, đã merge"
+            "value": "Chỉ worktree sạch: không có thay đổi, đã merge hoặc squash merge"
           }
         }
       }

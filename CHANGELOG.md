@@ -25,6 +25,7 @@ Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
 ### Fixed
 
 - A merged, clean worktree with another git checkout inside its folder was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept, whether the inner one is a worktree (such as `.claude/worktrees/…`) or a clone, of the same repo or another, also in a git-ignored folder. Untouched clones made by a package manager do not count.
+- A merged worktree with files marked `--skip-worktree` or `--assume-unchanged` was offered as safe, though git does not show edits to them and removing it deleted them. It is now kept.
 
 ## [1.1.2] - 2026-12-21
 

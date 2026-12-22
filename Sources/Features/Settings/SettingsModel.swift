@@ -51,7 +51,7 @@ enum GatedSetting: String, Identifiable {
             return []
         case .autoCleanWorktrees:
             return [L("Git-ignored files inside the worktree: .env, node_modules, build output"),
-                    L("Only clean worktrees: no changes, nothing unpushed, merged"),
+                    L("Only clean worktrees: no changes, merged or squash merged"),
                     L("Branches are kept")]
         case .autoCleanSimulators:
             return [L("Simulators whose iOS runtime was removed, with their apps and data"),

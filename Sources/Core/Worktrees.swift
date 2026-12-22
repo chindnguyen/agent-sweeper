@@ -209,6 +209,23 @@ struct WorktreeInspector {
         return (real, noise)
     }
 
+    /// Tracked files git was told not to look at (`git update-index --skip-worktree` or `--assume-unchanged`,
+    /// used for local settings). `status` never shows their edits and `git worktree remove` deletes them, so
+    /// they count as changed. One that is not on disk (sparse checkout) has nothing to lose.
+    func hiddenFiles(in wt: String) -> [String] {
+        let r = git(["ls-files", "-v", "-z"], wt)
+        guard r.code == 0 else { return ["."] }   // nobody knows: keep it
+        return Self.parseHidden(r.out).filter { FS.exists(wt + "/" + $0) }
+    }
+
+    /// `git ls-files -v -z`: "<tag> <path>"; S = skip-worktree, lowercase = assume-unchanged.
+    static func parseHidden(_ out: String) -> [String] {
+        out.split(separator: "\0").compactMap { e in
+            guard let tag = e.first, tag == "S" || tag.isLowercase else { return nil }
+            return String(e.dropFirst(2))
+        }
+    }
+
     /// `git status --porcelain=v1 -z`: (changed vs HEAD, untracked). Renames carry their old path as
     /// an extra entry, which is skipped.
     static func parseStatus(_ out: String) -> (changed: [String], untracked: [String]) {
@@ -265,8 +282,10 @@ struct WorktreeInspector {
         }
         // newest edit among changed / untracked files
         // One walk of the worktree instead of two (`diff --name-only HEAD` + `ls-files --others`).
-        let (changedFiles, allUntracked) = Self.parseStatus(git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], wt).out)
+        let (statusChanged, allUntracked) = Self.parseStatus(git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], wt).out)
         let (untrackedFiles, agentFiles) = Self.splitAgentNoise(allUntracked, in: wt)
+        // Only when nothing else keeps it.
+        let changedFiles = statusChanged.isEmpty && untrackedFiles.isEmpty && !raw.locked ? hiddenFiles(in: wt) : statusChanged
         // Agent settings are rewritten whenever the agent opens the folder: not activity.
         for f in (changedFiles + untrackedFiles).prefix(500) {
             if let m = Self.mtime(wt + "/" + f) { last = max(last, m) }
