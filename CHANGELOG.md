@@ -24,7 +24,8 @@ Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
 
 ### Fixed
 
-- A merged, clean worktree with another worktree inside its folder that git ignores (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. A worktree is now kept when it has another worktree of the same repo inside, or any checkout in its `.claude/worktrees/`.
+- A merged, clean worktree with another git checkout inside its folder was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept, whether the inner one is a worktree (such as `.claude/worktrees/…`) or a clone, of the same repo or another, also in a git-ignored folder. Untouched clones made by a package manager do not count.
+- The confirmation no longer says that the branch of a squash-merged worktree will be deleted when "Also delete merged branches" is on: it is kept.
 
 ## [1.1.2] - 2026-12-21
 

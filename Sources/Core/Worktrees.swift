@@ -43,6 +43,10 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// `git worktree remove` would delete it with everything in it, committed or not.
     var nested: String?
 
+    /// Any other checkout in the folder, found by a full search. Only searched when its work is
+    /// done: `.none` on one with work, or locked, says nothing.
+    var inner: InnerCheckout = .none
+
     /// `merged` through a squash commit: main has the work, not the branch's own commits.
     var squashMerged: Bool = false
 
@@ -52,7 +56,7 @@ struct WorktreeInfo: Identifiable, Hashable {
     var name: String { (path as NSString).lastPathComponent }
 
     /// Merged, nothing changed, untracked or unpushed, not locked: the work is done.
-    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil }
+    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil && inner == .none }
 
     /// `mergedIdleDays`: the shorter wait for a worktree whose work is done (nil = `n`).
     func status(idleDays n: Int, mergedIdleDays: Int? = nil) -> WTStatus {
@@ -61,7 +65,7 @@ struct WorktreeInfo: Identifiable, Hashable {
         if isMissing { return locked ? .locked : .missing }
         if idle < threshold(idleDays: n, mergedIdleDays: mergedIdleDays) { return .active }
         if locked { return .locked }
-        if changed > 0 || untracked > 0 || unpushed > 0 || !merged || nested != nil { return .hasWork }
+        if changed > 0 || untracked > 0 || unpushed > 0 || !merged || nested != nil || inner != .none { return .hasWork }
         return .safe
     }
 
@@ -74,6 +78,11 @@ struct WorktreeInfo: Identifiable, Hashable {
         if unpushed > 0 { parts.append(L("\(unpushed) unpushed")) }
         if !merged { parts.append(L("not merged")) }
         if let nested { parts.append(L("contains worktree \(nested)")) }
+        switch inner {
+        case .none: break
+        case .found(let rel): parts.append(L("contains git checkout \(rel)"))
+        case .unreadable(let rel): parts.append(L("could not look inside \(rel)"))
+        }
         if locked { parts.append("locked") }
         if parts.isEmpty {
             if squashMerged {
@@ -109,8 +118,8 @@ struct WorktreeInfo: Identifiable, Hashable {
             safety = .keep; action = nil; reason = detail
         case .safe:
             safety = .safe
-            action = .gitWorktreeRemove(repo: repo, path: path,
-                                        branch: branch.isEmpty || branch.hasPrefix("(") ? nil : branch)
+            // The branch that may go with it. Never a squash-merged one: main lacks its commits.
+            action = .gitWorktreeRemove(repo: repo, path: path, branch: isDetached || squashMerged ? nil : branch)
             reason = detail
         case .active:
             // Not "in use": used within the idle threshold (Settings), so it is left alone for now.
@@ -281,15 +290,21 @@ struct WorktreeInspector {
             merged = true
             unpushed = 0   // their content is on the remote's main, and the branch keeps the commits
         }
+        // Last, and only for one whose work is done: it reads every folder of the worktree.
+        var inner = InnerCheckout.none
+        if merged, changedFiles.isEmpty, untrackedFiles.isEmpty, unpushed == 0, !raw.locked, inside == nil {
+            inner = innerCheckout(in: wt)
+        }
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
                             locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: inside,
-                            squashMerged: squashMerged)
+                            inner: inner, squashMerged: squashMerged)
     }
 
     /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list
     /// there: it belongs to another repo, or the outer worktree was moved and git still has its old path.
+    /// A quick look that names it on a worktree kept for other reasons too; `innerCheckout` is the full search.
     static func checkoutInside(_ wt: String) -> String? {
         let folder = wt + "/.claude/worktrees"
         return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()

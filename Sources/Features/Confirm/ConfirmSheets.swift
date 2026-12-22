@@ -117,7 +117,7 @@ struct BulkConfirmView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             VStack(alignment: .trailing, spacing: 2) {
                                 Text(Fmt.bytes(line.bytes)).font(Typo.body).monospacedDigit().foregroundColor(p.text)
-                                Text(section.consequence.note(deletesBranches: model.deletesMergedBranches)).font(Typo.sans(11, .semibold)).foregroundColor(tinted ? p.accent : p.secondary)
+                                Text(section.consequence.note(branches: model.branchFate)).font(Typo.sans(11, .semibold)).foregroundColor(tinted ? p.accent : p.secondary)
                             }
                             .fixedSize()
                         }
