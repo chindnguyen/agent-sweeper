@@ -7742,6 +7742,23 @@
         }
       }
     },
+    "Some branches deleted · .env, node_modules lost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some branches deleted · .env, node_modules lost"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá một số branch · mất .env, node_modules"
+          }
+        }
+      }
+    },
     "Branch kept · .env, node_modules lost": {
       "extractionState": "manual",
       "localizations": {
@@ -14543,6 +14560,40 @@
           "stringUnit": {
             "state": "translated",
             "value": "có worktree %@ bên trong"
+          }
+        }
+      }
+    },
+    "contains git checkout %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "contains git checkout %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "có git checkout %@ bên trong"
+          }
+        }
+      }
+    },
+    "could not look inside %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "could not look inside %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "không đọc được thư mục %@"
           }
         }
       }

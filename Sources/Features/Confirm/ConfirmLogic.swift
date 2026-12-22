@@ -91,14 +91,16 @@ struct ConfirmModel {
             }
         }
 
-        /// `deletesBranches`: Settings › "Delete merged branches" (the Executor then runs `git branch -d`).
-        func note(deletesBranches: Bool) -> String {
+        func note(branches: BranchFate) -> String {
             switch self {
             case .delete: return L("Deleted · rebuilt when needed")
             case .trash: return L("To Trash · restorable")
             case .worktree:
-                return deletesBranches ? L("Merged branch deleted · .env, node_modules lost")
-                                       : L("Branch kept · .env, node_modules lost")
+                switch branches {
+                case .deleted: return L("Merged branch deleted · .env, node_modules lost")
+                case .someDeleted: return L("Some branches deleted · .env, node_modules lost")
+                case .kept: return L("Branch kept · .env, node_modules lost")
+                }
             }
         }
 
@@ -110,6 +112,21 @@ struct ConfirmModel {
             case .simctlDelete, .simctlShutdown, .simctlErase, .processTerminate, .processKill, .dockerStop, .none: return nil
             }
         }
+    }
+
+    /// What happens to the branches of the worktrees in this clean.
+    enum BranchFate { case kept, someDeleted, deleted }
+
+    /// With Settings › "Also delete merged branches", the Executor runs `git branch -d` for the actions that
+    /// name a branch; squash-merged and detached worktrees name none.
+    var branchFate: BranchFate {
+        guard deletesMergedBranches else { return .kept }
+        let worktrees = items.filter { Consequence.of($0) == .worktree }
+        let named = worktrees.filter {
+            if case .gitWorktreeRemove(_, _, let branch?)? = $0.action { return !branch.isEmpty }
+            return false
+        }
+        return named.isEmpty ? .kept : named.count == worktrees.count ? .deleted : .someDeleted
     }
 
     struct BulkLine: Identifiable, Equatable {
