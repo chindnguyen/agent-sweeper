@@ -26,6 +26,8 @@ agent-sweeper scan caches worktrees    # only these categories
 agent-sweeper scan --json              # for scripts and coding agents
 ```
 
+![agent-sweeper scan: a line per category, then the largest items](https://raw.githubusercontent.com/chindnguyen/agent-sweeper/main/docs/screenshots/cli-scan.png)
+
 It prints a line per category, then the 20 largest items that can be cleaned, each with its size, path and the reason it is listed. Items are **safe**, **review** (look first) or **kept** (in use or unfinished), as in the app. It uses the project folders, limits and categories chosen in Settings.
 
 | Option | What it does |
@@ -47,7 +49,11 @@ agent-sweeper clean worktrees     # git worktrees, only when you name them
 agent-sweeper clean --all         # the same list, with every item and its path
 ```
 
+![agent-sweeper clean: the list, the summary, the question and the result](https://raw.githubusercontent.com/chindnguyen/agent-sweeper/main/docs/screenshots/cli-clean.png)
+
 It first shows what would go: for each category the largest items (sessions are added up by project), with how many more there are. Worktrees are always all listed. `--all` lists every item with its path and the reason; it does not change what is cleaned. A summary follows, and counts everything: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
+
+![agent-sweeper clean worktrees: every worktree by project, with the files that are not in git](https://raw.githubusercontent.com/chindnguyen/agent-sweeper/main/docs/screenshots/cli-worktrees.png)
 
 Without a terminal, as when a coding agent runs it, it prints the list and stops. The last line is the command that cleans exactly that list, with its code:
 
