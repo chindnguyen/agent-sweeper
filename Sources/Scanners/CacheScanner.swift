@@ -164,7 +164,7 @@ struct CacheScanner: Scanner {
             if rev >= newest {
                 safety = .keep; reason = L("Newest \(browser) revision")
             } else {
-                reason = L("Older than \(browser)-\(newest)")
+                reason = L("Older than \(browser)-\(String(newest))")   // a build number: no digit grouping
             }
         case .app(let app), .appReview(let app):
             owners = [app.bundleID]

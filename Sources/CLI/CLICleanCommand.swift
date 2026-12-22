@@ -305,7 +305,8 @@ extension CLIText {
         guard let files = i.looseFiles else { return "" }
         let named = files.filter { !($0.hasSuffix("/") && rebuilt.contains(($0 as NSString).lastPathComponent)) }
         let hidden = files.count - named.count
-        var parts = named.map(clean)
+        // Files (`.env`) before folders.
+        var parts = (named.filter { !$0.hasSuffix("/") } + named.filter { $0.hasSuffix("/") }).map(clean)
         if hidden > 0 { parts.append((named.isEmpty ? "" : "+ ") + (hidden == 1 ? "1 build folder" : "\(hidden) build folders")) }
         return "  (not in git: " + parts.joined(separator: ", ") + ")"
     }
@@ -313,7 +314,7 @@ extension CLIText {
     /// `--all`: the item with every path and its reason.
     private static func full(_ i: CLICleanOutput.Item, home: String) -> [String] {
         var details = (i.paths ?? [i.path]).map { clean(Fmt.abbreviate($0, home: home)) }
-        details.append(clean(i.reason))
+        details.append(reason(i.reason, home: home))
         if let files = loose(i) { details.append("Also deletes files that are not in git: " + files) }
         return [row(i.bytes, clean(i.title) + (i.action == .trash ? "  (to Trash)" : ""))] + details.map { "            " + $0 }
     }
@@ -597,10 +598,14 @@ extension CLI {
         for (n, why) in refused.sorted(by: { $0.key < $1.key }) {
             _ = executor.execute([list.items[n].skipped], trigger: .cli, skipAll: why)
         }
+        var lastNote = Date()
         var done = executor.execute(ready, trigger: .cli, stop: { stop.isStopped ? "Stopped before this item" : nil }) { n, item, outcome in
             guard outcome == nil else { return }
             // An app opened during a long run must be seen too.
             RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            // A sign of life in a long run, not a line per item.
+            guard Date().timeIntervalSince(lastNote) >= 5 else { return }
+            lastNote = Date()
             progress("Cleaning \(n + 1) of \(ready.count): \(CLIText.clean(item.title))")
         }.makeIterator()
         let results = list.items.enumerated().map { n, listed -> (item: CLICleanList.Item, result: ExecutionResult, detail: String) in
