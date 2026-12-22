@@ -25,7 +25,8 @@ struct CLI {
     }
 
     static func main(_ args: [String]) -> Int32 {
-        // The command's output is a contract: always English, whatever the app's language.
+        // The command's output is a contract: English, whatever the app's language. Only the reasons in the
+        // history stay as they were written, in the language of the app at that time.
         L10n.override = .en
         let cli = CLI(environment: .current, settings: AppSettings(), hasBundle: Bundle.main.bundleIdentifier != nil,
                       version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
@@ -79,22 +80,36 @@ struct CLI {
     private func scan(_ o: CLICommand.Scan) throws {
         let deadline = timeLimit.map { Date().addingTimeInterval($0) }
         let cats = try categories(o.categories)
-        let folders = settings.projectFolders.map(\.path).filter(FS.isDirectory)
-        var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: settings.worktreeIdleDays,
-                              staleDays: settings.staleDays, runner: runner, runningApps: runningApps,
-                              files: settings.userFileOptions)
-        ctx.mergedIdleDays = settings.worktreeMergedIdleDays
+        let chosen = settings.projectFolders.map(\.path)
+        let folders = chosen.filter(FS.isDirectory)
+        let files = settings.userFileOptions
+        let idle = settings.worktreeIdleDays, merged = settings.worktreeMergedIdleDays, stale = settings.staleDays
+        let context: @Sendable () -> ScanContext = { [environment, runner, runningApps] in
+            var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: idle, staleDays: stale,
+                                  runner: runner, runningApps: runningApps, files: files)
+            ctx.mergedIdleDays = merged
+            return ctx
+        }
+        // Its own files in the data folder: the app rewrites its own while it runs.
+        let images = CLIDiskImages(HdiutilInspector(cache: DiskImageCache(url: environment.dataDirectory
+            .appendingPathComponent("cli-installer-cache.json"))))
         var engine = ScanEngine(categories: Set(cats))
+        engine.scanners = engine.scanners.map { $0 is InstallerScanner ? InstallerScanner(images: images) : $0 }
         engine.measureSizes = o.sizes
         engine.sizeQoS = .utility
-        // Its own file: the app rewrites `walks.json` while it runs.
         engine.walks = WalkCache(fileURL: environment.dataDirectory.appendingPathComponent("cli-walks.json"))
         if showsProgress { err(o.sizes ? "Scanning and measuring folders. The first time can take a few minutes…" : "Scanning…") }
-        var result = CLIScanner.collect(ctx, engine: engine, deadline: deadline)
-        if cats.contains(.worktrees), folders.isEmpty, result.problems[.worktrees] == nil {
-            result.problems[.worktrees] = "No project folder is set. Choose one in Agent Sweeper's settings."
+        var result = CLIScanner.collect(context, engine: engine, deadline: deadline)
+        images.stop()
+        if cats.contains(.worktrees), result.problems[.worktrees] == nil {
+            let missing = chosen.filter { !folders.contains($0) }
+            if chosen.isEmpty {
+                result.problems[.worktrees] = "No project folder is set. Choose one in Agent Sweeper's settings."
+            } else if !missing.isEmpty {
+                result.problems[.worktrees] = "Not available right now: " + missing.joined(separator: ", ")
+            }
         }
-        let output = CLIScanOutput(result, categories: cats, all: o.all, now: ctx.now, devBuild: environment.isDev)
+        let output = CLIScanOutput(result, categories: cats, all: o.all, now: Date(), devBuild: environment.isDev)
         out(o.json ? try Self.json(output) : CLIText.scan(output, home: environment.home))
     }
 

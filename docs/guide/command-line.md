@@ -21,7 +21,7 @@ Link it, do not copy it: the command has to stay inside the app, and is updated 
 ## Scan
 
 ```bash
-agent-sweeper scan                     # everything that is on in Settings
+agent-sweeper scan                     # every agent category that is on in Settings
 agent-sweeper scan caches worktrees    # only these categories
 agent-sweeper scan --json              # for scripts and coding agents
 ```
@@ -36,7 +36,7 @@ It prints a line per category, then the 20 largest items that can be cleaned, ea
 
 Categories: `worktrees`, `simulators`, `caches`, `build`, `sessions`, `agent-data`, `installers`, `screenshots`. Installers and screenshots are only read when named here and turned on in Settings.
 
-The first scan measures every folder, which can take a few minutes. When the output does not go to a terminal, it stops measuring after 75 seconds and says that sizes are missing (`sizesComplete` is `false` in JSON); run the same command again to finish. Folder sizes are kept in the app's data folder, so later scans only measure what changed.
+The first scan measures every folder, which can take a few minutes. When the output does not go to a terminal, it stops after 75 seconds and says what is missing (in JSON, `sizes` is `partial`, and `problems` names a category that could not be listed in time). Run the command again to go on from there; if a very large folder stays without a size, run it in a terminal, where there is no time limit. Folder sizes are kept in the app's data folder, so later scans only measure what changed.
 
 ## History
 
@@ -44,7 +44,7 @@ The first scan measures every folder, which can take a few minutes. When the out
 agent-sweeper history
 ```
 
-Lists the latest 20 cleanups, newest first, with what was done, skipped or failed. `--all` lists every one and `--json` prints JSON.
+Lists the latest 20 items cleaned, newest first, with what was done, skipped or failed. `--all` lists every one and `--json` prints JSON.
 
 ## Exit codes
 

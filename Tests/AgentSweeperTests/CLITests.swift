@@ -26,6 +26,25 @@ final class CLITests: XCTestCase {
         func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult { .current(item) }
     }
 
+    private struct StuckScanner: Scanner {
+        let category = Category.simulators
+        let until: DispatchSemaphore
+        func scan(_ ctx: ScanContext) async -> [CleanItem] { await offMain { until.wait(); return [] } }
+        func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult { .gone }
+    }
+
+    private final class Seen: @unchecked Sendable {
+        private let lock = NSLock()
+        private var sizes: [String: Int64] = [:]
+        func add(_ id: String, _ b: Int64) { lock.lock(); sizes[id] = b; lock.unlock() }
+        var all: [String: Int64] { lock.lock(); defer { lock.unlock() }; return sizes }
+    }
+
+    private var context: @Sendable () -> ScanContext {
+        let home = env.home
+        return { ScanContext(home: home, projectFolders: []) }
+    }
+
     /// A dev app working in the fake HOME, its data folder in the sandbox too.
     private func run(_ args: [String], hasBundle: Bool = true) -> (code: Int32, out: String, err: String) {
         var out = "", err = ""
@@ -106,7 +125,7 @@ final class CLITests: XCTestCase {
         let o = try object(r.out)
         XCTAssertEqual(o["schemaVersion"] as? Int, 1)
         XCTAssertEqual(o["command"] as? String, "scan")
-        XCTAssertEqual(o["sizesComplete"] as? Bool, true)
+        XCTAssertEqual(o["sizes"] as? String, "complete")
         XCTAssertEqual(o["devBuild"] as? Bool, true)
         let npm = try XCTUnwrap((o["items"] as? [[String: Any]])?.first { ($0["path"] as? String)?.hasSuffix("_cacache") == true })
         XCTAssertEqual(npm["category"] as? String, "caches")
@@ -176,37 +195,63 @@ final class CLITests: XCTestCase {
             StubScanner(category: .simulators, report: ScanReport(items: [], problem: "simctl failed")),
             StubScanner(category: .caches, report: ScanReport(items: [item("/c/a", .safe, 3)])),
         ])
-        let r = CLIScanner.collect(ScanContext(home: env.home, projectFolders: []), engine: engine, deadline: nil)
+        let r = CLIScanner.collect(context, engine: engine, deadline: nil)
         XCTAssertEqual(r.items.map(\.path), ["/c/a"])
-        XCTAssertTrue(r.sizesComplete)
+        XCTAssertEqual(r.sizes, .complete)
         let o = CLIScanOutput(r, categories: [.simulators, .caches], all: true, now: Date(), devBuild: false)
         XCTAssertEqual(o.problems, ["simulators": "simctl failed"])
     }
 
-    func testOutOfTimeKeepsTheListAndSaysSizesAreMissing() throws {
-        let folder = try env.mkdir(env.home + "/big")
-        for n in 0..<300 { try env.write(folder + "/\(n)") }
+    /// A category that never answers must not cost the others.
+    func testOutOfTimeKeepsWhatArrivedAndNamesWhatDidNot() throws {
+        let stuck = DispatchSemaphore(value: 0)
+        defer { stuck.signal() }
         let engine = ScanEngine(scanners: [
-            StubScanner(category: .caches, report: ScanReport(items: [item(folder, .safe, nil), item("/c/a", .safe, 3)])),
+            StubScanner(category: .caches, report: ScanReport(items: [item("/c/a", .safe, 3)])),
+            StuckScanner(until: stuck),
         ])
-        let r = CLIScanner.collect(ScanContext(home: env.home, projectFolders: []), engine: engine, deadline: .distantPast)
-        XCTAssertEqual(r.items.count, 2)
-        XCTAssertFalse(r.sizesComplete)
-        let o = CLIScanOutput(r, categories: [.caches], all: true, now: Date(), devBuild: false)
-        XCTAssertTrue(CLIText.scan(o, home: env.home).contains("Run the same command again"))
+        let r = CLIScanner.collect(context, engine: engine, deadline: Date().addingTimeInterval(3))
+        XCTAssertEqual(r.items.map(\.path), ["/c/a"])
+        XCTAssertEqual(r.sizes, .partial)
+        XCTAssertNotNil(r.problems[.simulators])
+        XCTAssertNil(r.problems[.caches])
+        let o = CLIScanOutput(r, categories: [.simulators, .caches], all: true, now: Date(), devBuild: false)
+        let text = CLIText.scan(o, home: env.home)
+        XCTAssertTrue(text.contains("Run the command again"), text)
+        XCTAssertTrue(text.contains("Incomplete: simulators"), text)
     }
 
-    func testSizesMeasuredBeforeTimeRanOutAreKept() throws {
+    func testWithoutSizesNothingIsCountedAsZero() throws {
+        try env.write(env.home + "/.npm/_cacache/content")
+        let o = try object(run(["scan", "caches", "--no-sizes", "--json"]).out)
+        XCTAssertEqual(o["sizes"] as? String, "none")
+        let caches = try XCTUnwrap((o["summary"] as? [[String: Any]])?.first)
+        XCTAssertEqual(caches["count"] as? Int, (o["totalItems"] as? Int))
+        XCTAssertNil(caches["bytes"])
+        XCTAssertNil(caches["safeBytes"])
+        let text = run(["scan", "caches", "--no-sizes"]).out
+        XCTAssertFalse(text.contains("0 MB"), text)
+        XCTAssertFalse(text.contains("LARGEST"), text)
+        XCTAssertFalse(text.contains("again"), text)
+    }
+
+    func testEachSizeIsReportedAsSoonAsItIsKnown() async throws {
         let folder = try env.mkdir(env.home + "/walked")
-        let file = env.base + "/walks.json"
-        let feed = FakeChangeFeed()
-        let cache = WalkCache(fileURL: URL(fileURLWithPath: file), feed: feed)
-        let mark = cache.mark()
-        cache.store("id", category: .caches, paths: [folder], bytes: 42, bigFileMin: nil, profile: nil, mark: mark)
-        XCTAssertEqual(cache.measured(since: mark), ["id": 42])
-        XCTAssertEqual(cache.measured(since: mark + 1), [:])
-        cache.save()
-        XCTAssertEqual(WalkCache(fileURL: URL(fileURLWithPath: file), feed: feed).count, 1)
+        try env.write(folder + "/f", String(repeating: "x", count: 50_000))
+        var engine = ScanEngine(scanners: [])
+        let seen = Seen()
+        engine.onSize = { seen.add($0, $1) }
+        let sizes = await engine.measure([item(folder, .safe, nil)])
+        XCTAssertGreaterThan(sizes[folder] ?? 0, 40_000)
+        XCTAssertEqual(seen.all, sizes)
+    }
+
+    func testAMissingProjectFolderIsNamed() throws {
+        let gone = env.home + "/unplugged"
+        defaults.set(try JSONEncoder().encode([ProjectFolder(path: gone, source: .manual)]), forKey: SettingsKey.projectFolders)
+        let out = run(["scan", "worktrees"]).out
+        XCTAssertTrue(out.contains("Not available right now: " + gone), out)
+        XCTAssertFalse(out.contains("No project folder is set"), out)
     }
 
     // MARK: Wrapper
@@ -229,7 +274,9 @@ final class CLITests: XCTestCase {
         try env.mkdir(env.base + "/bin")
         try fm.createSymbolicLink(atPath: env.base + "/bin/one", withDestinationPath: "../My App.app/Contents/Resources/agent-sweeper")
         try fm.createSymbolicLink(atPath: env.base + "/bin/two", withDestinationPath: env.base + "/bin/one")
-        for path in [wrapper, env.base + "/bin/one", env.base + "/bin/two"] {
+        // The folder itself reached through a link (its `..` is not the app).
+        try fm.createSymbolicLink(atPath: env.base + "/tools", withDestinationPath: contents + "/Resources")
+        for path in [wrapper, env.base + "/bin/one", env.base + "/bin/two", env.base + "/tools/agent-sweeper"] {
             let r = ProcessRunner().run(path, ["scan", "a b", "*"], environment: [:])
             XCTAssertEqual(r.code, 7, "the app's exit code is passed on")
             XCTAssertEqual(r.out, "\(binary)\n[--cli]\n[scan]\n[a b]\n[*]", path)

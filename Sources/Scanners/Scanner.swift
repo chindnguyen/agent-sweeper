@@ -128,6 +128,8 @@ struct ScanEngine: Sendable {
     var measureSizes = true
     /// Priority of the size walks.
     var sizeQoS: DispatchQoS.QoSClass = .background
+    /// Told each size as soon as it is known; `.sizes` comes once per category, when all of them are.
+    var onSize: (@Sendable (_ id: String, _ bytes: Int64) -> Void)? = nil
     /// Growth watching (SPEC §9.2): where each measured item's big files and largest children go.
     var profiles: ProfileSink? = nil
     /// Walks kept from earlier scans, reused while FSEvents shows their folders unchanged; nil = always walk.
@@ -203,6 +205,7 @@ struct ScanEngine: Sendable {
             }
             for (id, hit) in hits {
                 out[id] = hit.bytes
+                onSize?(id, hit.bytes)
                 if let sink, let p = hit.profile { sink.put(id, p) }
             }
             todo.removeAll { hits[$0.id] != nil }
@@ -240,6 +243,7 @@ struct ScanEngine: Sendable {
             for _ in 0..<min(sizeConcurrency, todo.count) { add() }
             while let (id, b) = await group.next() {
                 out[id] = b
+                onSize?(id, b)
                 add()
             }
         }
