@@ -19,11 +19,12 @@ Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
 ### Changed
 
 - Cleaning in the app, automatic cleaning and the command line take turns. While another clean is running, the app skips the items, an automatic clean is dropped and tried again at a later disk check, and the command exits with code 5.
-- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch.
+- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch. These worktrees become safe to clean, so automatic cleaning removes them when it is on for Git worktrees.
+- The cleanup history marks what was cleaned from the command line.
 
 ### Fixed
 
-- A merged, clean worktree with another worktree inside its folder that git ignores (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept.
+- A merged, clean worktree with another worktree inside its folder that git ignores (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. A worktree is now kept when it has another worktree of the same repo inside, or any checkout in its `.claude/worktrees/`.
 
 ## [1.1.2] - 2026-12-21
 
