@@ -413,6 +413,38 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertFalse(item.isSelectable)
     }
 
+    /// `status` is silent about edits to files marked skip-worktree or assume-unchanged, and
+    /// `git worktree remove` deletes them.
+    func testFilesGitWasToldToIgnoreKeepTheWorktree() throws {
+        let (repo, _) = try git.repoWithWorktree()
+        for flag in ["skip-worktree", "assume-unchanged"] {
+            let wt = env.home + "/worktrees/" + flag
+            try git.git(repo, "worktree", "add", "-q", "-b", flag, wt)
+            let safe = try scanItem(repo: repo, wt: wt)
+            XCTAssertEqual(safe.safety, .safe, safe.reason)
+            let file = "README.md"
+            try git.git(wt, "update-index", "--" + flag, file)
+            try env.write(wt + "/" + file, "my local settings\n")
+            XCTAssertEqual(try git.git(wt, "status", "--porcelain"), "", "git says nothing")
+
+            XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep, flag)
+            // Listed as safe before the edit: checked again right before removal.
+            XCTAssertNotEqual(env.executor().execute([safe], trigger: .manual).first?.result, .done, flag)
+            XCTAssertEqual(try String(contentsOfFile: wt + "/" + file, encoding: .utf8), "my local settings\n")
+
+            // Not on disk, as in a sparse checkout: nothing to lose.
+            if flag == "skip-worktree" {
+                try FileManager.default.removeItem(atPath: wt + "/" + file)
+                XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .safe)
+            }
+        }
+    }
+
+    func testHiddenFilesAreParsed() {
+        XCTAssertEqual(WorktreeInspector.parseHidden("H a.txt\0S b c.txt\0h d.txt\0s e.txt\0"), ["b c.txt", "d.txt", "e.txt"])
+        XCTAssertEqual(WorktreeInspector.parseHidden(""), [])
+    }
+
     func testWorktreeIdleBelowThresholdIsKeptAsInUse() throws {
         let (repo, wt) = try git.repoWithWorktree()
         let item = try scanItem(repo: repo, wt: wt, idleDays: 7)

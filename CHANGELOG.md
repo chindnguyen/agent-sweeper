@@ -6,20 +6,26 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
+
 ### Added
 
 - Command line: `agent-sweeper scan` shows what can be cleaned and `agent-sweeper history` the latest cleanups, as text or `--json` for scripts and coding agents. Neither deletes anything.
-- Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans exactly that list.
+- Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans only what is on that list.
 - Command line: `agent-sweeper skill` prints a skill for Claude Code, Codex and other coding agents. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
 
 ### Changed
 
-- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch.
+- Cleaning in the app, automatic cleaning and the command line take turns. While another clean is running, the app skips the items, an automatic clean is dropped and tried again at a later disk check, and the command exits with code 5.
+- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch. These worktrees become safe to clean, so automatic cleaning removes them when it is on for Git worktrees.
+- The cleanup history marks what was cleaned from the command line.
 
 ### Fixed
 
 - A merged, clean worktree with another git checkout inside its folder was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept, whether the inner one is a worktree (such as `.claude/worktrees/…`) or a clone, of the same repo or another, also in a git-ignored folder. Untouched clones made by a package manager do not count.
-- The confirmation no longer says that the branch of a squash-merged worktree will be deleted when "Also delete merged branches" is on: it is kept.
+- A merged worktree with files marked `--skip-worktree` or `--assume-unchanged` was offered as safe, though git does not show edits to them and removing it deleted them. It is now kept.
 
 ## [1.1.2] - 2026-12-21
 
@@ -119,7 +125,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...v1.1.0
