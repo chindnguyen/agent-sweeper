@@ -12,6 +12,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans exactly that list.
 - Command line: `agent-sweeper skill` prints a skill for Claude Code, Codex and other coding agents. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
 
+### Changed
+
+- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch.
+
 ### Fixed
 
 - A merged, clean worktree with another worktree inside its folder (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept.

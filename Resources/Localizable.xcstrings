@@ -8320,6 +8320,28 @@
         }
       }
     },
+    "Clean, squash merged": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sạch, đã squash merge"
+          }
+        }
+      }
+    },
+    "Clean, squash merged · only agent settings untracked": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sạch, đã squash merge · chỉ có cấu hình agent chưa track"
+          }
+        }
+      }
+    },
     "Clean, merged": {
       "extractionState": "manual",
       "localizations": {
