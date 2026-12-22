@@ -43,6 +43,9 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// `git worktree remove` would delete it with everything in it, committed or not.
     var nested: String?
 
+    /// `merged` through a squash commit: main has the work, not the branch's own commits.
+    var squashMerged: Bool = false
+
     var isDetached: Bool { branch.isEmpty || branch.hasPrefix("(") }
 
     var repoName: String { (repo as NSString).lastPathComponent }
@@ -73,6 +76,9 @@ struct WorktreeInfo: Identifiable, Hashable {
         if let nested { parts.append(L("contains worktree \(nested)")) }
         if locked { parts.append("locked") }
         if parts.isEmpty {
+            if squashMerged {
+                return agentFiles.isEmpty ? L("Clean, squash merged") : L("Clean, squash merged · only agent settings untracked")
+            }
             return agentFiles.isEmpty ? L("Clean, merged") : L("Clean, merged · only agent settings untracked")
         }
         return parts.joined(separator: ", ")
@@ -136,7 +142,7 @@ struct WorktreeInspector {
 
     var runner: CommandRunning = ProcessRunner()
 
-    private func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
+    func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
 
     func listWorktrees(repo: String) -> [RawWT] {
         let out = git(["worktree", "list", "--porcelain"], repo).out
@@ -256,14 +262,26 @@ struct WorktreeInspector {
         for f in (changedFiles + untrackedFiles).prefix(500) {
             if let m = Self.mtime(wt + "/" + f) { last = max(last, m) }
         }
-        let merged = git(["merge-base", "--is-ancestor", "HEAD", main], wt).code == 0
+        var merged = git(["merge-base", "--is-ancestor", "HEAD", main], wt).code == 0
         // Merged into a remote-tracking ref: every commit of HEAD is on a remote, so nothing is unpushed.
-        let unpushed = merged && facts?.mainIsRemote == true
+        var unpushed = merged && facts?.mainIsRemote == true
             ? 0 : Int(git(["rev-list", "--count", "HEAD", "--not", "--remotes"], wt).out) ?? 0
+        let inside = nested ?? Self.checkoutInside(wt)
+        // Only when nothing else keeps it: this takes several more commands. A detached HEAD must be on a
+        // remote, since no branch keeps its commits once the worktree is gone.
+        var squashMerged = false
+        if !merged, changedFiles.isEmpty, untrackedFiles.isEmpty, !raw.locked, inside == nil,
+           unpushed == 0 || !(raw.branch.isEmpty || raw.branch.hasPrefix("(")),
+           facts?.mainIsRemote ?? isRemoteRef(main, repo: repo), isSquashMerged(wt, into: main) {
+            squashMerged = true
+            merged = true
+            unpushed = 0   // their content is on the remote's main, and the branch keeps the commits
+        }
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
-                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: nested ?? Self.checkoutInside(wt))
+                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: inside,
+                            squashMerged: squashMerged)
     }
 
     /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list
@@ -318,8 +336,12 @@ struct WorktreeInspector {
                 }
             }
         }
-        f.mainIsRemote = git(["rev-parse", "--symbolic-full-name", main], repo).out.hasPrefix("refs/remotes/")
+        f.mainIsRemote = isRemoteRef(main, repo: repo)
         return f
+    }
+
+    private func isRemoteRef(_ ref: String, repo: String) -> Bool {
+        git(["rev-parse", "--symbolic-full-name", ref], repo).out.hasPrefix("refs/remotes/")
     }
 
     /// A linked worktree's git dir from its `.git` file ("gitdir: …"), without running git.
