@@ -87,7 +87,7 @@ mkdir -p ~/.agents/skills/agent-sweeper
 agent-sweeper skill > ~/.agents/skills/agent-sweeper/SKILL.md
 ```
 
-Then ask your agent to free up disk space. The skill tells the agent to ask you first, but the command cannot check that it did: an agent that may run commands on its own can also run `clean --yes`.
+Run it again after an update of the app. Then ask your agent to free up disk space. The skill tells the agent to ask you first, but the command cannot check that it did: an agent that may run commands on its own can also run `clean --yes`.
 
 ## Exit codes
 

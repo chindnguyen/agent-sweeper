@@ -24,14 +24,15 @@ Deletes nothing. `summary` has the totals per category, `items` the largest that
    ```
 
    It covers caches, Xcode build folders and sessions. Git worktrees are only listed when named: `agent-sweeper clean worktrees --json`.
-2. Show the user the items and the totals from `summary`: what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `looseFiles`: files that are not in git, such as `.env`, are deleted with them. Mention `leftOut`: items in use, or that could not be checked.
+2. Show the user the items and the totals from `summary`: what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `looseFiles`: files that are not in git, such as `.env`, are deleted with them. Mention `leftOut`: items in use, or that could not be checked. If `problems` is there, say what is incomplete.
 3. Ask whether to clean this list, and wait for a clear yes.
-4. Run the command in `next`. It cleans exactly that list:
+4. Run the command in `next`, with `--json` added. It cleans exactly that list. Without `next` there is nothing to run: say why.
 
    ```bash
    agent-sweeper clean --yes <code> --json
    ```
 
+   Give it a long timeout (10 minutes): it checks each item again first. If it is cut off, `agent-sweeper history --json` shows what was cleaned; do not assume nothing was.
 5. Report what was `done`, `skipped` and `failed`, with `detail`. A skip is normal: the item changed or is in use.
 
 ## Rules
@@ -39,7 +40,7 @@ Deletes nothing. `summary` has the totals per category, `items` the largest that
 - Never run `clean --yes` for a list the user has not seen and agreed to.
 - Do not delete skipped, `review` or `keep` items by other means. Tell the user why they stayed.
 - Simulators, agent data, installers, screenshots and running processes are cleaned in the Agent Sweeper app only.
-- `dryRun` or `devBuild` means a development build: nothing is really deleted, and `applied` stays `false`.
+- `dryRun` means a development build: nothing is really deleted, and `applied` stays `false`.
 
 ## Exit codes
 
