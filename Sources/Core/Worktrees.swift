@@ -39,13 +39,17 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// relative to the worktree: not work, removed with it (not counted in `untracked`).
     var agentFiles: [String] = []
 
+    /// Another worktree inside this one's folder (an agent started from a worktree makes its own there).
+    /// `git worktree remove` would delete it with everything in it, committed or not.
+    var nested: String?
+
     var isDetached: Bool { branch.isEmpty || branch.hasPrefix("(") }
 
     var repoName: String { (repo as NSString).lastPathComponent }
     var name: String { (path as NSString).lastPathComponent }
 
     /// Merged, nothing changed, untracked or unpushed, not locked: the work is done.
-    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged }
+    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil }
 
     /// `mergedIdleDays`: the shorter wait for a worktree whose work is done (nil = `n`).
     func status(idleDays n: Int, mergedIdleDays: Int? = nil) -> WTStatus {
@@ -54,7 +58,7 @@ struct WorktreeInfo: Identifiable, Hashable {
         if isMissing { return locked ? .locked : .missing }
         if idle < threshold(idleDays: n, mergedIdleDays: mergedIdleDays) { return .active }
         if locked { return .locked }
-        if changed > 0 || untracked > 0 || unpushed > 0 || !merged { return .hasWork }
+        if changed > 0 || untracked > 0 || unpushed > 0 || !merged || nested != nil { return .hasWork }
         return .safe
     }
 
@@ -66,6 +70,7 @@ struct WorktreeInfo: Identifiable, Hashable {
         if untracked > 0 { parts.append(L("\(untracked) untracked")) }
         if unpushed > 0 { parts.append(L("\(unpushed) unpushed")) }
         if !merged { parts.append(L("not merged")) }
+        if let nested { parts.append(L("contains worktree \(nested)")) }
         if locked { parts.append("locked") }
         if parts.isEmpty {
             return agentFiles.isEmpty ? L("Clean, merged") : L("Clean, merged · only agent settings untracked")
@@ -219,7 +224,8 @@ struct WorktreeInspector {
         return d.timeIntervalSince1970
     }
 
-    func inspect(repo: String, raw: RawWT, main: String, now: TimeInterval, facts: RepoFacts? = nil) -> WorktreeInfo {
+    func inspect(repo: String, raw: RawWT, main: String, now: TimeInterval, facts: RepoFacts? = nil,
+                 nested: String? = nil) -> WorktreeInfo {
         switch Self.presence(raw.path) {
         case .present where !raw.prunable:
             break
@@ -257,28 +263,46 @@ struct WorktreeInspector {
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
-                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles)
+                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: nested ?? Self.checkoutInside(wt))
+    }
+
+    /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list
+    /// there: it belongs to another repo, or the outer worktree was moved and git still has its old path.
+    static func checkoutInside(_ wt: String) -> String? {
+        let folder = wt + "/.claude/worktrees"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
+            .first { FS.exists(folder + "/" + $0 + "/.git") }
+    }
+
+    /// For each worktree, one that lies inside its folder and may still exist, by name.
+    static func nestedNames(_ raws: [RawWT]) -> [String?] {
+        // The disk ignores case; a name that only differs by it must not hide a worktree.
+        let paths = raws.map { FS.resolvedOrSelf($0.path).lowercased() }
+        return paths.map { outer in
+            raws.indices.first { paths[$0].hasPrefix(outer + "/") && presence(raws[$0].path) != .gone }
+                .map { (raws[$0].path as NSString).lastPathComponent }
+        }
     }
 
     /// Re-inspects one worktree (used by the Executor right before acting). nil if git no longer lists it.
     func inspectOne(repo: String, path: String, now: TimeInterval = Date().timeIntervalSince1970) -> WorktreeInfo? {
         let target = FS.resolvedOrSelf(path)
-        guard let raw = listWorktrees(repo: repo).first(where: { $0.path == path || FS.resolvedOrSelf($0.path) == target })
-        else { return nil }
-        return inspect(repo: repo, raw: raw, main: mainRef(repo: repo), now: now)
+        let raws = listWorktrees(repo: repo)
+        guard let n = raws.firstIndex(where: { $0.path == path || FS.resolvedOrSelf($0.path) == target }) else { return nil }
+        return inspect(repo: repo, raw: raws[n], main: mainRef(repo: repo), now: now, nested: Self.nestedNames(raws)[n])
     }
 
     func scan(repos: [String]) -> [WorktreeInfo] {
         let now = Date().timeIntervalSince1970
-        let perRepo = Parallel.map(repos) { repo -> [(repo: String, raw: RawWT, main: String, facts: RepoFacts)] in
+        let perRepo = Parallel.map(repos) { repo -> [(repo: String, raw: RawWT, main: String, facts: RepoFacts, nested: String?)] in
             let raws = listWorktrees(repo: repo)
             guard !raws.isEmpty else { return [] }
             let main = mainRef(repo: repo)
             let facts = repoFacts(repo: repo, main: main, heads: raws.map(\.head))
-            return raws.map { (repo, $0, main, facts) }
+            return zip(raws, Self.nestedNames(raws)).map { (repo, $0, main, facts, $1) }
         }
         let jobs = perRepo.flatMap { $0 }
-        return Parallel.map(jobs) { j in inspect(repo: j.repo, raw: j.raw, main: j.main, now: now, facts: j.facts) }
+        return Parallel.map(jobs) { j in inspect(repo: j.repo, raw: j.raw, main: j.main, now: now, facts: j.facts, nested: j.nested) }
     }
 
     func repoFacts(repo: String, main: String, heads: [String]) -> RepoFacts {

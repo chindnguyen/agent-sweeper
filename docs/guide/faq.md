@@ -33,6 +33,8 @@ No. Agent Sweeper never lists or removes `.claude`, `.cursor`, `.codex`, `.gemin
 
 Only if you turn on automatic cleaning, and then only safe caches and build folders by default, announced 60 seconds ahead. See [Automatic cleaning](./automatic-cleaning).
 
+The [command line](./command-line) lists first and asks in a terminal, but `agent-sweeper clean --yes` cleans the list without asking, and a coding agent that may run commands on its own can run it too.
+
 ## Where do I report a bug?
 
 Open an issue on [GitHub](https://github.com/chindnguyen/agent-sweeper/issues). Report security problems privately through the repository's Security tab.

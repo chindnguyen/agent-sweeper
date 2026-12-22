@@ -23,6 +23,8 @@ final class AutoCleanController: ObservableObject {
     @Published private(set) var nextScheduled: Date?
     private(set) var state: AutoCleanState
     private var current: AutoCleanRun?
+    /// The state before the current run was marked as started, put back when it could not run.
+    private var stateBeforeRun: AutoCleanState?
     private var timer: Timer?
 
     init(settings: AppSettings, environment: AppEnvironment = .current,
@@ -85,11 +87,13 @@ final class AutoCleanController: ObservableObject {
     func evaluate(freeBytes: Int64?, reclaimableBytes: Int64?) -> AutoCleanReason? {
         guard isAllowed, current == nil else { return nil }
         var s = state
+        let before = state
         let reason = scheduler.evaluate(config, state: &s, now: now(), allowed: isAllowed,
                                         freeBytes: freeBytes, reclaimableBytes: reclaimableBytes)
         if let reason {
             s.markAttempt(now())
             save(s)
+            stateBeforeRun = before
             start(reason)
         } else {
             save(s)
@@ -111,6 +115,9 @@ final class AutoCleanController: ObservableObject {
             self.current = nil
             self.phase = .idle
             self.lastResult = result
+            // The slot is not used up: the next disk check starts it again.
+            if result == .busy, let before = self.stateBeforeRun { self.save(before) }
+            self.stateBeforeRun = nil
             self.onFinished(result)
             return result
         }

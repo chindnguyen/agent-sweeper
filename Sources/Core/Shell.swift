@@ -123,8 +123,10 @@ enum Shell {
     /// SPEC §4.5: GIT_OPTIONAL_LOCKS=0 keeps `status`/`diff` from rewriting the index, so scanning never
     /// changes a worktree's "last touched" signals; GIT_TERMINAL_PROMPT=0 makes git fail instead of
     /// waiting on a credential prompt that nobody can answer. Both are set on every git invocation.
+    /// The caller's own `GIT_*` variables are dropped: started from a git hook or an agent's shell,
+    /// `GIT_DIR` or `GIT_WORK_TREE` would point every command at another repo.
     static func gitEnvironment(base: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
-        var env = base
+        var env = base.filter { !$0.key.hasPrefix("GIT_") }
         env["GIT_OPTIONAL_LOCKS"] = "0"
         env["GIT_TERMINAL_PROMPT"] = "0"
         return env

@@ -91,7 +91,22 @@ The interface is in English and Vietnamese, light and dark.
 
 Sparkle checks the signed `appcast.xml` once a day. With "Download and install automatically when quitting" on (Settings › General, the default) it downloads and verifies a new version in the background, installs it when the app quits, and posts one notification per version with "Install Update" (install now and relaunch); the menu bar shows "Install Update (X)". With it off, the menu row "Update to X…" and one notification announce the update; Sparkle's window opens only when the user asks, or when Sparkle proposes immediate focus. To count active installs, the feed endpoint (`sweeper.chind.app/appcast.xml`) adds each check to daily, monthly and per-version distinct counts (Redis HyperLogLog of a salted hash of IP address and user agent); no IP address, hash or identifier is stored, and nothing else is sent. Turn off "Check for updates automatically" in Settings › General to stop the daily check.
 
-## Read-only scan from the command line
+## Command line
+
+The app includes an `agent-sweeper` command that shows what can be cleaned and cleans it:
+
+```bash
+sudo mkdir -p /usr/local/bin
+sudo ln -s "/Applications/Agent Sweeper.app/Contents/Resources/agent-sweeper" /usr/local/bin/agent-sweeper
+agent-sweeper scan            # what is there; --json for scripts and coding agents
+agent-sweeper clean           # lists what is safe to clean, then asks
+agent-sweeper skill           # a skill that teaches coding agents to use it
+agent-sweeper history         # the latest cleanups
+```
+
+See the [guide](docs/guide/command-line.md) for categories, options and exit codes.
+
+## Read-only scan with other settings
 
 ```bash
 "/Applications/Agent Sweeper.app/Contents/MacOS/Agent Sweeper" --scan-json [--folder <path>]… \

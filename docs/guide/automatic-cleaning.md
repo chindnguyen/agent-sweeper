@@ -21,7 +21,7 @@ Any of these, each of which you can turn off:
 2. After 60 seconds it scans again and cleans only items that were in the announcement and are still valid, each checked again like a manual clean.
 3. A notification reports the result, and the run is written to the cleaning history.
 
-If the app cannot post notifications, it does not clean: no notice, no cleaning.
+If the app cannot post notifications, it does not clean: no notice, no cleaning. If another clean is running when the 60 seconds end, this one is dropped and tried again at a later disk check.
 
 ## What it touches
 

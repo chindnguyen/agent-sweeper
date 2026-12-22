@@ -46,6 +46,7 @@ final class AppServices: ObservableObject {
         self.provider = provider
         let store = SweeperStore(provider: provider)
         self.store = store
+        store.cleanLock = ProcessLock.autoCleanURL
         growth = GrowthMonitor(store: store, settings: settings, environment: env) { notifier.post($0) }
         self.notifier = notifier
         self.disk = disk
@@ -57,8 +58,6 @@ final class AppServices: ObservableObject {
                     let executor = provider.makeExecutor()
                     return await Task.detached(priority: .utility) {
                         ProcessLock.tryRun(at: ProcessLock.autoCleanURL) { executor.execute(items, trigger: .auto) }
-                            ?? executor.execute(items, trigger: .auto,
-                                                skipAll: L("Another copy of Agent Sweeper is cleaning"))
                     }.value
                 },
                 sleep: { seconds in try? await Task.sleep(nanoseconds: UInt64(seconds * 1_000_000_000)) },

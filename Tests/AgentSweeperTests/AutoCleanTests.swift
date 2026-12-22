@@ -160,6 +160,8 @@ final class AutoCleanTests: XCTestCase {
         var gate: CheckedContinuation<Void, Never>?
         let notifier = RecordingNotifier()
         var dryRun = false
+        /// Another clean holds the lock.
+        var busy = false
 
         init(scans: [[CleanItem]]) { self.scans = scans }
 
@@ -170,6 +172,7 @@ final class AutoCleanTests: XCTestCase {
                     return self.scans.isEmpty ? [] : self.scans.removeFirst()
                 },
                 execute: { items in
+                    if self.busy { return nil }
                     self.executed.append(items)
                     return items.map { ExecutionOutcome(item: $0, result: .done, reason: "Deleted", dryRun: self.dryRun) }
                 },
@@ -282,6 +285,27 @@ final class AutoCleanTests: XCTestCase {
         XCTAssertEqual(r2, .cancelled)
         XCTAssertTrue(h2.executed.isEmpty)
         try? FileManager.default.removeItem(at: dir)
+    }
+
+    /// The command line was cleaning when the slot came: nothing ran, so the slot is not used up.
+    func testARunThatFindsAnotherCleanKeepsItsSlot() async {
+        let settings = AppSettings(defaults: UserDefaults(suiteName: "AutoCleanTests-\(UUID().uuidString)")!)
+        settings.autoCleanEnabled = true
+        settings.autoCleanFreeBelowGB = 30
+        let h = Harness(scans: [[item("npm")], [item("npm")]])
+        h.busy = true
+        let c = AutoCleanController(settings: settings, environment: prod, scheduler: scheduler, stateStore: nil,
+                                    now: { self.date("2026-12-18T09:00:00Z") }) { h.deps(self.prod) }
+        XCTAssertNotNil(c.evaluate(freeBytes: 20 * gb, reclaimableBytes: nil))
+        XCTAssertNotNil(c.state.lastAttempt)
+        await waitForSleep(h)
+        h.release()
+        for _ in 0..<200 where c.isRunning { await Task.yield() }
+        XCTAssertEqual(c.lastResult, .busy)
+        XCTAssertNil(c.state.lastAttempt)
+        XCTAssertEqual(h.notifier.posted.map(\.kind), [.autoCleanPending], "no result notification")
+        XCTAssertNotNil(c.evaluate(freeBytes: 20 * gb, reclaimableBytes: nil), "due again")
+        c.cancelPending()
     }
 
     // MARK: Screenshots (own switch, Trash only)

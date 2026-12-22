@@ -31,6 +31,11 @@ targets:
         excludes:
           - "Features/Preview/**"   # sample data: tests and snapshots only
       - Resources
+      # The `agent-sweeper` command, in Contents/Resources (no extension: XcodeGen needs the phase).
+      - path: cli/agent-sweeper
+        buildPhase: resources
+      - path: cli/SKILL.md   # printed by `agent-sweeper skill`
+        buildPhase: resources
     info:
       path: Info.plist
       properties:
@@ -89,6 +94,7 @@ targets:
       - Tests/AgentSweeperTests
       - Sources/Core
       - Sources/Scanners
+      - Sources/CLI
       - Sources/Design
       - Sources/Features
       - Resources/Localizable.xcstrings

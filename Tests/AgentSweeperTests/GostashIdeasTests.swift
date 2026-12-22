@@ -94,12 +94,12 @@ final class GostashIdeasTests: ScannerTestCase {
         let p = try env.mkdir(env.home + "/.npm/_cacache")
         let item = cacheItem(p, usedAgo: 86400 * 3)
         let ops = RecordingFileOps()
-        let out = env.executor(fileOps: ops).execute([item], trigger: .auto, skipAll: L("Another copy of Agent Sweeper is cleaning"))
+        let out = env.executor(fileOps: ops).execute([item], trigger: .auto, skipAll: L("Another clean is running"))
         XCTAssertEqual(out.map(\.result), [.skipped])
         XCTAssertTrue(ops.removed.isEmpty && ops.trashed.isEmpty)
         let h = env.history.load()
         XCTAssertEqual(h.count, 1)
-        XCTAssertEqual(h.first?.reason, L("Another copy of Agent Sweeper is cleaning"))
+        XCTAssertEqual(h.first?.reason, L("Another clean is running"))
         XCTAssertEqual(h.first?.trigger, .auto)
     }
 
@@ -167,5 +167,19 @@ final class GostashIdeasTests: ScannerTestCase {
         }
         XCTAssertEqual(outer, .some(nil))
         XCTAssertEqual(ProcessLock.tryRun(at: url) { 2 }, 2, "free again once released")
+
+        let refused: Error?? = ProcessLock.tryRun(at: url) { () -> Error? in
+            do {
+                try ProcessLock.runExclusively(at: url) { XCTFail("ran without the lock") }
+                return nil
+            } catch { return error }
+        }
+        XCTAssertEqual((refused ?? nil) as? ProcessLock.Failure, .busy)
+        XCTAssertEqual(try ProcessLock.runExclusively(at: url) { 3 }, 3)
+        // No lock file possible: refused, never run anyway.
+        let blocked = URL(fileURLWithPath: "/dev/null/x.lock")
+        XCTAssertThrowsError(try ProcessLock.runExclusively(at: blocked) { XCTFail("ran without the lock") }) {
+            XCTAssertEqual($0 as? ProcessLock.Failure, .unavailable)
+        }
     }
 }

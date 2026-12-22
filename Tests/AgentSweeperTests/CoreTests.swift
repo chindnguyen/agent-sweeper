@@ -8,6 +8,13 @@ final class ShellTests: XCTestCase {
         XCTAssertEqual(env["PATH"], "/usr/bin")
     }
 
+    func testGitEnvironmentDropsTheCallersGitVariables() {
+        let env = Shell.gitEnvironment(base: ["GIT_DIR": "/other/.git", "GIT_WORK_TREE": "/other", "HOME": "/h"])
+        XCTAssertNil(env["GIT_DIR"])
+        XCTAssertNil(env["GIT_WORK_TREE"])
+        XCTAssertEqual(env["HOME"], "/h")
+    }
+
     func testGitCallsCarryTheEnvironment() {
         let runner = RecordingRunner()
         runner.fake = { _ in ShellResult(out: "", err: "", code: 0) }

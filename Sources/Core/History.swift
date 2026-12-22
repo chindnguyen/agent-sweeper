@@ -1,6 +1,7 @@
 import Foundation
 
-enum Trigger: String, Codable { case manual, auto }
+/// `cli`: the `agent-sweeper` command, which may touch less than either of the others (`CLICleanSelector`).
+enum Trigger: String, Codable { case manual, auto, cli }
 
 enum ExecutionResult: String, Codable { case done, skipped, failed }
 
@@ -51,13 +52,11 @@ final class HistoryStore {
         let fm = FileManager.default
         do {
             try fm.createDirectory(at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true)
-            if !fm.fileExists(atPath: fileURL.path) {
-                try data.write(to: fileURL, options: .atomic)
-                return true
-            }
-            let h = try FileHandle(forWritingTo: fileURL)
+            // O_APPEND: the app and the command line may write at the same time; no line is overwritten.
+            let fd = open(fileURL.path, O_WRONLY | O_CREAT | O_APPEND | O_CLOEXEC, 0o644)
+            guard fd >= 0 else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
+            let h = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
             defer { try? h.close() }
-            try h.seekToEnd()
             try h.write(contentsOf: data)
             return true
         } catch {

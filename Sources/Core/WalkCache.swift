@@ -206,6 +206,12 @@ final class WalkCache: @unchecked Sendable {
         entries = entries.filter { id, e in
             (e.category != category.rawValue || ids.contains(id)) && now.timeIntervalSince(e.walked) < maxAge
         }
+        lock.unlock()
+        save()
+    }
+
+    func save() {
+        lock.lock()
         let snapshot = Stored(version: Self.version, entries: entries)
         lock.unlock()
         guard let url = fileURL else { return }
