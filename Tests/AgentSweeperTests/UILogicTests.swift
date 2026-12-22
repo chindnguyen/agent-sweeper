@@ -592,6 +592,21 @@ final class UILogicTests: XCTestCase {
         XCTAssertFalse(ConfirmModel(items: [sneaky]).canConfirm)
     }
 
+    /// Squash-merged and detached worktrees name no branch in their action: theirs is never deleted.
+    func testBranchNoteSaysWhatIsDeleted() {
+        func wt(_ id: String, _ branch: String?) -> CleanItem {
+            item(id, .safe, category: .worktrees, action: .gitWorktreeRemove(repo: "/r", path: "/w/\(id)", branch: branch))
+        }
+        func fate(_ items: [CleanItem], on: Bool = true) -> ConfirmModel.BranchFate {
+            ConfirmModel(items: items, deletesMergedBranches: on).branchFate
+        }
+        XCTAssertEqual(fate([wt("a", "x")], on: false), .kept)
+        XCTAssertEqual(fate([wt("a", "x"), wt("b", "y")]), .deleted)
+        XCTAssertEqual(fate([wt("a", nil)]), .kept)
+        XCTAssertEqual(fate([wt("a", "x"), wt("b", nil), item("c", .safe)]), .someDeleted)
+        XCTAssertEqual(ConfirmModel.Consequence.worktree.note(branches: .someDeleted), "Some branches deleted · .env, node_modules lost")
+    }
+
     func testBulkSectionsGroupByConsequence() {
         let m = ConfirmModel(items: [
             item("cacache", .safe, path: "/Users/x/.npm/_cacache"),

@@ -73,6 +73,7 @@ final class SquashMergeTests: XCTestCase {
         let item = one.cleanItem(idleDays: 0)
         XCTAssertEqual(item.safety, .safe, item.reason)
         XCTAssertEqual(item.reason, L("Clean, squash merged"))
+        XCTAssertEqual(item.action, .gitWorktreeRemove(repo: repo, path: one.path, branch: nil), "its branch never goes with it")
 
         let tip = try git.git(wt, "rev-parse", "HEAD")
         let out = env.executor(deleteMergedBranches: true).execute([item], trigger: .manual)

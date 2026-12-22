@@ -11,8 +11,9 @@ In the sidebar, the categories sit under **Free up disk**, which shows how much 
 
 Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
 
-- **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, has another worktree inside its folder, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
+- **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, has another git checkout inside its folder, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
 - A branch that was **squash merged** counts as merged when a commit in the remote's main branch is exactly what squash merging it gives. A branch with one more commit, or whose squash was edited by hand, is kept. This needs git 2.38 or later, and is off when your git config sets a merge driver. Agent Sweeper never fetches, so run `git fetch` if a recent merge does not show yet.
+- **Another checkout inside** means a clone or a worktree of any repo, at any depth, git-ignored folders included: removing the outer worktree would delete it with its uncommitted files. A folder that cannot be read keeps the worktree too. Clones a package manager made (`node_modules`, SwiftPM's `.build/checkouts`, Xcode's `SourcePackages/checkouts`, `.terraform/modules`) do not count, as long as they have no changes, extra files or commits of their own.
 - Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.

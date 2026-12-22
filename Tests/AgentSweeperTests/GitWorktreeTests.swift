@@ -191,6 +191,151 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertTrue(item.reason.contains("inner"), item.reason)
     }
 
+    /// A clean, merged worktree whose `.gitignore`d folders are `ignored`, and another repo to put inside it.
+    private func worktreeAndOtherRepo(ignored: String) throws -> (repo: String, wt: String, other: String) {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", ignored)
+        let other = try env.mkdir(env.home + "/projects/other")
+        try git.git(other, "init", "-q", "-b", "main")
+        try env.write(other + "/a.txt", "a\n")
+        try git.git(other, "add", "a.txt")
+        try git.git(other, "commit", "-q", "-m", "a")
+        return (repo, wt, other)
+    }
+
+    /// Git in the outer repo knows nothing about a worktree of another repo in an ignored folder, and
+    /// removes it with the outer one.
+    func testWorktreeWithAnotherReposWorktreeInAnIgnoredFolderIsKept() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: ".wt/\n")
+        let listed = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(listed.safety, .safe, listed.reason)
+        let inner = wt + "/.wt/deep/er/other"
+        try git.git(other, "worktree", "add", "-q", "-b", "inner", inner)
+        try env.write(inner + "/draft.txt", "not committed")
+
+        let now = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(now.safety, .keep)
+        XCTAssertNil(now.action)
+        XCTAssertEqual(now.reason, L("contains git checkout \(".wt/deep/er/other")"))
+        XCTAssertEqual(WorktreeInspector().scan(repos: [repo]).first?.inner, .found(".wt/deep/er/other"))
+        for trigger in [Trigger.manual, .auto] {   // made after the scan: the re-check stops it
+            let out = env.executor(autoCleanCategories: [.worktrees]).execute([listed], trigger: trigger)
+            XCTAssertEqual(out.first?.result, .skipped)
+            XCTAssertEqual(out.first?.reason, L("State changed since the scan: \(now.reason)"))
+        }
+        XCTAssertTrue(FS.exists(inner + "/draft.txt"))
+    }
+
+    func testWorktreeWithACloneInAnIgnoredFolderIsKept() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: "tmp/\n")
+        let listed = try scanItem(repo: repo, wt: wt)
+        try env.mkdir(wt + "/tmp")
+        try git.git(other, "clone", "-q", other, wt + "/tmp/clone")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep, "a clone the user made, even without changes")
+        XCTAssertEqual(env.executor().execute([listed], trigger: .manual).first?.result, .skipped)
+        XCTAssertTrue(FS.exists(wt + "/tmp/clone/a.txt"))
+        // Not a valid repo: still not ours to judge.
+        try FileManager.default.removeItem(atPath: wt + "/tmp/clone")
+        try env.mkdir(wt + "/tmp/odd/.git")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+    }
+
+    func testAFolderThatCannotBeReadKeepsTheWorktree() throws {
+        let (repo, wt, _) = try worktreeAndOtherRepo(ignored: "tmp/\n")
+        let closed = try env.mkdir(wt + "/tmp/closed")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .safe)
+        chmod(closed, 0)
+        defer { chmod(closed, 0o755) }
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .keep)
+        XCTAssertEqual(item.reason, L("could not look inside \("tmp/closed")"))
+    }
+
+    /// A link to a repo elsewhere: removing the worktree only removes the link.
+    func testALinkToARepoDoesNotKeepTheWorktree() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: "tmp/\n")
+        try env.mkdir(wt + "/tmp")
+        try FileManager.default.createSymbolicLink(atPath: wt + "/tmp/link", withDestinationPath: other)
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .safe, item.reason)
+        XCTAssertEqual(env.executor().execute([item], trigger: .manual).first?.result, .done)
+        XCTAssertTrue(FS.exists(other + "/a.txt"))
+    }
+
+    /// SwiftPM and others clone dependencies with a real `.git`: ignored only while nothing in them is the user's.
+    func testDependencyClonesCountOnlyWhenTouched() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: ".build/\n")
+        let dep = wt + "/.build/checkouts/other"
+        func reset() throws {
+            try? FileManager.default.removeItem(atPath: wt + "/.build")
+            try env.mkdir(wt + "/.build/checkouts")
+            try git.git(other, "clone", "-q", other, dep)
+        }
+        func safety() throws -> Safety { try scanItem(repo: repo, wt: wt).safety }
+
+        try reset()
+        XCTAssertEqual(try safety(), .safe)
+
+        try env.write(dep + "/a.txt", "edited\n")
+        XCTAssertEqual(try safety(), .keep, "changed file")
+        try git.git(dep, "stash", "-q")
+        XCTAssertEqual(try safety(), .keep, "stash")
+
+        try reset()
+        try env.write(dep + "/new.txt")
+        XCTAssertEqual(try safety(), .keep, "untracked file")
+        try env.write(dep + "/.git/info/exclude", "new.txt\n")
+        XCTAssertEqual(try safety(), .keep, "ignored file")
+
+        try reset()
+        try git.git(dep, "checkout", "-q", "-b", "mine")
+        try git.git(dep, "commit", "-q", "--allow-empty", "-m", "mine")
+        try git.git(dep, "checkout", "-q", "main")
+        XCTAssertEqual(try safety(), .keep, "commit on another branch")
+
+        try reset()
+        try git.git(dep, "worktree", "add", "-q", "--detach", env.home + "/worktrees/of-dep")
+        XCTAssertEqual(try safety(), .keep, "has a worktree elsewhere")
+
+        try reset()
+        try FileManager.default.removeItem(atPath: dep + "/.git/HEAD")
+        XCTAssertEqual(try safety(), .keep, "broken: git would answer for the worktree around it")
+
+        try reset()
+        try git.git(other, "worktree", "add", "-q", "--detach", wt + "/.build/checkouts/linked")
+        XCTAssertEqual(try safety(), .keep, "a worktree is never a dependency")
+    }
+
+    /// A dependency's own submodules have a `.git` file.
+    func testDependencySubmodules() throws {
+        let (repo, wt, other) = try worktreeAndOtherRepo(ignored: ".build/\n")
+        let lib = try env.mkdir(env.home + "/projects/lib")
+        try git.git(lib, "init", "-q", "-b", "main")
+        try git.git(lib, "-c", "protocol.file.allow=always", "submodule", "--quiet", "add", other, "sub")
+        try git.git(lib, "commit", "-q", "-m", "sub")
+        try env.mkdir(wt + "/.build/checkouts")
+        let dep = wt + "/.build/checkouts/lib"
+        try git.git(lib, "-c", "protocol.file.allow=always", "clone", "-q", "--recurse-submodules", lib, dep)
+        XCTAssertEqual(FS.kind(dep + "/sub/.git"), .file)
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .safe, item.reason)
+        // On a branch the parent does not see.
+        try git.git(dep + "/sub", "checkout", "-q", "-b", "mine")
+        try git.git(dep + "/sub", "commit", "-q", "--allow-empty", "-m", "mine")
+        try git.git(dep + "/sub", "checkout", "-q", "main")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+    }
+
+    func testDependencyFolders() {
+        for yes in [".build/checkouts/a", "sub/.build/checkouts/a", "build/SourcePackages/checkouts/a", ".terraform/modules/a",
+                    "node_modules/a", "node_modules/@s/a", "node_modules/.pnpm/a@1/node_modules/a"] {
+            XCTAssertTrue(WorktreeInspector.isDependencyFolder(yes), yes)
+        }
+        for no in ["a", "checkouts/a", ".build/a", ".build/checkouts/a/b", "node_modules/a/b", "node_modules/.wt/a", "vendor/a", "node_modules"] {
+            XCTAssertFalse(WorktreeInspector.isDependencyFolder(no), no)
+        }
+    }
+
     /// The dry run records an emptied folder instead of removing it.
     func testDryRunOnlyRecordsEmptiedAgentFolder() throws {
         let (repo, wt) = try git.repoWithWorktree()
