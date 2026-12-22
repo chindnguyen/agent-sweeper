@@ -37,6 +37,11 @@ enum CLIText {
         }))
     }
 
+    /// Reasons may name a path ("Worktree deleted · /…"): shown from `~`, as paths are.
+    static func reason(_ s: String, home: String) -> String {
+        clean(s.components(separatedBy: " · ").map { Fmt.abbreviate($0, home: home) }.joined(separator: " · "))
+    }
+
     static func bytes(_ b: Int64?) -> String { b == nil ? "?" : Fmt.bytes(b, vietnamese: false) }
     static func items(_ n: Int) -> String { n == 1 ? "1 item" : "\(n) items" }
 
@@ -63,7 +68,7 @@ enum CLIText {
                 out.append("  " + pad(bytes(i.bytes), 8, right: true) + "  " + pad(i.tier.rawValue, 6) + "  "
                            + pad(i.category, 11) + "  " + clean(i.title))
                 out.append("            " + clean(Fmt.abbreviate(i.path, home: home)))
-                out.append("            " + clean(i.reason))
+                out.append("            " + reason(i.reason, home: home))
             }
         }
         if o.truncated {

@@ -167,7 +167,7 @@ final class CLICleanCommandTests: XCTestCase {
     func testTheListIsShortAndCountsWhatItDoesNotShow() {
         let sessions = (0..<300).map { n in
             CleanItem(id: "s\(n)", category: .sessions, title: "session-\(n)", path: "/h/s\(n)", repoPath: "/code/app\(n % 10)",
-                      safety: .safe, reason: "Worktree deleted", bytes: 1_000_000, lastUsed: nil, action: .trash(["/h/s\(n)"]))
+                      safety: .safe, reason: "Worktree deleted · /h/gone/\(n)", bytes: 1_000_000, lastUsed: nil, action: .trash(["/h/s\(n)"]))
         }
         let caches = (0..<20).map { n in
             CleanItem(id: "c\(n)", category: .caches, title: "cache-\(n)", path: "/h/c\(n)", safety: .safe, reason: "r",
@@ -185,7 +185,7 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertEqual(o.summary.count, 320)
         XCTAssertEqual(o.items.count, 320, "JSON has every item")
         let all = CLIText.cleanList(o, named: [], all: true, home: "/h")
-        for n in 0..<300 { XCTAssertTrue(all.contains("~/s\(n)\n"), "s\(n)") }
+        for n in 0..<300 { XCTAssertTrue(all.contains("~/s\(n)\n") && all.contains("Worktree deleted · ~/gone/\(n)\n"), "s\(n)") }
     }
 
     func testEveryWorktreeIsShownWithItsLooseFiles() {
