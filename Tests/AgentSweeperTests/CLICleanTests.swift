@@ -161,6 +161,31 @@ final class CLICleanTests: XCTestCase {
         XCTAssertTrue(FS.exists(repo + "/.git/worktrees/second"))
     }
 
+    func testPruneFollowsRelativeLinks() throws {
+        let git = GitFixture(env: env)
+        let (repo, worktree) = try git.repoWithWorktree()
+        let entry = repo + "/.git/worktrees/" + (try XCTUnwrap(FileManager.default.contentsOfDirectory(atPath: repo + "/.git/worktrees").first))
+        // Up to the root and down again: relative whatever the fixture's folders are.
+        let up = String(repeating: "../", count: FS.resolvedOrSelf(entry).split(separator: "/").count)
+        try (up + FS.resolvedOrSelf(worktree).dropFirst() + "/.git").write(toFile: entry + "/gitdir", atomically: true, encoding: .utf8)
+        let listed: Set<String> = [FS.resolvedOrSelf(worktree)]
+        try FileManager.default.removeItem(atPath: worktree)
+        XCTAssertNil(Executor.unlistedPrune(repo: repo, listed: listed, runner: ProcessRunner()))
+        XCTAssertNotNil(Executor.unlistedPrune(repo: repo, listed: [], runner: ProcessRunner()))
+    }
+
+    func testDryRunOfAPruneSaysItWouldPrune() throws {
+        let (repo, worktree) = try GitFixture(env: env).repoWithWorktree()
+        try FileManager.default.removeItem(atPath: worktree)
+        let item = try XCTUnwrap(WorktreeInspector().inspectOne(repo: repo, path: worktree)).cleanItem(idleDays: 0)
+        let dev = AppEnvironment(bundleID: "app.chind.AgentSweeper.dev", info: [:], environment: [:])
+        let ex = Executor(policy: ExecutorPolicy(home: env.home, cliCategories: [.worktrees]), rechecker: DefaultRechecker(idleDays: 0),
+                          runningApps: FakeRunningApps(), history: env.history, isRoot: { false }, environment: dev, inUse: FakeInUse())
+        let out = ex.execute([item], trigger: .cli)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertTrue(FS.exists(repo + "/.git/worktrees"))
+    }
+
     func testLastCheckCanStillRefuse() throws {
         let p = try env.mkdir(env.home + "/.npm/_cacache")
         let ops = RecordingFileOps()

@@ -437,7 +437,7 @@ final class Executor {
         let dry = Shell.git(["worktree", "prune", "-n", "-v"], in: repo, runner: runner)
         let common = Shell.git(["rev-parse", "--git-common-dir"], in: repo, runner: runner)
         guard dry.code == 0, common.code == 0, !common.out.isEmpty else { return (repo as NSString).lastPathComponent }
-        let gitDir = common.out.hasPrefix("/") ? common.out : repo + "/" + common.out
+        let gitDir = FS.resolvedOrSelf(common.out.hasPrefix("/") ? common.out : repo + "/" + common.out)
         // "Removing worktrees/<id>: <why>", in git's language, on stdout or stderr by version.
         for line in Shell.lines(dry.out) + Shell.lines(dry.err) {
             guard let start = line.range(of: "worktrees/") else { return line }
@@ -445,8 +445,11 @@ final class Executor {
             guard let end = rest.range(of: ": ") else { return line }
             let id = String(rest[..<end.lowerBound])
             guard let file = try? String(contentsOfFile: gitDir + "/worktrees/" + id + "/gitdir", encoding: .utf8) else { return id }
-            let dotGit = file.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard dotGit.hasPrefix("/"), listed.contains(FS.resolvedOrSelf((dotGit as NSString).deletingLastPathComponent)) else { return id }
+            var dotGit = file.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !dotGit.isEmpty else { return id }
+            // `worktree.useRelativePaths`: relative to the entry's own folder.
+            if !dotGit.hasPrefix("/") { dotGit = ((gitDir + "/worktrees/" + id + "/" + dotGit) as NSString).standardizingPath }
+            guard listed.contains(FS.resolvedOrSelf((dotGit as NSString).deletingLastPathComponent)) else { return id }
         }
         return nil
     }
@@ -548,7 +551,8 @@ final class Executor {
                                         reason: trigger == .cli ? L("Pruning would also remove \(other), which is not in this run")
                                             : L("Pruning would also remove \(other), which is not safe to prune"))
             }
-            if let prunable, let other = Self.unlistedPrune(repo: repo, listed: prunable, runner: runner) {
+            // A dry run has no git to ask, and prunes nothing.
+            if !gate.isDryRun, let prunable, let other = Self.unlistedPrune(repo: repo, listed: prunable, runner: runner) {
                 return ExecutionOutcome(item: item, result: .skipped,
                                         reason: L("Pruning would also remove \(other), which is not in this run"))
             }
