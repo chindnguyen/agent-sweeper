@@ -1,0 +1,241 @@
+import XCTest
+
+final class CLITests: XCTestCase {
+    private var env: TestEnv!
+    private var suite = ""
+    private var defaults: UserDefaults!
+
+    override func setUpWithError() throws {
+        env = try TestEnv()
+        suite = "AgentSweeperTests.cli." + UUID().uuidString
+        defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        L10n.override = .en
+    }
+
+    override func tearDown() {
+        L10n.override = nil
+        defaults.removePersistentDomain(forName: suite)
+        env.cleanup()
+    }
+
+    private struct StubScanner: Scanner {
+        var category: Category
+        var report: ScanReport
+        func scan(_ ctx: ScanContext) async -> [CleanItem] { report.items }
+        func scanReport(_ ctx: ScanContext) async -> ScanReport { report }
+    }
+
+    /// A dev app working in the fake HOME, its data folder in the sandbox too.
+    private func run(_ args: [String], hasBundle: Bool = true) -> (code: Int32, out: String, err: String) {
+        var out = "", err = ""
+        let app = AppEnvironment(bundleID: "app.chind.AgentSweeper.dev", info: [:],
+                                 environment: [AppEnvironment.homeKey: env.home], realHome: env.base + "/real",
+                                 applicationSupport: URL(fileURLWithPath: env.base + "/support"))
+        let cli = CLI(environment: app, settings: AppSettings(defaults: defaults), hasBundle: hasBundle, version: "9.9.9",
+                      runningApps: FakeRunningApps(), out: { out += $0 + "\n" }, err: { err += $0 + "\n" })
+        return (cli.run(args), out, err)
+    }
+
+    private func object(_ s: String) throws -> [String: Any] {
+        try XCTUnwrap(JSONSerialization.jsonObject(with: Data(s.utf8)) as? [String: Any])
+    }
+
+    private func item(_ path: String, _ safety: Safety, _ bytes: Int64?, category: Category = .caches) -> CleanItem {
+        CleanItem(id: path, category: category, title: (path as NSString).lastPathComponent, path: path, safety: safety,
+                  reason: "because", bytes: bytes, lastUsed: nil, action: safety == .keep ? nil : .delete([path]))
+    }
+
+    // MARK: Parsing
+
+    func testParsesCommandsAndOptions() throws {
+        XCTAssertEqual(try CLIParser.parse([]), .help)
+        XCTAssertEqual(try CLIParser.parse(["scan", "--help"]), .help)
+        XCTAssertEqual(try CLIParser.parse(["--version"]), .version)
+        XCTAssertEqual(try CLIParser.parse(["scan"]), .scan(.init()))
+        XCTAssertEqual(try CLIParser.parse(["scan", "caches", "--json", "agent-data", "caches", "--all", "--no-sizes"]),
+                       .scan(.init(categories: [.caches, .agentData], all: true, sizes: false, json: true)))
+        XCTAssertEqual(try CLIParser.parse(["history", "--all", "--json"]), .history(.init(all: true, json: true)))
+    }
+
+    func testAnythingUnknownIsAUsageError() {
+        for bad in [["clean"], ["clean", "--yes"], ["scan", "--jsn"], ["scan", "cache"], ["scan", "processes"],
+                    ["history", "caches"], ["--scan-json"], ["--yes"], ["--version", "x"]] {
+            XCTAssertThrowsError(try CLIParser.parse(bad), "\(bad)") {
+                XCTAssertEqual(($0 as? CLIError)?.exit, .usage, "\(bad)")
+            }
+        }
+    }
+
+    func testOnlyTheWrappersMarkerStartsTheCommand() {
+        XCTAssertNil(CLI.arguments(["bin"]))
+        XCTAssertNil(CLI.arguments(["bin", "-NSDocumentRevisionsDebugMode", "YES"]))
+        XCTAssertNil(CLI.arguments(["bin", "--scan-json", "--cli"]))
+        XCTAssertEqual(CLI.arguments(["bin", "--cli"]), [])
+        XCTAssertEqual(CLI.arguments(["bin", "--cli", "scan", "--json"]), ["scan", "--json"])
+    }
+
+    // MARK: Running
+
+    func testErrorsGoToStderrOrToJSON() throws {
+        var r = run(["scan", "nope"])
+        XCTAssertEqual(r.code, 2)
+        XCTAssertEqual(r.out, "")
+        XCTAssertTrue(r.err.contains("unknown category: nope"), r.err)
+
+        r = run(["scan", "nope", "--json"])
+        XCTAssertEqual(r.code, 2)
+        XCTAssertEqual(r.err, "")
+        XCTAssertEqual((try object(r.out)["error"] as? [String: Any])?["code"] as? String, "usage")
+
+        XCTAssertEqual(run(["scan"], hasBundle: false).code, 1)
+        XCTAssertTrue(run(["--version"]).out.contains("9.9.9"))
+    }
+
+    func testCategoryTurnedOffIsRefused() {
+        XCTAssertEqual(run(["scan", "installers"]).code, 3, "Your files are off by default")
+        defaults.set(["caches"], forKey: SettingsKey.enabledCategories)
+        XCTAssertEqual(run(["scan", "build"]).code, 3)
+    }
+
+    func testScanReadsTheHomeAndChangesNothingInIt() throws {
+        let cache = try env.write(env.home + "/.npm/_cacache/content", String(repeating: "x", count: 50_000))
+        let before = try FileManager.default.subpathsOfDirectory(atPath: env.home).sorted()
+        let r = run(["scan", "caches", "--all", "--json"])
+        XCTAssertEqual(r.code, 0, r.err)
+        let o = try object(r.out)
+        XCTAssertEqual(o["schemaVersion"] as? Int, 1)
+        XCTAssertEqual(o["command"] as? String, "scan")
+        XCTAssertEqual(o["sizesComplete"] as? Bool, true)
+        XCTAssertEqual(o["devBuild"] as? Bool, true)
+        let npm = try XCTUnwrap((o["items"] as? [[String: Any]])?.first { ($0["path"] as? String)?.hasSuffix("_cacache") == true })
+        XCTAssertEqual(npm["category"] as? String, "caches")
+        XCTAssertGreaterThan(npm["bytes"] as? Int ?? 0, 40_000)
+        XCTAssertTrue(FS.exists(cache))
+        XCTAssertEqual(try FileManager.default.subpathsOfDirectory(atPath: env.home).sorted(), before)
+    }
+
+    func testWorktreesWithoutAProjectFolderSaySo() throws {
+        let r = run(["scan", "worktrees"])
+        XCTAssertEqual(r.code, 0)
+        XCTAssertTrue(r.out.contains("No project folder is set"), r.out)
+    }
+
+    func testHistory() throws {
+        XCTAssertTrue(run(["history"]).out.contains("No cleanups yet"))
+        let store = HistoryStore(directory: URL(fileURLWithPath: env.base + "/support/app.chind.AgentSweeper.dev"))
+        for n in 1...25 {
+            XCTAssertTrue(store.append(HistoryEntry(date: Date(timeIntervalSince1970: Double(n) * 60), category: .agentData, path: "/x/\(n)",
+                                                    action: .delete, bytes: 1_000_000, result: .done, reason: "r", trigger: .manual)))
+        }
+        let o = try object(run(["history", "--json"]).out)
+        let entries = try XCTUnwrap(o["entries"] as? [[String: Any]])
+        XCTAssertEqual(entries.count, 20)
+        XCTAssertEqual(entries.first?["path"] as? String, "/x/25", "newest first")
+        XCTAssertEqual(entries.first?["category"] as? String, "agent-data")
+        XCTAssertEqual(o["totalEntries"] as? Int, 25)
+        XCTAssertEqual(o["truncated"] as? Bool, true)
+        XCTAssertTrue(run(["history", "--all"]).out.contains("/x/1 "))
+    }
+
+    // MARK: Output
+
+    func testShortListHoldsTheLargestThatCanBeCleaned() {
+        var items = (1...30).map { item("/c/\($0)", .safe, Int64($0) * 1_000_000) }
+        items.append(item("/c/kept", .keep, 900_000_000))
+        items.append(item("/c/look", .review, nil))
+        let r = CLIScanResult(items: items)
+        let short = CLIScanOutput(r, categories: [.caches], all: false, now: Date(), devBuild: false)
+        XCTAssertEqual(short.items.count, 20)
+        XCTAssertEqual(short.items.first?.path, "/c/30")
+        XCTAssertFalse(short.items.contains { $0.tier == .keep })
+        XCTAssertTrue(short.truncated)
+        XCTAssertEqual(short.totalItems, 32)
+        XCTAssertEqual(short.summary.first?.safe, 30)
+        XCTAssertEqual(short.summary.first?.keep, 1)
+        XCTAssertEqual(short.summary.first?.safeBytes, 465_000_000)
+        XCTAssertNil(short.devBuild)
+
+        let all = CLIScanOutput(r, categories: [.caches], all: true, now: Date(), devBuild: false)
+        XCTAssertEqual(all.items.count, 32)
+        XCTAssertFalse(all.truncated)
+        XCTAssertEqual(all.items.last?.path, "/c/look", "an unknown size comes last")
+    }
+
+    func testTextStripsControlAndDirectionCharacters() {
+        XCTAssertEqual(CLIText.clean("a\u{1B}[2Jb\n\u{202E}c\u{2028}é"), "a[2Jbcé")
+        let r = CLIScanResult(items: [item("/h/evil\u{1B}[31m\nTOTAL", .safe, 5_000_000)])
+        let text = CLIText.scan(CLIScanOutput(r, categories: [.caches], all: true, now: Date(), devBuild: false), home: "/h")
+        XCTAssertFalse(text.contains("\u{1B}"))
+        XCTAssertTrue(text.contains("~/evil[31mTOTAL"), text)
+        XCTAssertTrue(text.contains("5 MB"), text)
+    }
+
+    func testProblemsAreReported() {
+        let engine = ScanEngine(scanners: [
+            StubScanner(category: .simulators, report: ScanReport(items: [], problem: "simctl failed")),
+            StubScanner(category: .caches, report: ScanReport(items: [item("/c/a", .safe, 3)])),
+        ])
+        let r = CLIScanner.collect(ScanContext(home: env.home, projectFolders: []), engine: engine, deadline: nil)
+        XCTAssertEqual(r.items.map(\.path), ["/c/a"])
+        XCTAssertTrue(r.sizesComplete)
+        let o = CLIScanOutput(r, categories: [.simulators, .caches], all: true, now: Date(), devBuild: false)
+        XCTAssertEqual(o.problems, ["simulators": "simctl failed"])
+    }
+
+    func testOutOfTimeKeepsTheListAndSaysSizesAreMissing() throws {
+        let folder = try env.mkdir(env.home + "/big")
+        for n in 0..<300 { try env.write(folder + "/\(n)") }
+        let engine = ScanEngine(scanners: [
+            StubScanner(category: .caches, report: ScanReport(items: [item(folder, .safe, nil), item("/c/a", .safe, 3)])),
+        ])
+        let r = CLIScanner.collect(ScanContext(home: env.home, projectFolders: []), engine: engine, deadline: .distantPast)
+        XCTAssertEqual(r.items.count, 2)
+        XCTAssertFalse(r.sizesComplete)
+        let o = CLIScanOutput(r, categories: [.caches], all: true, now: Date(), devBuild: false)
+        XCTAssertTrue(CLIText.scan(o, home: env.home).contains("Run the same command again"))
+    }
+
+    func testSizesMeasuredBeforeTimeRanOutAreKept() throws {
+        let folder = try env.mkdir(env.home + "/walked")
+        let file = env.base + "/walks.json"
+        let feed = FakeChangeFeed()
+        let cache = WalkCache(fileURL: URL(fileURLWithPath: file), feed: feed)
+        let mark = cache.mark()
+        cache.store("id", category: .caches, paths: [folder], bytes: 42, bigFileMin: nil, profile: nil, mark: mark)
+        XCTAssertEqual(cache.measured(since: mark), ["id": 42])
+        XCTAssertEqual(cache.measured(since: mark + 1), [:])
+        cache.save()
+        XCTAssertEqual(WalkCache(fileURL: URL(fileURLWithPath: file), feed: feed).count, 1)
+    }
+
+    // MARK: Wrapper
+
+    func testWrapperFindsTheAppThroughLinks() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let contents = env.base + "/My App.app/Contents"
+        try env.write(contents + "/Info.plist", """
+        <?xml version="1.0" encoding="UTF-8"?>
+        <plist version="1.0"><dict><key>CFBundleExecutable</key><string>My App</string></dict></plist>
+        """)
+        let binary = try env.write(contents + "/MacOS/My App", "#!/bin/sh\necho \"$0\"\nfor a in \"$@\"; do echo \"[$a]\"; done\nexit 7\n")
+        let wrapper = contents + "/Resources/agent-sweeper"
+        try env.mkdir(contents + "/Resources")
+        let fm = FileManager.default
+        try fm.copyItem(atPath: root.path + "/cli/agent-sweeper", toPath: wrapper)
+        XCTAssertTrue(fm.isExecutableFile(atPath: wrapper), "the script keeps its executable bit")
+        try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: binary)
+
+        try env.mkdir(env.base + "/bin")
+        try fm.createSymbolicLink(atPath: env.base + "/bin/one", withDestinationPath: "../My App.app/Contents/Resources/agent-sweeper")
+        try fm.createSymbolicLink(atPath: env.base + "/bin/two", withDestinationPath: env.base + "/bin/one")
+        for path in [wrapper, env.base + "/bin/one", env.base + "/bin/two"] {
+            let r = ProcessRunner().run(path, ["scan", "a b", "*"], environment: [:])
+            XCTAssertEqual(r.code, 7, "the app's exit code is passed on")
+            XCTAssertEqual(r.out, "\(binary)\n[--cli]\n[scan]\n[a b]\n[*]", path)
+        }
+
+        let copy = env.base + "/bin/copy"
+        try fm.copyItem(atPath: wrapper, toPath: copy)
+        XCTAssertEqual(ProcessRunner().run(copy, [], environment: [:]).code, 1, "a copy outside the app refuses")
+    }
+}

@@ -206,6 +206,18 @@ final class WalkCache: @unchecked Sendable {
         entries = entries.filter { id, e in
             (e.category != category.rawValue || ids.contains(id)) && now.timeIntervalSince(e.walked) < maxAge
         }
+        lock.unlock()
+        save()
+    }
+
+    /// Sizes known as of `mark` or later: walked, or checked as unchanged, since then.
+    func measured(since mark: UInt64) -> [String: Int64] {
+        lock.lock(); defer { lock.unlock() }
+        return entries.filter { $0.value.since >= mark }.mapValues(\.bytes)
+    }
+
+    func save() {
+        lock.lock()
         let snapshot = Stored(version: Self.version, entries: entries)
         lock.unlock()
         guard let url = fileURL else { return }

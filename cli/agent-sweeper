@@ -1,0 +1,19 @@
+#!/bin/sh
+# The `agent-sweeper` command. It ships inside the app (Contents/Resources/agent-sweeper) and is
+# linked into a folder on PATH. It finds the app through the link and starts its binary from its real
+# path: started through a symlink, a binary may not know which bundle it belongs to.
+SELF="$0"
+while [ -L "$SELF" ]; do
+  LINK="$(/usr/bin/readlink "$SELF")"
+  case "$LINK" in
+    /*) SELF="$LINK" ;;
+    *) SELF="$(/usr/bin/dirname "$SELF")/$LINK" ;;
+  esac
+done
+CONTENTS="$(cd "$(/usr/bin/dirname "$SELF")/.." && pwd -P)" || exit 1
+NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/Info.plist" 2>/dev/null)"
+if [ -z "$NAME" ] || [ ! -x "$CONTENTS/MacOS/$NAME" ]; then
+  echo "agent-sweeper: this command must stay inside the Agent Sweeper app; link to it instead of copying it" >&2
+  exit 1
+fi
+exec "$CONTENTS/MacOS/$NAME" --cli "$@"

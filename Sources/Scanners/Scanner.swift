@@ -89,11 +89,12 @@ actor SizeGate {
 
     init(limit: Int) { self.limit = limit }
 
-    func run<T>(_ work: @escaping () -> T) async -> T {
+    func run<T>(qos: DispatchQoS.QoSClass = .background, _ work: @escaping () -> T) async -> T {
         if running >= limit { await withCheckedContinuation { waiting.append($0) } } else { running += 1 }
         // Background QoS: on Apple Silicon the walks run on the efficiency cores with throttled disk I/O,
         // so a scan of hundreds of GB does not compete with what the user is doing (slower, never hotter).
-        let r = await offMain(qos: .background, work)
+        // The command line asks for more: someone is waiting for its answer.
+        let r = await offMain(qos: qos, work)
         if waiting.isEmpty { running -= 1 } else { waiting.removeFirst().resume() }
         return r
     }
@@ -123,6 +124,10 @@ struct ScanEngine: Sendable {
     var scanners: [Scanner]
     /// How many `du` walks run at once per category.
     var sizeConcurrency = 4
+    /// False = list only: sizes the scanners do not know stay nil.
+    var measureSizes = true
+    /// Priority of the size walks.
+    var sizeQoS: DispatchQoS.QoSClass = .background
     /// Growth watching (SPEC §9.2): where each measured item's big files and largest children go.
     var profiles: ProfileSink? = nil
     /// Walks kept from earlier scans, reused while FSEvents shows their folders unchanged; nil = always walk.
@@ -150,7 +155,7 @@ struct ScanEngine: Sendable {
                             let items = report.items.map { GraceWindow.apply($0, now: ctx.now) }
                             if let p = report.problem { continuation.yield(.problem(s.category, p)) }
                             continuation.yield(.items(s.category, items))
-                            let sizes = await measure(items, category: s.category)
+                            let sizes = measureSizes ? await measure(items, category: s.category) : [:]
                             if !sizes.isEmpty { continuation.yield(.sizes(s.category, sizes)) }
                             continuation.yield(.finished(s.category))
                         }
@@ -210,7 +215,7 @@ struct ScanEngine: Sendable {
                 let item = todo[next]; next += 1
                 let paths = Self.walkPaths(item)
                 group.addTask {
-                    (item.id, await SizeGate.shared.run {
+                    (item.id, await SizeGate.shared.run(qos: sizeQoS) {
                         guard let sink else {
                             let bytes = paths.reduce(Int64(0)) { $0 + FS.allocatedSize($1) }
                             if let walks, let c = category {

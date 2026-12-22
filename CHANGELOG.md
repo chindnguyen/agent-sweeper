@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Command line: `agent-sweeper scan` shows what can be cleaned and `agent-sweeper history` the latest cleanups, as text or `--json` for scripts and coding agents. Neither deletes anything. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
+
 ## [1.1.2] - 2026-12-21
 
 Full release notes: [docs/release-notes/1.1.2.md](docs/release-notes/1.1.2.md).
