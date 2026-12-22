@@ -210,12 +210,6 @@ final class WalkCache: @unchecked Sendable {
         save()
     }
 
-    /// Sizes known as of `mark` or later: walked, or checked as unchanged, since then.
-    func measured(since mark: UInt64) -> [String: Int64] {
-        lock.lock(); defer { lock.unlock() }
-        return entries.filter { $0.value.since >= mark }.mapValues(\.bytes)
-    }
-
     func save() {
         lock.lock()
         let snapshot = Stored(version: Self.version, entries: entries)

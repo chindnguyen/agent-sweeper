@@ -42,9 +42,9 @@ enum CLIText {
 
     static func scan(_ o: CLIScanOutput, home: String) -> String {
         var out: [String] = []
-        let total = o.summary.reduce(Int64(0)) { $0 + $1.bytes }
-        let partial = o.sizesComplete ? "" : " so far"
-        out.append("FOUND: \(items(o.totalItems)), \(bytes(total))\(partial). Nothing has been changed.")
+        let total = o.summary.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }
+        let size = o.sizes == .none ? "" : ", " + bytes(total) + (o.sizes == .partial ? " so far" : "")
+        out.append("FOUND: \(items(o.totalItems))\(size). Nothing has been changed.")
         out.append("")
         out.append(pad("Category", 14) + pad("Safe", 18, right: true) + pad("Review", 18, right: true) + pad("Kept", 8, right: true))
         for s in o.summary {
@@ -53,7 +53,7 @@ enum CLIText {
         }
         if !o.items.isEmpty {
             out.append("")
-            out.append(o.truncated ? "LARGEST ITEMS THAT CAN BE CLEANED" : "ITEMS")
+            out.append(!o.truncated ? "ITEMS" : o.sizes == .none ? "ITEMS THAT CAN BE CLEANED" : "LARGEST ITEMS THAT CAN BE CLEANED")
             for i in o.items {
                 out.append("  " + pad(bytes(i.bytes), 8, right: true) + "  " + pad(i.tier.rawValue, 6) + "  "
                            + pad(i.category, 11) + "  " + clean(i.title))
@@ -69,15 +69,17 @@ enum CLIText {
             out.append("")
             out.append("Incomplete: \(c): \(clean(why))")
         }
-        if !o.sizesComplete {
+        if o.sizes == .partial {
             out.append("")
-            out.append("Some sizes are still missing. Run the same command again to finish measuring.")
+            out.append("Time ran out and some sizes (?) are missing. Run the command again to go on from here.")
+            out.append("If they stay missing, run it in a terminal, where there is no time limit.")
         }
         return out.joined(separator: "\n")
     }
 
-    private static func cell(_ count: Int, _ size: Int64) -> String {
-        count == 0 ? "0" : "\(count) (\(bytes(size)))"
+    private static func cell(_ count: Int, _ size: Int64?) -> String {
+        guard count > 0, let size else { return String(count) }
+        return "\(count) (\(bytes(size)))"
     }
 
     static func history(_ o: CLIHistoryOutput) -> String {

@@ -10,8 +10,11 @@ while [ -L "$SELF" ]; do
     *) SELF="$(/usr/bin/dirname "$SELF")/$LINK" ;;
   esac
 done
-CONTENTS="$(cd "$(/usr/bin/dirname "$SELF")/.." && pwd -P)" || exit 1
-NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/Info.plist" 2>/dev/null)"
+unset CDPATH
+# -P: the folder itself may be a link too.
+CONTENTS="$(cd -P -- "$(/usr/bin/dirname "$SELF")/.." && pwd -P)" || exit 1
+NAME=""
+[ -f "$CONTENTS/Info.plist" ] && NAME="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$CONTENTS/Info.plist" 2>/dev/null)"
 if [ -z "$NAME" ] || [ ! -x "$CONTENTS/MacOS/$NAME" ]; then
   echo "agent-sweeper: this command must stay inside the Agent Sweeper app; link to it instead of copying it" >&2
   exit 1
