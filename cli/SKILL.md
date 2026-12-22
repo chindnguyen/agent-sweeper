@@ -24,7 +24,7 @@ Deletes nothing. `summary` has the totals per category, `items` the largest that
    ```
 
    It covers caches, Xcode build folders and sessions. Git worktrees are only listed when named: `agent-sweeper clean worktrees --json`.
-2. Show the user the items and the totals from `summary`: what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `ignoredFiles`: files such as `.env` are deleted with them.
+2. Show the user the items and the totals from `summary`: what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `looseFiles`: files that are not in git, such as `.env`, are deleted with them. Mention `leftOut`: items in use, or that could not be checked.
 3. Ask whether to clean this list, and wait for a clear yes.
 4. Run the command in `next`. It cleans exactly that list:
 
@@ -39,7 +39,7 @@ Deletes nothing. `summary` has the totals per category, `items` the largest that
 - Never run `clean --yes` for a list the user has not seen and agreed to.
 - Do not delete skipped, `review` or `keep` items by other means. Tell the user why they stayed.
 - Simulators, agent data, installers, screenshots and running processes are cleaned in the Agent Sweeper app only.
-- `dryRun` or `devBuild` means a development build: nothing is really deleted.
+- `dryRun` or `devBuild` means a development build: nothing is really deleted, and `applied` stays `false`.
 
 ## Exit codes
 
