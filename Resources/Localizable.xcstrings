@@ -3657,6 +3657,83 @@
         }
       }
     },
+    "Never cleaned from the command line": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không bao giờ dọn từ command line"
+          }
+        }
+      }
+    },
+    "Category not chosen for this run": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhóm này không được chọn cho lần dọn này"
+          }
+        }
+      }
+    },
+    "Only safe items are cleaned from the command line": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ command line chỉ dọn các mục an toàn"
+          }
+        }
+      }
+    },
+    "Could not check what is running": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được tiến trình nào đang chạy"
+          }
+        }
+      }
+    },
+    "In use by %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang được %@ dùng"
+          }
+        }
+      }
+    },
+    "Pruning would also remove %@, which is not in this run": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prune sẽ xoá luôn %@, không nằm trong lần dọn này"
+          }
+        }
+      }
+    },
+    "Command line": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Command line"
+          }
+        }
+      }
+    },
     "Another copy of Agent Sweeper is cleaning": {
       "extractionState": "manual",
       "localizations": {

@@ -659,15 +659,22 @@ final class SweeperStore: ObservableObject {
         let start = CleanProgress(items: items)
         let startedAt = Date()
         let minimum = Self.minimumProgressTime
+        let lock = cleanLock
         Task.detached(priority: .userInitiated) { [weak self] in
             // The Executor runs items one by one on this thread; each step sends a copy of the
             // running totals to the main actor, which keeps only the newest one.
             var running = start
-            let outcomes = executor.execute(items, trigger: .manual) { index, item, outcome in
-                running.note(index, item, outcome)
-                let snapshot = running
-                Task { @MainActor in self?.showProgress(snapshot) }
+            let clean = {
+                executor.execute(items, trigger: .manual) { index, item, outcome in
+                    running.note(index, item, outcome)
+                    let snapshot = running
+                    Task { @MainActor in self?.showProgress(snapshot) }
+                }
             }
+            let outcomes = lock.map { url in
+                ProcessLock.tryRun(at: url, clean)
+                    ?? executor.execute(items, trigger: .manual, skipAll: L("Another copy of Agent Sweeper is cleaning"))
+            } ?? clean()
             // The progress card stays at least this long, so a quick clean (or a dry run) does not
             // just flash it.
             let left = minimum - Date().timeIntervalSince(startedAt)
@@ -675,6 +682,9 @@ final class SweeperStore: ObservableObject {
             await self?.finishClean(outcomes, freeBefore: before)
         }
     }
+
+    /// Shared with automatic cleaning and the command line, so two never clean at once; nil = no lock (tests).
+    var cleanLock: URL?
 
     static let minimumProgressTime: TimeInterval = 1.2
 

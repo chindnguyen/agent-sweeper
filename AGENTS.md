@@ -27,6 +27,7 @@ xcodegen generate && xcodebuild test -project AgentSweeper.xcodeproj -scheme Age
 - Every deletion goes through the `Executor`: it checks the item again before acting, enforces the path allowlist, never follows symlinks and writes the history.
 - `keep` items can never be selected.
 - Automatic cleaning only touches `safe` items with the `delete` action in enabled categories. Git worktrees and simulators are the only other permanent actions it may take (`git worktree remove`, `simctl delete`), and only when the user turned that category on for automatic cleaning, through its own confirmation. **Single exception for the user's files:** `safe` screenshots are moved to the Trash automatically (`trash`, never `delete`) when their own switch `screenshots.autoTrash` is on (off by default, with a confirmation); see SPEC §5.8 and §9. Installers, sessions and agent data are never cleaned automatically.
+- Cleaning from the command line (`Trigger.cli`) only touches `safe` items of the categories in `CLICleanSelector`: caches and Xcode build folders (`delete`), sessions (`trash`), and git worktrees only when they were named. Never simulators, agent data, installers, screenshots, processes or branches. Nothing a running process uses is touched, and a check that cannot be made counts as in use.
 
 ## User documentation
 

@@ -247,6 +247,8 @@ enum AutoCleanResult: Equatable {
     case cancelled
     /// The 60-second notice could not be shown (notifications not allowed): nothing was cleaned.
     case noticeUnavailable
+    /// Another clean was running (the command line, another copy of the app): nothing was cleaned.
+    case busy
     case finished(done: Int, skipped: Int, failed: Int, bytes: Int64, dryRun: Bool)
 }
 
@@ -254,8 +256,8 @@ enum AutoCleanResult: Equatable {
 struct AutoCleanDependencies {
     /// Scans the categories and returns every item found (fresh scan, not a cache).
     var scan: (Set<Category>) async -> [CleanItem]
-    /// Runs the Executor with `trigger: .auto`.
-    var execute: ([CleanItem]) async -> [ExecutionOutcome]
+    /// Runs the Executor with `trigger: .auto`; nil = another clean is running, nothing was touched.
+    var execute: ([CleanItem]) async -> [ExecutionOutcome]?
     /// Waits for the grace period; returns early if the run was cancelled.
     var sleep: (TimeInterval) async -> Void
     var now: () -> Date
@@ -331,7 +333,7 @@ final class AutoCleanRun {
         guard !fresh.isEmpty else { return .nothingToClean }
         let plan = AutoCleanPlan(items: fresh)
         phase = .running(plan: plan)
-        let outcomes = await deps.execute(plan.items)
+        guard let outcomes = await deps.execute(plan.items) else { return .busy }
         let done = outcomes.filter { $0.result == .done }
         let bytes = done.reduce(Int64(0)) { $0 + ($1.item.bytes ?? 0) }
         let dryRun = outcomes.contains(where: \.dryRun)

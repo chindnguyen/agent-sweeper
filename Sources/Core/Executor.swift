@@ -112,6 +112,8 @@ struct ExecutorPolicy {
     var autoCleanCategories: Set<Category> = [.caches, .build]
     /// Also `git branch -d` the branch of a removed worktree.
     var deleteMergedBranches: Bool = false
+    /// Categories a command-line run was asked to clean. Empty = a `.cli` run touches nothing.
+    var cliCategories: Set<Category> = []
     /// SPEC §4.8: folders of the enabled "Your files" categories (~/Downloads; the screenshot location
     /// and ~/Desktop). Only regular files directly inside them can be trashed for those categories.
     var fileFolders: [Category: [String]] = [:]
@@ -120,7 +122,8 @@ struct ExecutorPolicy {
 /// The only place that changes anything on disk. Enforces SPEC §4:
 /// 1. re-check right before acting; 2. path allowlist; 3. never follow symlinks; 4. never as root,
 /// no shell `rm`; 5. git env (via Shell); 6. every outcome goes to history; 7. auto = `delete` on
-/// `safe` items of enabled categories only (and `trash` of safe screenshots with their own switch).
+/// `safe` items of enabled categories only (and `trash` of safe screenshots with their own switch);
+/// 8. command line = what `CLICleanSelector` allows, and nothing a running process uses.
 final class Executor {
     let policy: ExecutorPolicy
     let allowlist: PathAllowlist
@@ -136,6 +139,8 @@ final class Executor {
     let signaler: ProcessSignaling
     let processes: ProcessRechecking?
     let docker: DockerControlling?
+    /// Command-line runs: what is in use right now. nil = such a run is refused.
+    let inUse: InUseChecking?
     /// How long `processTerminate` waits for the process to end before "Still running".
     let stopWait: TimeInterval
 
@@ -153,10 +158,12 @@ final class Executor {
          signaler: ProcessSignaling = SystemSignaler(),
          processes: ProcessRechecking? = nil,
          docker: DockerControlling? = nil,
+         inUse: InUseChecking? = nil,
          stopWait: TimeInterval = 10) {
         self.environment = environment
         self.processes = processes
         self.docker = docker
+        self.inUse = inUse
         self.stopWait = stopWait
         self.gate = environment.actionGate
         var policy = policy
@@ -193,9 +200,14 @@ final class Executor {
     func execute(_ items: [CleanItem], trigger: Trigger, skipAll: String? = nil,
                  progress: ((_ index: Int, _ item: CleanItem, _ outcome: ExecutionOutcome?) -> Void)? = nil) -> [ExecutionOutcome] {
         var prunedRepos = Set<String>()
+        // `git worktree prune` takes every missing worktree of a repo: from the command line, only when
+        // all of them are in this run.
+        let prunable: Set<String>? = trigger == .cli ? Set(items.compactMap { item -> String? in
+            if case .gitWorktreePrune(_, let path)? = item.action { return FS.resolvedOrSelf(path) } else { return nil }
+        }) : nil
         return items.enumerated().map { index, item in
             progress?(index, item, nil)
-            var outcome = skipAll.map { skip(item, $0) } ?? run(item, trigger: trigger, prunedRepos: &prunedRepos)
+            var outcome = skipAll.map { skip(item, $0) } ?? run(item, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
             if gate.isDryRun {
                 outcome.dryRun = true
                 if outcome.result == .done { outcome.reason = L("Dry run: \(outcome.reason)") }
@@ -214,10 +226,12 @@ final class Executor {
         ExecutionOutcome(item: item, result: .skipped, reason: reason)
     }
 
-    private func run(_ item: CleanItem, trigger: Trigger, prunedRepos: inout Set<String>) -> ExecutionOutcome {
+    private func run(_ item: CleanItem, trigger: Trigger, prunable: Set<String>?, prunedRepos: inout Set<String>) -> ExecutionOutcome {
         // §4.4 never as root
         if isRoot() { return skip(item, L("Refusing to run as root")) }
         guard let action = item.action else { return skip(item, L("No action")) }
+        // From the command line: a short list of categories and actions, safe items only.
+        if trigger == .cli, let why = CLICleanSelector.refusal(item, categories: policy.cliCategories) { return skip(item, why) }
         // Shutting a simulator down deletes nothing, so it is allowed on kept (Booted) rows; it has its
         // own, stricter path.
         if case .simctlShutdown(let udid) = action { return runShutdown(item, udid: udid, trigger: trigger) }
@@ -230,7 +244,7 @@ final class Executor {
         // §4.8 the user's files: trash only, a regular file directly in its folder. Never automatic,
         // except safe screenshots when their own switch put `.screenshots` in the auto policy (§9).
         if item.category.isUserFiles {
-            if trigger == .auto, item.category != .screenshots {
+            if trigger == .cli || (trigger == .auto && item.category != .screenshots) {
                 return skip(item, L("Your files are never cleaned automatically"))
             }
             if let why = userFileCheck(item, action) { return skip(item, why) }
@@ -273,13 +287,18 @@ final class Executor {
         if let why = staticCheck(action) { return skip(item, why) }
         if item.category.isUserFiles, let why = userFileCheck(item, action) { return skip(item, why) }
 
-        return perform(item, action, trigger: trigger, prunedRepos: &prunedRepos)
+        if trigger == .cli {
+            guard let inUse else { return skip(item, L("Could not check what is running")) }
+            if let why = inUse.reason(for: CLICleanSelector.touched(action)) { return skip(item, why) }
+        }
+
+        return perform(item, action, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
     }
 
     /// `simctl shutdown <udid>`: manual only, one simulator by UDID (never `all`), re-checked as still
     /// Booted right before. The tools using it are not killed; simctl stops the device and its apps.
     private func runShutdown(_ item: CleanItem, udid: String, trigger: Trigger) -> ExecutionOutcome {
-        if trigger == .auto { return skip(item, L("Auto clean never shuts down simulators")) }
+        if trigger != .manual { return skip(item, L("Auto clean never shuts down simulators")) }
         guard item.category == .simulators, UUID(uuidString: udid) != nil, udid.caseInsensitiveCompare(item.id) == .orderedSame else {
             return skip(item, L("Invalid simulator UDID"))
         }
@@ -302,7 +321,7 @@ final class Executor {
     /// listed, not running, with its runtime available and not used since the scan. Deletes the apps
     /// and data inside it; the device itself stays.
     private func runErase(_ item: CleanItem, udid: String, trigger: Trigger) -> ExecutionOutcome {
-        if trigger == .auto { return skip(item, L("Auto clean never erases simulators")) }
+        if trigger != .manual { return skip(item, L("Auto clean never erases simulators")) }
         guard item.category == .simulators, UUID(uuidString: udid) != nil, udid.caseInsensitiveCompare(item.id) == .orderedSame else {
             return skip(item, L("Invalid simulator UDID"))
         }
@@ -332,7 +351,7 @@ final class Executor {
         if current.action?.kind != scanned.action?.kind || !current.safety.isSelectable {
             return L("State changed since the scan: \(current.reason)")
         }
-        if trigger == .auto, current.safety != .safe {
+        if trigger != .manual, current.safety != .safe {
             return L("No longer safe")
         }
         if let now = current.lastUsed {
@@ -390,14 +409,16 @@ final class Executor {
     }
 
     /// Name of another unlocked worktree of `repo` that `git worktree prune` would remove but that we
-    /// would not prune on its own; nil when pruning only touches safe entries.
-    static func unsafePruneSibling(repo: String, except path: String, runner: CommandRunning) -> String? {
+    /// would not prune on its own; nil when pruning only touches safe entries. With `listed` (resolved
+    /// paths), an entry that is not in it stops the prune too.
+    static func unsafePruneSibling(repo: String, except path: String, listed: Set<String>? = nil, runner: CommandRunning) -> String? {
         let inspector = WorktreeInspector(runner: runner)
         let target = FS.resolvedOrSelf(path)
         for raw in inspector.listWorktrees(repo: repo)
         where !raw.locked && raw.path != path && FS.resolvedOrSelf(raw.path) != target {
             let presence = WorktreeInspector.presence(raw.path)
             guard raw.prunable || presence != .present else { continue }
+            if let listed, !listed.contains(FS.resolvedOrSelf(raw.path)) { return (raw.path as NSString).lastPathComponent }
             let info = inspector.inspect(repo: repo, raw: raw, main: "", now: Date().timeIntervalSince1970)
             if info.cleanItem(idleDays: 1).safety != .safe { return info.name }
         }
@@ -435,7 +456,8 @@ final class Executor {
         return dirs.sorted { ($0.split(separator: "/").count, $0) > ($1.split(separator: "/").count, $1) }
     }
 
-    private func perform(_ item: CleanItem, _ action: CleanAction, trigger: Trigger, prunedRepos: inout Set<String>) -> ExecutionOutcome {
+    private func perform(_ item: CleanItem, _ action: CleanAction, trigger: Trigger, prunable: Set<String>?,
+                         prunedRepos: inout Set<String>) -> ExecutionOutcome {
         func fail(_ why: String) -> ExecutionOutcome { ExecutionOutcome(item: item, result: .failed, reason: why) }
         func done(_ why: String) -> ExecutionOutcome { ExecutionOutcome(item: item, result: .done, reason: why) }
 
@@ -495,9 +517,10 @@ final class Executor {
         case .gitWorktreePrune(let repo, let path):
             // `git worktree prune` acts on the whole repo: refuse when it would also take another
             // worktree we would not prune on its own (drive not connected, detached HEAD).
-            if let other = Self.unsafePruneSibling(repo: repo, except: path, runner: runner) {
+            if let other = Self.unsafePruneSibling(repo: repo, except: path, listed: prunable, runner: runner) {
                 return ExecutionOutcome(item: item, result: .skipped,
-                                        reason: L("Pruning would also remove \(other), which is not safe to prune"))
+                                        reason: trigger == .cli ? L("Pruning would also remove \(other), which is not in this run")
+                                            : L("Pruning would also remove \(other), which is not safe to prune"))
             }
             let r = Shell.git(["worktree", "prune"], in: repo, runner: runner)
             guard r.code == 0 else { return fail(r.err.isEmpty ? "git worktree prune: exit \(r.code)" : r.err) }
@@ -534,7 +557,7 @@ extension Executor {
     /// signals through `kill`/`killpg` (no shell) or `docker stop` through the socket that listed it.
     fileprivate func runStop(_ item: CleanItem, _ action: CleanAction, trigger: Trigger) -> ExecutionOutcome {
         // Invariant 18: never automatic.
-        if trigger == .auto { return skip(item, L("Running processes are never stopped automatically")) }
+        if trigger != .manual { return skip(item, L("Running processes are never stopped automatically")) }
         guard item.category == .processes, action.isRunningAction else { return skip(item, L("Not a running process")) }
         // Invariant 21: processes are not under a fake HOME, so the dev build with real actions refuses.
         if gate.isConfined { return skip(item, L("The dev build never stops processes")) }

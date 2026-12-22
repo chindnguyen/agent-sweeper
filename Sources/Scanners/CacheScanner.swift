@@ -44,10 +44,11 @@ struct CacheScanner: Scanner {
 
     // MARK: Discovery
 
-    /// - Parameter environment: read for `PNPM_HOME`, `CARGO_HOME` and `HOMEBREW_CACHE`; a value is only
+    /// - Parameter environment: nil = `ctx.environment`. Read for `PNPM_HOME`, `CARGO_HOME` and `HOMEBREW_CACHE`; a value is only
     ///   used when it points inside `ctx.home` (so a fake HOME is never escaped).
     static func candidates(_ ctx: ScanContext,
-                           environment: [String: String] = ProcessInfo.processInfo.environment) -> [Candidate] {
+                           environment: [String: String]? = nil) -> [Candidate] {
+        let environment = environment ?? ctx.environment
         var out: [Candidate] = []
         func addPath(_ p: String, _ title: String, _ kind: Kind) {
             // A real folder only: never a symlink to somewhere else, never listed twice.

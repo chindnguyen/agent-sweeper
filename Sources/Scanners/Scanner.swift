@@ -20,6 +20,9 @@ struct ScanContext: @unchecked Sendable {
     var repoIndex: RepoIndex
     /// Settings of the "Your files" categories (SPEC §5.7, §5.8).
     var files = UserFileOptions()
+    /// Where tools keep their caches (`CARGO_HOME`, `GOPATH`…). A clean from the command line leaves it
+    /// empty: whoever runs the command sets its environment, and must not choose what is a cache.
+    var environment: [String: String] = ProcessInfo.processInfo.environment
 
     init(home: String, projectFolders: [String], idleDays: Int = 7, staleDays: Int = 30, now: Date = Date(),
          runner: CommandRunning = ProcessRunner(), runningApps: RunningAppsChecking = SystemRunningApps(),

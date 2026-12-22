@@ -11,7 +11,17 @@ struct CleanupRun: Identifiable, Equatable {
     /// Disk freed by the run: a stopped process's memory is not counted (SPEC §4 invariant 20).
     var bytes: Int64 { entries.filter { $0.result == .done && !$0.category.isRunning }.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) } }
     var doneCount: Int { entries.filter { $0.result == .done }.count }
-    var trigger: Trigger { entries.contains { $0.trigger == .auto } ? .auto : .manual }
+    var trigger: Trigger {
+        [Trigger.auto, .cli].first { t in entries.contains { $0.trigger == t } } ?? .manual
+    }
+
+    var triggerLabel: String {
+        switch trigger {
+        case .auto: return L("Auto")
+        case .manual: return L("Manual")
+        case .cli: return L("Command line")
+        }
+    }
 
     static func minute(of date: Date) -> Int { Int(date.timeIntervalSince1970 / 60) }
 
@@ -73,7 +83,7 @@ struct HistorySheet: View {
         return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Text(Fmt.dayTime(run.date)).font(Typo.sans(13, .semibold)).foregroundColor(p.text)
-                Text(run.trigger == .auto ? L("Auto") : L("Manual")).monoLabel()
+                Text(run.triggerLabel).monoLabel()
                     .foregroundColor(p.secondary)
                 Spacer()
                 Text(L("\(run.doneCount)/\(run.entries.count) done"))

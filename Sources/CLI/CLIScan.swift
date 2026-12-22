@@ -151,7 +151,7 @@ struct CLIHistoryOutput: Codable, Equatable {
         /// `done`, `skipped` or `failed`.
         var result: ExecutionResult
         var reason: String
-        /// `manual` or `auto`.
+        /// `manual`, `auto` or `cli`.
         var trigger: Trigger
         /// True: recorded by the development build, nothing changed on disk.
         var dryRun: Bool?
