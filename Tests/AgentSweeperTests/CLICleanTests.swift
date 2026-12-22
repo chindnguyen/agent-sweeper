@@ -18,6 +18,8 @@ final class CLICleanTests: XCTestCase {
 
     private struct FakeDetails: ProcessDetailsReading {
         var folders: [Int32: String]
+        var programs: [Int32: String] = [:]
+        func executablePath(_ pid: Int32) -> String? { programs[pid] }
         func startTime(_ pid: Int32) -> Date? { nil }
         func workingDirectory(_ pid: Int32) -> String? { folders[pid] }
     }
@@ -92,6 +94,11 @@ final class CLICleanTests: XCTestCase {
         XCTAssertNotNil(check([own, "20 1 zsh"], [10: "/", 20: "/w/tree/src"]).reason(for: ["/w/tree"]))
         XCTAssertNil(check([own, "20 1 zsh"], [10: "/", 20: "/w/tree2"]).reason(for: ["/w/tree"]))
         XCTAssertNotNil(check([own], [10: "/w/tree"]).reason(for: ["/w/tree"]), "the command itself runs in it")
+        // Started by name from PATH: only the program file tells where it runs from.
+        let runner = RecordingRunner()
+        runner.fake = { _ in ShellResult(out: own + "\n20 1 server --port 1", err: "", code: 0) }
+        XCTAssertEqual(ProcessInUseChecker(runner: runner, details: FakeDetails(folders: [10: "/"], programs: [20: path + "/bin/server"]), selfPID: 10)
+            .reason(for: [path]), "In use by server")
         // A read that does not even show ourselves is worth nothing.
         XCTAssertEqual(check([], [10: "/"]).reason(for: [path]), "Could not check what is running")
         XCTAssertEqual(check([own], [:]).reason(for: [path]), "Could not check what is running")
@@ -138,6 +145,30 @@ final class CLICleanTests: XCTestCase {
         XCTAssertEqual(WorktreeInspector().listWorktrees(repo: repo).count, 2)
         XCTAssertEqual(executor([.worktrees]).execute(items, trigger: .cli).map(\.result), [.done, .done])
         XCTAssertEqual(WorktreeInspector().listWorktrees(repo: repo).count, 0)
+    }
+
+    /// `git worktree list` does not show an entry with an empty `gitdir`, but prune removes it.
+    func testPruneIsRefusedForAnEntryGitDoesNotList() throws {
+        let git = GitFixture(env: env)
+        let (repo, worktree) = try git.repoWithWorktree()
+        let second = (worktree as NSString).deletingLastPathComponent + "/second"
+        try git.git(repo, "worktree", "add", "-q", "--detach", second)
+        try "".write(toFile: repo + "/.git/worktrees/second/gitdir", atomically: true, encoding: .utf8)
+        try FileManager.default.removeItem(atPath: worktree)
+        let item = try XCTUnwrap(WorktreeInspector().inspectOne(repo: repo, path: worktree)).cleanItem(idleDays: 0)
+        let out = executor([.worktrees]).execute([item], trigger: .cli)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertTrue(FS.exists(repo + "/.git/worktrees/second"))
+    }
+
+    func testLastCheckCanStillRefuse() throws {
+        let p = try env.mkdir(env.home + "/.npm/_cacache")
+        let ops = RecordingFileOps()
+        let ex = Executor(policy: ExecutorPolicy(home: env.home, cliCategories: [.caches]), rechecker: DefaultRechecker(idleDays: 0),
+                          runningApps: FakeRunningApps(), history: env.history, fileOps: ops, isRoot: { false },
+                          inUse: FakeInUse(), lastCheck: { _ in "Changed" })
+        XCTAssertEqual(ex.execute([env.pathItem(p)], trigger: .cli).first?.reason, "Changed")
+        XCTAssertTrue(ops.touched.isEmpty)
     }
 
     func testHistoryLinesFromTwoWritersAreAllKept() {

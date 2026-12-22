@@ -71,7 +71,11 @@ struct CLI {
             }
             return e.exit.rawValue
         } catch {
-            err("agent-sweeper: \(error.localizedDescription)")
+            if CLIParser.wantsJSON(args), let s = try? Self.json(CLIErrorOutput(error: .init(code: "failed", message: error.localizedDescription))) {
+                out(s)
+            } else {
+                err("agent-sweeper: \(CLIText.clean(error.localizedDescription))")
+            }
             return CLIExit.failed.rawValue
         }
     }

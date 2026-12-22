@@ -125,6 +125,38 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertFalse(FS.exists(npm))
     }
 
+    /// Another agent's list for the same folder, with other items: neither is guessed.
+    func testAListWithOtherItemsDoesNotTakeOverABareYes() throws {
+        _ = try code()
+        let late = env.home + "/Library/Caches/pip"
+        try env.write(late + "/x")
+        try age(late)
+        _ = try code()
+        XCTAssertEqual(run(["clean", "--yes"]).code, 4)
+        XCTAssertTrue(FS.exists(npm) && FS.exists(late))
+        _ = run(["clean", "caches"], ask: { _ in "n" })
+        XCTAssertTrue(run(["clean", "--yes"]).err.contains("no list"), "a no clears what was listed here")
+    }
+
+    /// No room for the list file: the list is still shown, without a command to run.
+    func testAListThatCannotBeSavedIsStillShown() throws {
+        try env.write(support.path + "/app.chind.AgentSweeper.dev/cli-lists", "in the way")
+        let o = try object(run(["clean", "caches", "--json"]).out)
+        XCTAssertEqual((o["items"] as? [Any])?.count, 2)
+        XCTAssertNil(o["code"])
+        XCTAssertNil(o["next"])
+        XCTAssertNotNil((o["problems"] as? [String: Any])?["list"])
+    }
+
+    func testEveryFolderOfAnItemIsShown() throws {
+        for d in ["registry/cache", "registry/src", "git/db"] {
+            try env.write(env.home + "/.cargo/" + d + "/x")
+            try age(env.home + "/.cargo/" + d)
+        }
+        let r = run(["clean", "caches"])
+        for d in ["registry/cache", "registry/src", "git/db"] { XCTAssertTrue(r.out.contains("~/.cargo/" + d), r.out) }
+    }
+
     func testANewListReplacesTheOldOneAndOldListsExpire() throws {
         let first = try code(), second = try code()
         XCTAssertEqual(run(["clean", "--yes", first]).code, 4)
@@ -170,6 +202,7 @@ final class CLICleanCommandTests: XCTestCase {
         let list = run(["clean", "caches"], real: false)
         XCTAssertTrue(list.out.contains("Dry run"), list.out)
         let r = run(["clean", "--yes"], real: false)
+        XCTAssertFalse(r.out.contains("Deleted for good"), r.out)
         XCTAssertTrue(r.out.hasPrefix("DRY RUN, nothing was deleted."), r.out)
         XCTAssertFalse(r.out.contains("CLEANED"))
         XCTAssertTrue(FS.exists(npm))
@@ -193,18 +226,25 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertFalse(r.out.contains("work-files"), r.out)
     }
 
-    func testIgnoredFilesOfAWorktreeAreShownAndWatched() throws {
+    func testFilesOutsideGitAreShownAndWatched() throws {
         let git = GitFixture(env: env)
         let (_, worktree) = try git.repoWithWorktree()
         let exclude = try git.git(worktree, "rev-parse", "--git-path", "info/exclude")
         try env.write(exclude.hasPrefix("/") ? exclude : worktree + "/" + exclude, ".env\nnode_modules/\n")
         try env.write(worktree + "/.env", "A=1")
         try env.write(worktree + "/node_modules/a/index.js")
-        let before = try XCTUnwrap(CLIIgnoredFiles.read(worktree, runner: ProcessRunner()))
+        let before = try XCTUnwrap(CLILooseFiles.read(worktree, runner: ProcessRunner()))
         XCTAssertEqual(before.names, [".env", "node_modules/"])
         try env.write(worktree + "/.env", "A=1\nB=2")
-        XCTAssertNotEqual(CLIIgnoredFiles.read(worktree, runner: ProcessRunner())?.digest, before.digest)
-        XCTAssertNil(CLIIgnoredFiles.read(env.outside, runner: ProcessRunner()), "not a repo: unknown, so not cleaned")
+        let edited = try XCTUnwrap(CLILooseFiles.read(worktree, runner: ProcessRunner()))
+        XCTAssertNotEqual(edited.digest, before.digest)
+        // Written in place, deep inside: the ignored folder's own date does not change.
+        let h = try XCTUnwrap(FileHandle(forWritingAtPath: worktree + "/node_modules/a/index.js"))
+        try h.write(contentsOf: Data("changed".utf8))
+        try h.close()
+        XCTAssertNotEqual(CLILooseFiles.read(worktree, runner: ProcessRunner())?.digest, edited.digest)
+        XCTAssertNil(CLILooseFiles.read(worktree, runner: ProcessRunner(), limit: 2), "too much to compare: left alone")
+        XCTAssertNil(CLILooseFiles.read(env.outside, runner: ProcessRunner()), "not a repo: unknown, so not cleaned")
     }
 
     func testStopKeepsTheRest() throws {
