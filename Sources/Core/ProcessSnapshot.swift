@@ -129,6 +129,12 @@ struct ProcessSnapshot {
 protocol ProcessDetailsReading {
     func startTime(_ pid: Int32) -> Date?
     func workingDirectory(_ pid: Int32) -> String?
+    /// The program file it runs; its command line may hold only a name found on `PATH`.
+    func executablePath(_ pid: Int32) -> String?
+}
+
+extension ProcessDetailsReading {
+    func executablePath(_ pid: Int32) -> String? { nil }
 }
 
 /// `proc_pidinfo` (no subprocess, no signal). Only works for the current user's processes, which are
@@ -150,6 +156,12 @@ struct DarwinProcessDetails: ProcessDetailsReading {
             return String(cString: base)
         }
         return path.isEmpty ? nil : path
+    }
+
+    func executablePath(_ pid: Int32) -> String? {
+        var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
+        guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
+        return String(cString: buffer)
     }
 }
 

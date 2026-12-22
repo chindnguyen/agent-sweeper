@@ -18,18 +18,18 @@ struct CLICleanList: Codable, Equatable {
         var paths: [String]
         var bytes: Int64?
         var lastUsed: Date?
-        /// Worktrees: files git ignores (`.env`, `node_modules/`), which go with it, and a digest of them.
-        var ignored: [String]?
-        var ignoredDigest: String?
+        /// Worktrees: files that are not in git (`.env`, `node_modules/`), which go with it, and a digest.
+        var loose: [String]?
+        var looseDigest: String?
 
         var toTrash: Bool { kind == .trash }
 
-        init?(_ i: CleanItem, ignored: CLIIgnoredFiles? = nil) {
+        init?(_ i: CleanItem, loose: CLILooseFiles? = nil) {
             guard let action = i.action else { return nil }
             id = i.id; category = i.category; title = i.title; path = i.path; reason = i.reason
             kind = action.kind; paths = CLICleanSelector.touched(action); bytes = i.bytes; lastUsed = i.lastUsed
-            self.ignored = ignored?.names
-            ignoredDigest = ignored?.digest
+            self.loose = loose?.names
+            looseDigest = loose?.digest
         }
 
         /// Why the item as it is now is not what was listed, or nil when it is.
@@ -64,25 +64,51 @@ struct CLICleanList: Codable, Equatable {
     func isValid(_ now: Date) -> Bool { now < expires && created <= now.addingTimeInterval(60) }
 }
 
-/// Files of a worktree that git ignores. `git worktree remove` deletes them without a word, so they are
-/// shown, and one that changed afterwards stops the removal.
-struct CLIIgnoredFiles: Equatable {
+/// Files of a worktree that are not in git: those it ignores, and the agent settings a worktree may still
+/// hold. Removing the worktree deletes them, so they are shown, and any change to them stops the removal.
+struct CLILooseFiles: Equatable {
     var names: [String]
     var digest: String
 
-    /// nil when git could not say.
-    static func read(_ worktree: String, runner: CommandRunning) -> CLIIgnoredFiles? {
+    /// Entries looked at in one worktree; past this it is left alone.
+    static let limit = 500_000
+
+    /// nil when git could not say, or there is too much to compare.
+    static func read(_ worktree: String, runner: CommandRunning, limit: Int = limit) -> CLILooseFiles? {
         let r = Shell.git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=traditional"], in: worktree, runner: runner)
         guard r.code == 0 else { return nil }
-        let names = r.out.split(separator: "\0").filter { $0.hasPrefix("!! ") }.map { String($0.dropFirst(3)) }.sorted()
-        let stamps = names.map { name -> String in
-            // A folder's own date: what changes deeper down (a build cache) is not looked at.
-            let a = try? FileManager.default.attributesOfItem(atPath: worktree + "/" + name)
-            let date = (a?[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-            return "\(name)\0\(date)\0\(name.hasSuffix("/") ? 0 : (a?[.size] as? Int64 ?? 0))"
+        let names = r.out.split(separator: "\0").filter { $0.hasPrefix("!! ") || $0.hasPrefix("?? ") }.map { String($0.dropFirst(3)) }.sorted()
+        var hash = SHA256(), left = limit
+        for name in names {
+            // git shows only the top of an ignored folder; what is inside counts too.
+            guard let stamp = stamp(worktree + "/" + name, left: &left) else { return nil }
+            hash.update(data: Data((name + "\0" + stamp + "\n").utf8))
         }
-        let digest = SHA256.hash(data: Data(stamps.joined(separator: "\n").utf8)).map { String(format: "%02x", $0) }.joined()
-        return CLIIgnoredFiles(names: names, digest: digest)
+        return CLILooseFiles(names: names, digest: hash.finalize().map { String(format: "%02x", $0) }.joined())
+    }
+
+    /// Count, total size and dates of everything at or below `path`; never follows a link.
+    private static func stamp(_ path: String, left: inout Int) -> String? {
+        guard let dup = strdup(path) else { return nil }
+        defer { free(dup) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [dup, nil]
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return nil }
+        defer { fts_close(fts) }
+        var count = 0, newest: Int64 = 0
+        var bytes: Int64 = 0, dates: Int64 = 0
+        while let e = fts_read(fts) {
+            let info = Int32(e.pointee.fts_info)
+            if info == FTS_DP { continue }
+            guard info != FTS_DNR, info != FTS_ERR, info != FTS_NS, let st = e.pointee.fts_statp?.pointee else { return nil }
+            left -= 1
+            guard left >= 0 else { return nil }
+            let time = Int64(st.st_mtimespec.tv_sec) &* 1_000_000_000 &+ Int64(st.st_mtimespec.tv_nsec)
+            count += 1
+            newest = max(newest, time)
+            dates = dates &+ time
+            bytes = bytes &+ Int64(st.st_size)
+        }
+        return "\(count) \(bytes) \(newest) \(dates)"
     }
 }
 
@@ -108,11 +134,19 @@ struct CLIListStore {
         }
     }
 
-    /// Replaces an older list made in the same folder for the same categories.
+    /// Replaces a list with the same items made in the same folder. One with other items stays: another
+    /// agent may have shown it, and a bare `--yes` must then ask which one is meant.
     func save(_ list: CLICleanList) throws {
-        for old in load(now: list.created) where old.directory == list.directory && Set(old.named) == Set(list.named) { remove(old.code) }
+        func content(_ l: CLICleanList) -> Set<String> { Set(l.items.map { "\($0.category.rawValue)|\($0.id)" }) }
+        for old in load(now: list.created) where old.directory == list.directory && Set(old.named) == Set(list.named)
+            && content(old) == content(list) { remove(old.code) }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         try JSONEncoder().encode(list).write(to: url(list.code), options: .atomic)
+    }
+
+    /// After a no, or a new look that found nothing: what was shown here before is off the table.
+    func removeAll(madeIn directory: String, now: Date) {
+        for l in load(now: now) where l.directory == directory { remove(l.code) }
     }
 
     func remove(_ code: String) {
@@ -160,13 +194,15 @@ struct CLICleanOutput: Codable, Equatable {
         var category: String
         var title: String
         var path: String
+        /// Every folder removed, when there is more than `path`.
+        var paths: [String]?
         /// `delete` (for good), `trash`, `gitWorktreeRemove` or `gitWorktreePrune` (both for good).
         var action: CleanAction.Kind?
         var bytes: Int64?
         var lastUsed: Date?
         var reason: String
-        /// Worktrees: files git ignores, deleted with it.
-        var ignoredFiles: [String]?
+        /// Worktrees: files that are not in git, deleted with it.
+        var looseFiles: [String]?
         /// After cleaning: `done`, `skipped` or `failed`, and why.
         var result: ExecutionResult?
         var detail: String?
@@ -187,14 +223,14 @@ struct CLICleanOutput: Codable, Equatable {
 
     var schemaVersion = 1
     var command = "clean"
-    /// False: only a list, nothing was deleted.
+    /// True after a real clean. False for a list and for a dry run: nothing was deleted.
     var applied: Bool
     /// The development build only records what it would do.
     var dryRun: Bool?
     var summary: Summary
     var items: [Item]
-    /// Safe items left out because something uses them right now.
-    var inUse: [Item]?
+    /// Safe items left out: something uses them right now, or that could not be checked.
+    var leftOut: [Item]?
     var sizes: CLIScanResult.Sizes?
     var problems: [String: String]?
     var code: String?
@@ -203,17 +239,18 @@ struct CLICleanOutput: Codable, Equatable {
     var next: String?
 
     /// A list.
-    init(_ list: CLICleanList, inUse: [Item], scan: CLIScanResult, saved: Bool, dryRun: Bool) {
+    init(_ list: CLICleanList, leftOut: [Item], scan: CLIScanResult, saved: Bool, dryRun: Bool) {
         applied = false
         self.dryRun = dryRun ? true : nil
         var s = Summary()
         for i in list.items { s.add(toTrash: i.toTrash, i.bytes ?? 0) }
         summary = s
         items = list.items.map {
-            Item(category: CLIParser.name($0.category), title: $0.title, path: $0.path, action: $0.kind, bytes: $0.bytes,
-                 lastUsed: $0.lastUsed, reason: $0.reason, ignoredFiles: $0.ignored?.isEmpty == false ? $0.ignored : nil)
+            Item(category: CLIParser.name($0.category), title: $0.title, path: $0.path, paths: $0.paths.count > 1 ? $0.paths : nil,
+                 action: $0.kind, bytes: $0.bytes, lastUsed: $0.lastUsed, reason: $0.reason,
+                 looseFiles: $0.loose?.isEmpty == false ? $0.loose : nil)
         }
-        self.inUse = inUse.isEmpty ? nil : inUse
+        self.leftOut = leftOut.isEmpty ? nil : leftOut
         sizes = scan.sizes
         problems = scan.problems.isEmpty ? nil : Dictionary(uniqueKeysWithValues: scan.problems.map { (CLIParser.name($0.key), $0.value) })
         if saved, !list.items.isEmpty {
@@ -225,7 +262,7 @@ struct CLICleanOutput: Codable, Equatable {
 
     /// A result: each listed item with its outcome.
     init(_ results: [(item: CLICleanList.Item, result: ExecutionResult, detail: String)], dryRun: Bool) {
-        applied = true
+        applied = !dryRun
         self.dryRun = dryRun ? true : nil
         var s = Summary()
         for r in results where r.result == .done { s.add(toTrash: r.item.toTrash, r.item.bytes ?? 0) }
@@ -249,8 +286,8 @@ extension CLIText {
     }
 
     private static func row(_ i: CLICleanOutput.Item, home: String, note: String) -> [String] {
-        ["  " + pad(bytes(i.bytes), 8, right: true) + "  " + clean(i.title) + (i.action == .trash ? "  (to Trash)" : ""),
-         "            " + clean(Fmt.abbreviate(i.path, home: home)), "            " + clean(note)]
+        ["  " + pad(bytes(i.bytes), 8, right: true) + "  " + clean(i.title) + (i.action == .trash ? "  (to Trash)" : "")
+        ] + (i.paths ?? [i.path]).map { "            " + clean(Fmt.abbreviate($0, home: home)) } + ["            " + clean(note)]
     }
 
     /// The whole list, always: nobody should say yes to something that was not shown.
@@ -265,8 +302,8 @@ extension CLIText {
                 out.append("\(c.uppercased()): \(items(list.count)), \(bytes(list.reduce(0) { $0 + ($1.bytes ?? 0) }))")
                 for i in list {
                     out += row(i, home: home, note: i.reason)
-                    if let f = i.ignoredFiles {
-                        out.append("            Also deletes files git ignores: " + clean(f.joined(separator: ", ")))
+                    if let f = i.looseFiles {
+                        out.append("            Also deletes files that are not in git: " + clean(f.joined(separator: ", ")))
                     }
                 }
                 out.append("")
@@ -277,9 +314,9 @@ extension CLIText {
             out.append("")
             out.append(o.dryRun == true ? "Dry run (development build): nothing will be deleted." : "Nothing has been deleted yet.")
         }
-        if let used = o.inUse {
-            out.append("Left out, in use right now:")
-            for i in used { out.append("  " + clean(i.title) + " (" + clean(i.reason) + ")") }
+        if let left = o.leftOut {
+            out.append("Left out, in use or could not be checked:")
+            for i in left { out.append("  " + clean(i.title) + " (" + clean(i.reason) + ")") }
         }
         for (c, why) in (o.problems ?? [:]).sorted(by: { $0.key < $1.key }) { out.append("Incomplete: \(c): \(clean(why))") }
         if !worktreesNamed { out.append("Git worktrees are not included. See them with: agent-sweeper clean worktrees") }
@@ -299,9 +336,9 @@ extension CLIText {
     static func cleanResult(_ o: CLICleanOutput, home: String) -> String {
         let s = o.summary
         var out = [(o.dryRun == true ? "DRY RUN, nothing was deleted. Would clean: " : "CLEANED: ") + "\(items(s.count)), \(bytes(s.bytes))"]
-        if s.count > 0 {
+        if s.count > 0, o.dryRun != true {
             out += summary(s)
-            if s.trash.count > 0, o.dryRun != true { out.append("  Space in the Trash is free once you empty it.") }
+            if s.trash.count > 0 { out.append("  Space in the Trash is free once you empty it.") }
         }
         for (result, title) in [(ExecutionResult.failed, "FAILED"), (ExecutionResult.skipped, "SKIPPED")] {
             let list = o.items.filter { $0.result == result }
@@ -327,7 +364,8 @@ final class CLIStop: @unchecked Sendable {
 
     func listen() {
         for s in [SIGINT, SIGTERM, SIGHUP] {
-            signal(s, SIG_IGN)
+            // A handler, not SIG_IGN: git and ps would inherit that and could no longer be stopped.
+            signal(s) { _ in }
             let source = DispatchSource.makeSignalSource(signal: s, queue: .global())
             source.setEventHandler { [weak self] in self?.stop() }
             source.resume()
@@ -359,38 +397,46 @@ extension CLI {
         let scan = scanForClean(cats, sizes: true, deadline: deadline)
         // Read once for the whole list; each item is checked again right before it is cleaned.
         let using = inUse.snapshot()
-        var used: [CLICleanOutput.Item] = []
-        let found = CLICleanSelector.select(scan.items, categories: Set(cats)).compactMap { i -> CLICleanList.Item? in
-            guard let action = i.action else { return nil }
-            var why = using.reason(for: CLICleanSelector.touched(action))
-            var ignored: CLIIgnoredFiles?
-            if why == nil, case .gitWorktreeRemove(_, let path, _) = action {
-                ignored = CLIIgnoredFiles.read(path, runner: runner)
-                if ignored == nil { why = "Could not read the files git ignores" }
-            }
-            if let why {
-                used.append(.init(category: CLIParser.name(i.category), title: i.title, path: i.path, action: action.kind,
-                                  bytes: i.bytes, lastUsed: i.lastUsed, reason: why))
-                return nil
-            }
-            return CLICleanList.Item(i, ignored: ignored)
+        let latest = deadline.map { $0.addingTimeInterval(15) }
+        let checked = Parallel.map(CLICleanSelector.select(scan.items, categories: Set(cats))) { i -> (CleanItem, CLILooseFiles?, String?) in
+            guard let action = i.action else { return (i, nil, "No action") }
+            if let why = using.reason(for: CLICleanSelector.touched(action)) { return (i, nil, why) }
+            guard case .gitWorktreeRemove(_, let path, _) = action else { return (i, nil, nil) }
+            if let latest, Date() > latest { return (i, nil, "Not checked in time") }
+            let loose = CLILooseFiles.read(path, runner: runner)
+            return (i, loose, loose == nil ? "Could not check the files that are not in git" : nil)
         }
+        let left = checked.compactMap { i, _, why in
+            why.map { CLICleanOutput.Item(category: CLIParser.name(i.category), title: i.title, path: i.path, action: i.action?.kind,
+                                          bytes: i.bytes, lastUsed: i.lastUsed, reason: $0) }
+        }
+        let found = checked.compactMap { i, loose, why in why == nil ? CLICleanList.Item(i, loose: loose) : nil }
         let order = Dictionary(uniqueKeysWithValues: CLIParser.categoryNames.enumerated().map { ($1.category, $0) })
         let items = found.sorted { a, b in
             let x = order[a.category] ?? 0, y = order[b.category] ?? 0
-            return x != y ? x < y : (a.bytes ?? -1) != (b.bytes ?? -1) ? (a.bytes ?? -1) > (b.bytes ?? -1) : a.path < b.path
+            return x != y ? x < y : a.bytes != b.bytes ? (a.bytes ?? -1) > (b.bytes ?? -1) : a.path < b.path
         }
         let now = Date()
         let list = CLICleanList(code: lists.newCode(now: now), created: now, directory: directory, named: o.categories,
                                 categories: cats, items: items)
         let asks = ask != nil && !o.json
-        if !asks, !items.isEmpty { try lists.save(list) }
-        let output = CLICleanOutput(list, inUse: used, scan: scan, saved: !asks, dryRun: environment.actionGate.isDryRun)
+        var saved = false, saveProblem: String?
+        if items.isEmpty {
+            lists.removeAll(madeIn: directory, now: now)
+        } else if !asks {
+            // A full disk is when this is needed most: show the list even if it cannot be kept.
+            do { try lists.save(list); saved = true } catch {
+                saveProblem = "Could not be saved for --yes (\(error.localizedDescription)). Run clean in a terminal instead."
+            }
+        }
+        var output = CLICleanOutput(list, leftOut: left, scan: scan, saved: saved, dryRun: environment.actionGate.isDryRun)
+        if let saveProblem { output.problems = (output.problems ?? [:]).merging(["list": saveProblem]) { a, _ in a } }
         out(o.json ? try Self.json(output) : CLIText.cleanList(output, worktreesNamed: cats.contains(.worktrees), home: environment.home))
         guard asks, let ask, !items.isEmpty else { return .ok }
 
         let answer = ask(CLIText.question(output))
         guard ["y", "Y"].contains(answer?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""), list.isValid(Date()) else {
+            lists.removeAll(madeIn: directory, now: Date())
             out("Nothing was deleted.")
             return .ok
         }
@@ -432,27 +478,33 @@ extension CLI {
         defer { if handlesSignals { stop.finish() } }
         let cats = list.categories.filter { CLICleanSelector.actions[$0] != nil && settings.enabledCategories.contains($0) }
         progress("Checking the list again…")
-        let scan = scanForClean(cats, sizes: false, deadline: timeLimit.map { Date().addingTimeInterval($0) })
+        // Lets AppKit catch up on apps opened or closed while the question waited.
+        RunLoop.current.run(until: Date().addingTimeInterval(0.05))
+        let scan = scanForClean(cats, sizes: false, deadline: timeLimit.map { Date().addingTimeInterval($0) }, stopped: { stop.isStopped })
         let current = Dictionary(CLICleanSelector.select(scan.items, categories: Set(cats)).map { ("\($0.category.rawValue)|\($0.id)", $0) },
                                  uniquingKeysWith: { a, _ in a })
         var ready: [CleanItem] = []
         var refused: [Int: String] = [:]
         for (n, listed) in list.items.enumerated() {
+            if stop.isStopped { refused[n] = "Stopped before this item"; continue }
             guard var now = current["\(listed.category.rawValue)|\(listed.id)"] else {
                 refused[n] = scan.problems[listed.category] ?? "No longer safe to clean, or already gone"
                 continue
             }
             if let why = listed.difference(now) { refused[n] = why; continue }
-            if case .gitWorktreeRemove(_, let path, _)? = now.action,
-               CLIIgnoredFiles.read(path, runner: runner)?.digest != listed.ignoredDigest {
-                refused[n] = "Files git ignores changed since it was listed"
-                continue
-            }
             now.bytes = listed.bytes   // measured for the list; not measured again
             ready.append(now)
         }
 
-        let executor = makeExecutor(categories: Set(cats))
+        let digests = Dictionary(list.items.map { ($0.id, $0.looseDigest) }, uniquingKeysWith: { a, _ in a })
+        // Right before each removal, not once for all: the items before it may take minutes.
+        let executor = makeExecutor(categories: Set(cats)) { [runner] item in
+            guard case .gitWorktreeRemove(_, let path, _)? = item.action else { return nil }
+            guard let listed = digests[item.id] ?? nil, CLILooseFiles.read(path, runner: runner)?.digest == listed else {
+                return "Files that are not in git changed since it was listed"
+            }
+            return nil
+        }
         // One history line per item, those refused here too.
         for (n, why) in refused.sorted(by: { $0.key < $1.key }) {
             _ = executor.execute([list.items[n].skipped], trigger: .cli, skipAll: why)
@@ -470,12 +522,12 @@ extension CLI {
         return (output.summary.failed ?? 0) > 0 ? .failed : .ok
     }
 
-    private func scanForClean(_ cats: [Category], sizes: Bool, deadline: Date?) -> CLIScanResult {
+    private func scanForClean(_ cats: [Category], sizes: Bool, deadline: Date?, stopped: () -> Bool = { false }) -> CLIScanResult {
         var engine = ScanEngine(categories: Set(cats))
         engine.measureSizes = sizes
         engine.sizeQoS = .utility
         if sizes { engine.walks = walkCache }
-        var r = CLIScanner.collect(cleanContext(), engine: engine, deadline: deadline)
+        var r = CLIScanner.collect(cleanContext(), engine: engine, deadline: deadline, stopped: stopped)
         addFolderProblems(&r, cats)
         return r
     }
@@ -486,7 +538,7 @@ extension CLI {
         return { var c = base(); c.environment = [:]; return c }
     }
 
-    private func makeExecutor(categories: Set<Category>) -> Executor {
+    private func makeExecutor(categories: Set<Category>, lastCheck: @escaping (CleanItem) -> String?) -> Executor {
         let rechecker = DefaultRechecker(idleDays: settings.worktreeIdleDays, mergedIdleDays: settings.worktreeMergedIdleDays, runner: runner)
         let make = cleanContext()
         // One context for the run: building it walks the project folders.
@@ -500,6 +552,6 @@ extension CLI {
         return Executor(policy: ExecutorPolicy(home: environment.home, projectFolders: settings.projectFolders.map(\.path),
                                                autoCleanCategories: [], cliCategories: categories),
                         rechecker: rechecker, runningApps: runningApps, history: environment.historyStore, runner: runner,
-                        fileOps: fileOps, environment: environment, inUse: inUse)
+                        fileOps: fileOps, environment: environment, inUse: inUse, lastCheck: lastCheck)
     }
 }

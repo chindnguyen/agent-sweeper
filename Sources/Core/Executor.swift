@@ -141,6 +141,8 @@ final class Executor {
     let docker: DockerControlling?
     /// Command-line runs: what is in use right now. nil = such a run is refused.
     let inUse: InUseChecking?
+    /// Command-line runs: a last look at the item right before acting; a reason skips it.
+    let lastCheck: ((CleanItem) -> String?)?
     /// How long `processTerminate` waits for the process to end before "Still running".
     let stopWait: TimeInterval
 
@@ -159,11 +161,13 @@ final class Executor {
          processes: ProcessRechecking? = nil,
          docker: DockerControlling? = nil,
          inUse: InUseChecking? = nil,
+         lastCheck: ((CleanItem) -> String?)? = nil,
          stopWait: TimeInterval = 10) {
         self.environment = environment
         self.processes = processes
         self.docker = docker
         self.inUse = inUse
+        self.lastCheck = lastCheck
         self.stopWait = stopWait
         self.gate = environment.actionGate
         var policy = policy
@@ -208,7 +212,10 @@ final class Executor {
         }) : nil
         return items.enumerated().map { index, item in
             progress?(index, item, nil)
-            var outcome = (skipAll ?? stop?()).map { skip(item, $0) } ?? run(item, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
+            // Gone with the first prune of its repo: say so, even when the run is stopped.
+            var alreadyPruned = false
+            if case .gitWorktreePrune(let repo, _)? = item.action { alreadyPruned = prunedRepos.contains(FS.resolvedOrSelf(repo)) }
+            var outcome = (skipAll ?? (alreadyPruned ? nil : stop?())).map { skip(item, $0) } ?? run(item, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
             if gate.isDryRun {
                 outcome.dryRun = true
                 if outcome.result == .done { outcome.reason = L("Dry run: \(outcome.reason)") }
@@ -291,6 +298,7 @@ final class Executor {
         if trigger == .cli {
             guard let inUse else { return skip(item, L("Could not check what is running")) }
             if let why = inUse.reason(for: CLICleanSelector.touched(action)) { return skip(item, why) }
+            if let why = lastCheck?(item) { return skip(item, why) }
         }
 
         return perform(item, action, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
@@ -426,6 +434,27 @@ final class Executor {
         return nil
     }
 
+    /// First entry `git worktree prune` says it would remove that is not in `listed` (resolved paths).
+    /// Asked of git itself: `git worktree list` leaves out entries whose `gitdir` file is damaged, and
+    /// prune removes those too. Not knowing counts as unlisted.
+    static func unlistedPrune(repo: String, listed: Set<String>, runner: CommandRunning) -> String? {
+        let dry = Shell.git(["worktree", "prune", "-n", "-v"], in: repo, runner: runner)
+        let common = Shell.git(["rev-parse", "--git-common-dir"], in: repo, runner: runner)
+        guard dry.code == 0, common.code == 0, !common.out.isEmpty else { return (repo as NSString).lastPathComponent }
+        let gitDir = common.out.hasPrefix("/") ? common.out : repo + "/" + common.out
+        // "Removing worktrees/<id>: <why>", in git's language, on stdout or stderr by version.
+        for line in Shell.lines(dry.out) + Shell.lines(dry.err) {
+            guard let start = line.range(of: "worktrees/") else { return line }
+            let rest = line[start.upperBound...]
+            guard let end = rest.range(of: ": ") else { return line }
+            let id = String(rest[..<end.lowerBound])
+            guard let file = try? String(contentsOfFile: gitDir + "/worktrees/" + id + "/gitdir", encoding: .utf8) else { return id }
+            let dotGit = file.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard dotGit.hasPrefix("/"), listed.contains(FS.resolvedOrSelf((dotGit as NSString).deletingLastPathComponent)) else { return id }
+        }
+        return nil
+    }
+
     /// Folders of a worktree that may hold only agent files: every parent folder of a noise file, the
     /// folders agents write into (`.claude`), and every untracked folder git lists that is not the
     /// user's (relative paths). Only those left empty are ever removed.
@@ -522,6 +551,10 @@ final class Executor {
                 return ExecutionOutcome(item: item, result: .skipped,
                                         reason: trigger == .cli ? L("Pruning would also remove \(other), which is not in this run")
                                             : L("Pruning would also remove \(other), which is not safe to prune"))
+            }
+            if let prunable, let other = Self.unlistedPrune(repo: repo, listed: prunable, runner: runner) {
+                return ExecutionOutcome(item: item, result: .skipped,
+                                        reason: L("Pruning would also remove \(other), which is not in this run"))
             }
             let r = Shell.git(["worktree", "prune"], in: repo, runner: runner)
             guard r.code == 0 else { return fail(r.err.isEmpty ? "git worktree prune: exit \(r.code)" : r.err) }

@@ -47,7 +47,8 @@ enum CLIScanner {
 
     /// Scans until done or `deadline` (nil = as long as it takes): then returns what there is, with a
     /// problem for each category whose list did not arrive. `context` runs git, so it counts too.
-    static func collect(_ context: @escaping @Sendable () -> ScanContext, engine: ScanEngine, deadline: Date?) -> CLIScanResult {
+    static func collect(_ context: @escaping @Sendable () -> ScanContext, engine: ScanEngine, deadline: Date?,
+                        stopped: () -> Bool = { false }) -> CLIScanResult {
         final class Box: @unchecked Sendable {
             let lock = NSLock()
             var items: [Category: [CleanItem]] = [:]
@@ -78,11 +79,12 @@ enum CLIScanner {
             for await e in running.events(context()) { box.apply(e) }
             box.done.signal()
         }
-        var complete = true
-        if let deadline {
-            complete = box.done.wait(timeout: .now() + max(0, deadline.timeIntervalSinceNow)) == .success
-        } else {
-            box.done.wait()
+        // In short steps, so Ctrl-C (`stopped`) does not wait for the whole scan.
+        var complete = false
+        while true {
+            let left = min(0.2, max(0, deadline?.timeIntervalSinceNow ?? 0.2))
+            complete = box.done.wait(timeout: .now() + left) == .success
+            if complete || left == 0 || stopped() { break }
         }
         box.lock.lock(); defer { box.lock.unlock() }
         // Walks that finished are not done again next time.

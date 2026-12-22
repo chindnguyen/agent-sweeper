@@ -53,7 +53,8 @@ extension InUseChecking {
 }
 
 /// Reads every process: a command line that names the path (an MCP server started by `npx` runs from
-/// its cache folder), or a working folder inside it (a shell or an agent in a worktree).
+/// its cache folder), a program file inside it, or a working folder inside it (a shell or an agent in a
+/// worktree).
 struct ProcessInUseChecker: InUseChecking {
     var runner: CommandRunning = ProcessRunner(timeout: 10)
     var details: ProcessDetailsReading = DarwinProcessDetails()
@@ -70,10 +71,12 @@ struct ProcessInUseChecker: InUseChecking {
         return Snapshot(rows: entries.values.sorted { $0.pid < $1.pid }.map { e in
             // Our own command line holds no paths; our working folder counts: the caller's shell is in it.
             Row(name: ProcessTable.executableName(e.args), args: e.pid == selfPID ? "" : e.args,
-                folders: details.workingDirectory(e.pid).map { [$0, FS.resolvedOrSelf($0)] } ?? [])
+                folders: [details.workingDirectory(e.pid), details.executablePath(e.pid)].compactMap { $0 }
+                    .flatMap { [$0, FS.resolvedOrSelf($0)] })
         })
     }
 
+    /// `folders`: its working folder and its program file.
     struct Row { var name: String; var args: String; var folders: [String] }
 
     struct Snapshot: InUseChecking {
