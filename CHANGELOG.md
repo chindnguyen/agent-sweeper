@@ -6,11 +6,19 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-23
+
+Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
+
 ### Added
 
 - Command line: `agent-sweeper scan` shows what can be cleaned and `agent-sweeper history` the latest cleanups, as text or `--json` for scripts and coding agents. Neither deletes anything.
 - Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans exactly that list.
 - Command line: `agent-sweeper skill` prints a skill for Claude Code, Codex and other coding agents. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
+
+### Changed
+
+- The app, automatic cleaning and the command line never clean at the same time: an automatic clean that finds another one running is dropped and tried again at a later disk check.
 
 ### Fixed
 
@@ -114,7 +122,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...HEAD
+[1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.0.1...v1.1.0
