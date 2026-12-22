@@ -168,11 +168,13 @@ final class GostashIdeasTests: ScannerTestCase {
         XCTAssertEqual(outer, .some(nil))
         XCTAssertEqual(ProcessLock.tryRun(at: url) { 2 }, 2, "free again once released")
 
-        _ = ProcessLock.tryRun(at: url) {
-            XCTAssertThrowsError(try ProcessLock.runExclusively(at: url) { XCTFail("ran without the lock") }) {
-                XCTAssertEqual($0 as? ProcessLock.Failure, .busy)
-            }
+        let refused: Error?? = ProcessLock.tryRun(at: url) { () -> Error? in
+            do {
+                try ProcessLock.runExclusively(at: url) { XCTFail("ran without the lock") }
+                return nil
+            } catch { return error }
         }
+        XCTAssertEqual((refused ?? nil) as? ProcessLock.Failure, .busy)
         XCTAssertEqual(try ProcessLock.runExclusively(at: url) { 3 }, 3)
         // No lock file possible: refused, never run anyway.
         let blocked = URL(fileURLWithPath: "/dev/null/x.lock")
