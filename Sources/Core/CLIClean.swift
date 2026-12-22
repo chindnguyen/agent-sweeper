@@ -47,7 +47,8 @@ protocol InUseChecking {
 }
 
 /// Reads every process: a command line that names the path (an MCP server started by `npx` runs from
-/// its cache folder), or a working folder inside it (a shell or an agent in a worktree).
+/// its cache folder), a program file inside it, or a working folder inside it (a shell or an agent in a
+/// worktree).
 struct ProcessInUseChecker: InUseChecking {
     var runner: CommandRunning = ProcessRunner(timeout: 10)
     var details: ProcessDetailsReading = DarwinProcessDetails()
@@ -63,9 +64,9 @@ struct ProcessInUseChecker: InUseChecking {
         for e in entries.values.sorted(by: { $0.pid < $1.pid }) {
             let named = e.pid != selfPID && wanted.contains { Self.names($0, in: e.args) }
             // The caller's own shell counts too: its folder must not vanish under it.
-            let inside = details.workingDirectory(e.pid).map { cwd in
-                wanted.contains { WalkCache.within(cwd, $0) || WalkCache.within(FS.resolvedOrSelf(cwd), $0) }
-            } ?? false
+            let inside = [details.workingDirectory(e.pid), details.executablePath(e.pid)].compactMap { $0 }.contains { used in
+                wanted.contains { WalkCache.within(used, $0) || WalkCache.within(FS.resolvedOrSelf(used), $0) }
+            }
             if named || inside { return L("In use by \(ProcessTable.executableName(e.args))") }
         }
         return nil
