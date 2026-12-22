@@ -24,7 +24,7 @@ Deletes nothing. `summary` has the totals per category, `items` the largest that
    ```
 
    It covers caches, Xcode build folders and sessions. Git worktrees are only listed when named: `agent-sweeper clean worktrees --json`.
-2. Show the user the items and the totals from `summary`: what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `looseFiles`: files that are not in git, such as `.env`, are deleted with them. Mention `leftOut`: items in use, or that could not be checked. If `problems` is there, say what is incomplete.
+2. Show the user the items and the totals from `summary`. With many items, show the totals per category and the largest items (add sessions up by `project`), say how many more there are, and that `agent-sweeper clean --all` lists them all; always show every worktree. Say what is deleted for good (`delete`) and what goes to the Trash (`trash`). For worktrees, also show `looseFiles`: files that are not in git, such as `.env`, are deleted with them. Mention `leftOut`: items in use, or that could not be checked. If `problems` is there, say what is incomplete.
 3. Ask whether to clean this list, and wait for a clear yes.
 4. Run the command in `next`, with `--json` added. It cleans exactly that list. Without `next` there is nothing to run: say why.
 
