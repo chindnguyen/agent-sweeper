@@ -228,6 +228,26 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertTrue(FS.exists(npm))
     }
 
+    /// Looking at other categories does not throw away a list somebody is still reading.
+    func testAnEmptyLookElsewhereKeepsTheList() throws {
+        let list = try code()
+        XCTAssertEqual(run(["clean", "build", "--json"]).code, 0)
+        XCTAssertEqual(run(["clean", "build"], ask: { _ in "n" }).code, 0)
+        XCTAssertEqual(run(["clean", "--yes", list]).code, 0)
+        XCTAssertFalse(FS.exists(npm))
+    }
+
+    /// A fake HOME never shows the projects chosen in Settings that lie outside it.
+    func testFakeHomeIgnoresRealProjectFolders() throws {
+        let settings = AppSettings(defaults: defaults)
+        settings.projectFolders = [ProjectFolder(path: env.base + "/real-projects", source: .manual)]
+        try env.mkdir(env.base + "/real-projects")
+        XCTAssertTrue(run(["scan", "worktrees"]).out.contains("No project folder is set"))
+        try env.mkdir(env.home + "/Developer")
+        XCTAssertFalse(run(["scan", "worktrees"]).out.contains("real-projects"))
+        settings.projectFolders = []
+    }
+
     func testAnItemUsedSinceTheListIsSkipped() throws {
         let list = try code()
         try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-86_400)], ofItemAtPath: npm + "/content")

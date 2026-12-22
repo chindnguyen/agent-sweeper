@@ -9,7 +9,7 @@ Agent Sweeper is a macOS app, with a main window and a menu bar item, that finds
 
 It also lists what agents left running and holding RAM or CPU: agent sessions and tasks, MCP servers, dev servers, Docker stacks and booted simulators. You stop them yourself, after a confirmation (booted simulators are shut down from the Simulators page); nothing on disk is deleted.
 
-It never cleans anything on its own unless you turn that on, and every item it lists says why.
+It never cleans anything on its own unless you turn that on, and every item it lists says why. There is also a [command](./command-line) for Terminal and coding agents.
 
 ## How it works
 

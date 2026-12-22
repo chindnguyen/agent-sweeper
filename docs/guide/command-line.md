@@ -1,6 +1,6 @@
 ---
 title: Command line
-description: See from Terminal what can be cleaned, for you or for a coding agent.
+description: See and clean what is safe to clean from Terminal, yourself or through a coding agent.
 ---
 
 # Command line
@@ -55,14 +55,15 @@ Without a terminal, as when a coding agent runs it, it prints the list and stops
 agent-sweeper clean --yes 7f3a
 ```
 
-- A list can be used once, for 15 minutes. The code can be left out when only one list is waiting from the current folder.
+- A list can be used once, for 15 minutes. Running the same `clean` again in that folder, or answering no to it, replaces it. The code can be left out when only one list is waiting from the current folder.
 - Each item is checked again first. One that changed, was used or is no longer safe is skipped, and nothing that was not on the list is touched.
-- Only **safe** items are cleaned, under the same rules as in the app, and only in categories turned on in Settings. Anything a running program uses is left alone.
-- Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files that are not in git (such as `.env`), because they go with it; build folders such as `node_modules` are only counted, unless you add `--all`. Its branch is kept.
+- Only **safe** items are cleaned, under the same rules as in the app, and only in categories turned on in Settings. Anything a running program runs from, works in or names on its command line is left alone.
+- Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files and folders that are not in git (such as `.env`), because they go with it; build folders such as `node_modules` are only counted, unless you add `--all`. Its branch is kept.
 - Simulators, agent data, installers, screenshots and running processes can only be cleaned in the app.
+- Without a terminal the list also stops after 75 seconds, as a scan does. What could not be measured or checked by then is marked or left out.
 - Pressing Control-C stops after the current item and prints what was done.
 
-Add `--json` for JSON, with the same steps: the list has every item, a `code` and the `next` command, the result has one `result` per item (`done`, `skipped` or `failed`).
+Add `--json` for JSON. It never asks, even in a terminal: the list has every item, a `code` and the `next` command, the result has one `result` per item (`done`, `skipped` or `failed`).
 
 ## History
 

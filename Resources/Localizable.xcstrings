@@ -3734,13 +3734,13 @@
         }
       }
     },
-    "Another copy of Agent Sweeper is cleaning": {
+    "Another clean is running": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Một bản Agent Sweeper khác đang dọn"
+            "value": "Đang có một lần dọn khác chạy"
           }
         }
       }
@@ -14504,6 +14504,23 @@
           "stringUnit": {
             "state": "translated",
             "value": "không có"
+          }
+        }
+      }
+    },
+    "contains worktree %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "contains worktree %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "có worktree %@ bên trong"
           }
         }
       }
