@@ -11,6 +11,7 @@ enum CLIText {
                                         lists, and prints the command that cleans that list.
       agent-sweeper clean --yes [code]  Clean the list just shown, without asking.
       agent-sweeper history             The latest cleanups.
+      agent-sweeper skill               Print a skill that teaches coding agents to use this command.
       agent-sweeper --version
       agent-sweeper help
 

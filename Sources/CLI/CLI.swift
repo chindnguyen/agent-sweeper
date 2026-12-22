@@ -14,6 +14,8 @@ struct CLI {
     var runningApps: RunningAppsChecking = SystemRunningApps()
     var fileOps: FileOperating = SystemFileOps()
     var inUse: InUseChecking = ProcessInUseChecker()
+    /// `SKILL.md` from the app: how a coding agent should use this command.
+    var skill: () -> String? = { Bundle.main.url(forResource: "SKILL", withExtension: "md").flatMap { try? String(contentsOf: $0, encoding: .utf8) } }
     /// Where the command runs.
     var directory = FileManager.default.currentDirectoryPath
     /// Asks in a terminal and returns the answer; nil = nobody to ask, so `clean` only lists.
@@ -57,6 +59,9 @@ struct CLI {
             switch try CLIParser.parse(args) {
             case .help: out(CLIText.help)
             case .version: out("agent-sweeper \(version)\(environment.isDev ? " (dev build)" : "")")
+            case .skill:
+                guard let text = skill() else { throw CLIError(exit: .failed, code: "no_skill", message: "the skill is missing from the app") }
+                out(text.trimmingCharacters(in: .newlines))
             case .scan(let o): try scan(o)
             case .history(let o): try history(o)
             case .clean(let o): code = try clean(o)

@@ -49,6 +49,7 @@ enum CLICommand: Equatable {
     }
     case help
     case version
+    case skill
     case scan(Scan)
     case history(History)
     case clean(Clean)
@@ -77,6 +78,9 @@ enum CLIParser {
         case "--version", "version":
             if let extra = rest.first { throw CLIError.usage("unexpected argument: \(extra)") }
             return .version
+        case "skill":
+            if let extra = rest.first { throw unexpected(extra) }
+            return .skill
         case "scan":
             var o = CLICommand.Scan()
             for a in rest {

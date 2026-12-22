@@ -100,6 +100,7 @@ sudo mkdir -p /usr/local/bin
 sudo ln -s "/Applications/Agent Sweeper.app/Contents/Resources/agent-sweeper" /usr/local/bin/agent-sweeper
 agent-sweeper scan            # what is there; --json for scripts and coding agents
 agent-sweeper clean           # lists what is safe to clean, then asks
+agent-sweeper skill           # a skill that teaches coding agents to use it
 agent-sweeper history         # the latest cleanups
 ```
 

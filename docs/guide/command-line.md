@@ -71,6 +71,24 @@ agent-sweeper history
 
 Lists the latest 20 items cleaned, newest first, with what was done, skipped or failed. `--all` lists every one and `--json` prints JSON.
 
+## Use it from a coding agent
+
+`agent-sweeper skill` prints a skill (`SKILL.md`) that teaches a coding agent to list first, show you the list and ask before it cleans. Save it where your agent looks for skills. For Claude Code:
+
+```bash
+mkdir -p ~/.claude/skills/agent-sweeper
+agent-sweeper skill > ~/.claude/skills/agent-sweeper/SKILL.md
+```
+
+For Codex and other agents that read `~/.agents/skills`:
+
+```bash
+mkdir -p ~/.agents/skills/agent-sweeper
+agent-sweeper skill > ~/.agents/skills/agent-sweeper/SKILL.md
+```
+
+Then ask your agent to free up disk space. The skill tells the agent to ask you first, but the command cannot check that it did: an agent that may run commands on its own can also run `clean --yes`.
+
 ## Exit codes
 
 | Code | Meaning |

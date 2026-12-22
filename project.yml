@@ -34,6 +34,8 @@ targets:
       # The `agent-sweeper` command, in Contents/Resources (no extension: XcodeGen needs the phase).
       - path: cli/agent-sweeper
         buildPhase: resources
+      - path: cli/SKILL.md   # printed by `agent-sweeper skill`
+        buildPhase: resources
     info:
       path: Info.plist
       properties:

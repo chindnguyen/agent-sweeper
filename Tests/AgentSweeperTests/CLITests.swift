@@ -114,6 +114,23 @@ final class CLITests: XCTestCase {
         XCTAssertTrue(run(["--version"]).out.contains("9.9.9"))
     }
 
+    /// The skill names only commands and options that exist, and follows the SKILL.md format.
+    func testSkillMatchesTheCommand() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
+        let text = try String(contentsOf: root.appendingPathComponent("cli/SKILL.md"), encoding: .utf8)
+        XCTAssertTrue(text.hasPrefix("---\nname: agent-sweeper\ndescription: "))
+        let description = try XCTUnwrap(text.components(separatedBy: "\n").first { $0.hasPrefix("description: ") })
+        XCTAssertLessThanOrEqual(description.count - "description: ".count, 1024)
+        let commands = text.components(separatedBy: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("agent-sweeper ") }
+        XCTAssertGreaterThanOrEqual(commands.count, 3)
+        for c in commands {
+            let args = c.replacingOccurrences(of: "<code>", with: "7f3a").split(separator: " ").dropFirst().map(String.init)
+            XCTAssertNoThrow(try CLIParser.parse(args), c)
+        }
+        XCTAssertEqual(try CLIParser.parse(["skill"]), .skill)
+        XCTAssertThrowsError(try CLIParser.parse(["skill", "install"]))
+    }
+
     func testCategoryTurnedOffIsRefused() {
         XCTAssertEqual(run(["scan", "installers"]).code, 3, "Your files are off by default")
         defaults.set(["caches"], forKey: SettingsKey.enabledCategories)
