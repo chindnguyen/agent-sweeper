@@ -74,7 +74,7 @@ struct CLILooseFiles: Equatable {
     static let limit = 500_000
 
     /// nil when git could not say, or there is too much to compare.
-    static func read(_ worktree: String, runner: CommandRunning, limit: Int = limit) -> CLILooseFiles? {
+    static func read(_ worktree: String, runner: CommandRunning, limit: Int = CLILooseFiles.limit) -> CLILooseFiles? {
         let r = Shell.git(["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignored=traditional"], in: worktree, runner: runner)
         guard r.code == 0 else { return nil }
         let names = r.out.split(separator: "\0").filter { $0.hasPrefix("!! ") || $0.hasPrefix("?? ") }.map { String($0.dropFirst(3)) }.sorted()
