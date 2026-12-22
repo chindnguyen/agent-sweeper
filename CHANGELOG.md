@@ -13,16 +13,16 @@ Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
 ### Added
 
 - Command line: `agent-sweeper scan` shows what can be cleaned and `agent-sweeper history` the latest cleanups, as text or `--json` for scripts and coding agents. Neither deletes anything.
-- Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans exactly that list.
+- Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans only what is on that list.
 - Command line: `agent-sweeper skill` prints a skill for Claude Code, Codex and other coding agents. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
 
 ### Changed
 
-- The app, automatic cleaning and the command line never clean at the same time: an automatic clean that finds another one running is dropped and tried again at a later disk check.
+- Cleaning in the app, automatic cleaning and the command line take turns. While another clean is running, the app skips the items, an automatic clean is dropped and tried again at a later disk check, and the command exits with code 5.
 
 ### Fixed
 
-- A merged, clean worktree with another worktree inside its folder (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept.
+- A merged, clean worktree with another worktree inside its folder that git ignores (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept.
 
 ## [1.1.2] - 2026-12-21
 
