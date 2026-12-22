@@ -94,12 +94,12 @@ final class GostashIdeasTests: ScannerTestCase {
         let p = try env.mkdir(env.home + "/.npm/_cacache")
         let item = cacheItem(p, usedAgo: 86400 * 3)
         let ops = RecordingFileOps()
-        let out = env.executor(fileOps: ops).execute([item], trigger: .auto, skipAll: L("Another copy of Agent Sweeper is cleaning"))
+        let out = env.executor(fileOps: ops).execute([item], trigger: .auto, skipAll: L("Another clean is running"))
         XCTAssertEqual(out.map(\.result), [.skipped])
         XCTAssertTrue(ops.removed.isEmpty && ops.trashed.isEmpty)
         let h = env.history.load()
         XCTAssertEqual(h.count, 1)
-        XCTAssertEqual(h.first?.reason, L("Another copy of Agent Sweeper is cleaning"))
+        XCTAssertEqual(h.first?.reason, L("Another clean is running"))
         XCTAssertEqual(h.first?.trigger, .auto)
     }
 
