@@ -147,9 +147,9 @@ struct CLIListStore {
         try JSONEncoder().encode(list).write(to: url(list.code), options: .atomic)
     }
 
-    /// After a no, or a new look that found nothing: what was shown here before is off the table.
-    func removeAll(madeIn directory: String, now: Date) {
-        for l in load(now: now) where l.directory == directory { remove(l.code) }
+    /// After a no, or a new look that found nothing: what the same command showed here before is off the table.
+    func removeAll(madeIn directory: String, named: [Category], now: Date) {
+        for l in load(now: now) where l.directory == directory && Set(l.named) == Set(named) { remove(l.code) }
     }
 
     func remove(_ code: String) {
@@ -173,7 +173,7 @@ struct CLIListStore {
         let fits = lists.filter { named.isEmpty || Set($0.named) == Set(named) }
         if let code {
             guard let l = lists.first(where: { $0.code == code }) else {
-                throw none("list \(code) does not exist, was already used or is older than 15 minutes. \(again)")
+                throw none("list \(code) does not exist, was already used or replaced, or is older than 15 minutes. \(again)")
             }
             guard fits.contains(l) else { throw none("list \(code) is for other categories. \(again)") }
             return l
@@ -510,7 +510,7 @@ extension CLI {
         let asks = ask != nil && !o.json
         var saved = false, saveProblem: String?
         if items.isEmpty {
-            lists.removeAll(madeIn: directory, now: now)
+            lists.removeAll(madeIn: directory, named: o.categories, now: now)
         } else if !asks {
             // A full disk is when this is needed most: show the list even if it cannot be kept.
             do { try lists.save(list); saved = true } catch {
@@ -524,7 +524,7 @@ extension CLI {
 
         let answer = ask(CLIText.question(output))
         guard ["y", "Y"].contains(answer?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""), list.isValid(Date()) else {
-            lists.removeAll(madeIn: directory, now: Date())
+            lists.removeAll(madeIn: directory, named: o.categories, now: Date())
             out("Nothing was deleted.")
             return .ok
         }
@@ -598,7 +598,10 @@ extension CLI {
             _ = executor.execute([list.items[n].skipped], trigger: .cli, skipAll: why)
         }
         var done = executor.execute(ready, trigger: .cli, stop: { stop.isStopped ? "Stopped before this item" : nil }) { n, item, outcome in
-            if outcome == nil { progress("Cleaning \(n + 1) of \(ready.count): \(CLIText.clean(item.title))") }
+            guard outcome == nil else { return }
+            // An app opened during a long run must be seen too.
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+            progress("Cleaning \(n + 1) of \(ready.count): \(CLIText.clean(item.title))")
         }.makeIterator()
         let results = list.items.enumerated().map { n, listed -> (item: CLICleanList.Item, result: ExecutionResult, detail: String) in
             if let why = refused[n] { return (listed, .skipped, why) }
@@ -615,20 +618,14 @@ extension CLI {
         engine.measureSizes = sizes
         engine.sizeQoS = .utility
         if sizes { engine.walks = walkCache }
-        var r = CLIScanner.collect(cleanContext(), engine: engine, deadline: deadline, stopped: stopped)
+        var r = CLIScanner.collect(scanContext(), engine: engine, deadline: deadline, stopped: stopped)
         addFolderProblems(&r, cats)
         return r
     }
 
-    /// As for a scan, but the caller's environment has no say in what counts as a cache.
-    private func cleanContext() -> @Sendable () -> ScanContext {
-        let base = scanContext()
-        return { var c = base(); c.environment = [:]; return c }
-    }
-
     private func makeExecutor(categories: Set<Category>, lastCheck: @escaping (CleanItem) -> String?) -> Executor {
         let rechecker = DefaultRechecker(idleDays: settings.worktreeIdleDays, mergedIdleDays: settings.worktreeMergedIdleDays, runner: runner)
-        let make = cleanContext()
+        let make = scanContext()
         // One context for the run: building it walks the project folders.
         var shared: ScanContext?
         ScanEngine(categories: categories).installRechecks(on: rechecker) {
@@ -637,7 +634,7 @@ extension CLI {
             c.now = Date()
             return c
         }
-        return Executor(policy: ExecutorPolicy(home: environment.home, projectFolders: settings.projectFolders.map(\.path),
+        return Executor(policy: ExecutorPolicy(home: environment.home, projectFolders: projectFolders,
                                                autoCleanCategories: [], cliCategories: categories),
                         rechecker: rechecker, runningApps: runningApps, history: environment.historyStore, runner: runner,
                         fileOps: fileOps, environment: environment, inUse: inUse, lastCheck: lastCheck)

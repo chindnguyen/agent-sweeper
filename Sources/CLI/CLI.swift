@@ -109,20 +109,32 @@ struct CLI {
     var walkCache: WalkCache { WalkCache(fileURL: environment.dataDirectory.appendingPathComponent("cli-walks.json")) }
 
     /// What the scanners need, from Settings. Built where it is used: finding the repos runs git.
+    /// The project folders chosen in Settings. With a fake HOME (development build) only those inside it,
+    /// or its `Developer` folder: a demo or a test must not list real projects.
+    var projectFolders: [String] {
+        let chosen = settings.projectFolders.map(\.path)
+        guard let fake = environment.fakeHome else { return chosen }
+        let root = FS.resolvedOrSelf(fake) + "/"
+        let inside = chosen.filter { $0.hasPrefix(fake + "/") || FS.resolvedOrSelf($0).hasPrefix(root) }
+        return inside.isEmpty ? [fake + "/Developer"].filter(FS.isDirectory) : inside
+    }
+
     func scanContext() -> @Sendable () -> ScanContext {
-        let folders = settings.projectFolders.map(\.path).filter(FS.isDirectory)
+        let folders = projectFolders.filter(FS.isDirectory)
         let files = settings.userFileOptions
         let idle = settings.worktreeIdleDays, merged = settings.worktreeMergedIdleDays, stale = settings.staleDays
         return { [environment, runner, runningApps] in
             var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: idle, staleDays: stale,
                                   runner: runner, runningApps: runningApps, files: files)
             ctx.mergedIdleDays = merged
+            // As the app: the caller's shell has no say in what counts as a cache.
+            ctx.environment = [:]
             return ctx
         }
     }
 
     func addFolderProblems(_ result: inout CLIScanResult, _ cats: [Category]) {
-        let chosen = settings.projectFolders.map(\.path)
+        let chosen = projectFolders
         let folders = chosen.filter(FS.isDirectory)
         if cats.contains(.worktrees), result.problems[.worktrees] == nil {
             let missing = chosen.filter { !folders.contains($0) }

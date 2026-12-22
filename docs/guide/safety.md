@@ -45,7 +45,9 @@ Space taken by items in the Trash is only freed when you empty the Trash.
 
 ## Confirmations
 
-Cancel is always the default button, and there is no "Don't ask again". Actions that cannot be undone need an extra checkbox:
+The [command line](./command-line) only cleans safe items. It asks in a terminal, where only `y` cleans, or takes `--yes` for a list it has shown.
+
+In the app, Cancel is always the default button, and there is no "Don't ask again". Actions that cannot be undone need an extra checkbox:
 
 - Deleting simulators: "I understand this simulator will be deleted permanently".
 - Erasing a simulator's data: "I understand the apps and data in this simulator are deleted permanently".
