@@ -673,7 +673,7 @@ final class SweeperStore: ObservableObject {
             }
             let outcomes = lock.map { url in
                 ProcessLock.tryRun(at: url, clean)
-                    ?? executor.execute(items, trigger: .manual, skipAll: L("Another copy of Agent Sweeper is cleaning"))
+                    ?? executor.execute(items, trigger: .manual, skipAll: L("Another clean is running"))
             } ?? clean()
             // The progress card stays at least this long, so a quick clean (or a dry run) does not
             // just flash it.

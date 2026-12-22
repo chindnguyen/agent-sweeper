@@ -11,6 +11,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Command line: `agent-sweeper scan` shows what can be cleaned and `agent-sweeper history` the latest cleanups, as text or `--json` for scripts and coding agents. Neither deletes anything.
 - Command line: `agent-sweeper clean` lists what is safe to clean with a summary, then asks. Without a terminal it only lists, and `agent-sweeper clean --yes <code>` cleans exactly that list. See the guide's [Command line](docs/guide/command-line.md) page to link the command.
 
+### Fixed
+
+- A merged, clean worktree with another worktree inside its folder (such as `.claude/worktrees/…`) was offered as safe, and removing it deleted the inner one with its uncommitted files. It is now kept.
+
 ## [1.1.2] - 2026-12-21
 
 Full release notes: [docs/release-notes/1.1.2.md](docs/release-notes/1.1.2.md).

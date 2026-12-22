@@ -158,6 +158,27 @@ final class GitWorktreeTests: XCTestCase {
                        [wt + "/.claude/a/b", wt + "/.claude/a", wt + "/.claude"])
     }
 
+    /// Removing a worktree deletes its whole folder: one that holds another worktree is kept, also when
+    /// that one was made after the scan.
+    func testWorktreeWithAnotherInsideIsKept() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        let exclude = repo + "/.git/info/exclude"
+        try env.write(exclude, ".claude/\n")
+        let listed = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(listed.safety, .safe)
+        let inner = wt + "/.claude/worktrees/inner"
+        try git.git(repo, "worktree", "add", "-q", "-b", "inner", inner)
+        try env.write(inner + "/draft.txt", "not committed")
+
+        let now = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(now.safety, .keep)
+        XCTAssertNil(now.action)
+        XCTAssertTrue(now.reason.contains("inner"), now.reason)
+        let out = env.executor().execute([listed], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .skipped, out.first?.reason ?? "")
+        XCTAssertTrue(FS.exists(inner + "/draft.txt"))
+    }
+
     /// The dry run records an emptied folder instead of removing it.
     func testDryRunOnlyRecordsEmptiedAgentFolder() throws {
         let (repo, wt) = try git.repoWithWorktree()
