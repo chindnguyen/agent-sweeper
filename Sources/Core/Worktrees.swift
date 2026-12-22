@@ -263,7 +263,15 @@ struct WorktreeInspector {
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
-                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: nested)
+                            locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: nested ?? Self.checkoutInside(wt))
+    }
+
+    /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list
+    /// there: it belongs to another repo, or the outer worktree was moved and git still has its old path.
+    static func checkoutInside(_ wt: String) -> String? {
+        let folder = wt + "/.claude/worktrees"
+        return ((try? FileManager.default.contentsOfDirectory(atPath: folder)) ?? []).sorted()
+            .first { FS.exists(folder + "/" + $0 + "/.git") }
     }
 
     /// For each worktree, one that lies inside its folder and may still exist, by name.
