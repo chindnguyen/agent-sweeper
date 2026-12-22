@@ -7,12 +7,16 @@ enum CLIText {
 
     Usage:
       agent-sweeper scan [category…]    What is there, and what can be cleaned. Changes nothing.
+      agent-sweeper clean [category…]   List what can be cleaned safely, then ask. Without a terminal it only
+                                        lists, and prints the command that cleans that list.
+      agent-sweeper clean --yes [code]  Clean the list just shown, without asking.
       agent-sweeper history             The latest cleanups.
       agent-sweeper --version
       agent-sweeper help
 
     Categories: \(CLIParser.categoryNames.map(\.name).joined(separator: ", "))
       With no category, scan reads every agent category turned on in Settings.
+      clean takes caches, build and sessions (the default) and worktrees (only when named).
 
     Options:
       --json        Print JSON, for scripts and agents.
@@ -20,7 +24,8 @@ enum CLIText {
       --no-sizes    scan only: skip measuring folders; much faster.
 
     Tiers: safe (nothing is lost that cannot be got back), review (look first), keep (in use or unfinished).
-    Exit codes: 0 ok, 1 failed, 2 wrong command or option, 3 category turned off in Settings.
+    Exit codes: 0 ok, 1 failed, 2 wrong command or option, 3 category off in Settings or only
+    cleaned in the app, 4 no list to clean (run clean first), 5 another clean is running.
     """
 
     /// Titles come from package.json, transcripts and folder names: no control or direction characters

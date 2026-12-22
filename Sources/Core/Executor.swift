@@ -195,9 +195,10 @@ final class Executor {
 
     /// Runs the items one by one, never in parallel. Every item yields exactly one outcome and one history line.
     /// `skipAll`: touch nothing and skip every item with that reason (still one history line each).
+    /// `stop`: asked before each item; once it gives a reason, that item and the rest are skipped with it.
     /// `progress`: told about each item before it runs (outcome nil) and after (its outcome), on the
     /// caller's thread; it only observes, it cannot change or stop the run.
-    func execute(_ items: [CleanItem], trigger: Trigger, skipAll: String? = nil,
+    func execute(_ items: [CleanItem], trigger: Trigger, skipAll: String? = nil, stop: (() -> String?)? = nil,
                  progress: ((_ index: Int, _ item: CleanItem, _ outcome: ExecutionOutcome?) -> Void)? = nil) -> [ExecutionOutcome] {
         var prunedRepos = Set<String>()
         // `git worktree prune` takes every missing worktree of a repo: from the command line, only when
@@ -207,7 +208,7 @@ final class Executor {
         }) : nil
         return items.enumerated().map { index, item in
             progress?(index, item, nil)
-            var outcome = skipAll.map { skip(item, $0) } ?? run(item, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
+            var outcome = (skipAll ?? stop?()).map { skip(item, $0) } ?? run(item, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
             if gate.isDryRun {
                 outcome.dryRun = true
                 if outcome.result == .done { outcome.reason = L("Dry run: \(outcome.reason)") }

@@ -12,6 +12,14 @@ struct CLI {
     var version: String
     var runner: CommandRunning = ProcessRunner()
     var runningApps: RunningAppsChecking = SystemRunningApps()
+    var fileOps: FileOperating = SystemFileOps()
+    var inUse: InUseChecking = ProcessInUseChecker()
+    /// Where the command runs.
+    var directory = FileManager.default.currentDirectoryPath
+    /// Asks in a terminal and returns the answer; nil = nobody to ask, so `clean` only lists.
+    var ask: ((String) -> String?)?
+    /// Stop between two items on Ctrl-C or SIGTERM (not in tests).
+    var handlesSignals = false
     /// Nobody is watching: stop measuring before the caller gives up.
     var timeLimit: TimeInterval?
     /// Someone is watching a terminal: say what is going on.
@@ -30,6 +38,7 @@ struct CLI {
         L10n.override = .en
         let cli = CLI(environment: .current, settings: AppSettings(), hasBundle: Bundle.main.bundleIdentifier != nil,
                       version: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?",
+                      ask: isatty(STDIN_FILENO) == 1 && isatty(STDOUT_FILENO) == 1 ? Self.askInTerminal : nil, handlesSignals: true,
                       timeLimit: isatty(STDOUT_FILENO) == 1 ? nil : CLIScanner.timeLimit,
                       showsProgress: isatty(STDERR_FILENO) == 1,
                       out: { FileHandle.standardOutput.write(Data(($0 + "\n").utf8)) },
@@ -44,13 +53,15 @@ struct CLI {
                 throw CLIError(exit: .failed, code: "no_bundle",
                                message: "cannot find the Agent Sweeper app; run the agent-sweeper command inside it, or a link to it")
             }
+            var code = CLIExit.ok
             switch try CLIParser.parse(args) {
             case .help: out(CLIText.help)
             case .version: out("agent-sweeper \(version)\(environment.isDev ? " (dev build)" : "")")
             case .scan(let o): try scan(o)
             case .history(let o): try history(o)
+            case .clean(let o): code = try clean(o)
             }
-            return CLIExit.ok.rawValue
+            return code.rawValue
         } catch let e as CLIError {
             if CLIParser.wantsJSON(args), let s = try? Self.json(CLIErrorOutput(error: .init(code: e.code, message: e.message))) {
                 out(s)
@@ -65,6 +76,20 @@ struct CLI {
         }
     }
 
+    /// One line from the terminal; nil after 15 minutes, when the list is too old to act on.
+    static func askInTerminal(_ question: String) -> String? {
+        FileHandle.standardOutput.write(Data(question.utf8))
+        tcflush(STDIN_FILENO, TCIFLUSH)   // keys typed while the list was made are not an answer
+        var p = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+        guard poll(&p, 1, Int32(CLICleanList.lifetime * 1000)) > 0 else {
+            FileHandle.standardOutput.write(Data("\n".utf8))
+            return nil
+        }
+        return readLine()
+    }
+
+    func progress(_ s: String) { if showsProgress { err(s) } }
+
     // MARK: Commands
 
     /// The categories to read: those named, all of them on in Settings, or every agent category that is on.
@@ -77,30 +102,24 @@ struct CLI {
         return Category.diskCategories.filter { named.isEmpty ? enabled.contains($0) && !$0.isUserFiles : named.contains($0) }
     }
 
-    private func scan(_ o: CLICommand.Scan) throws {
-        let deadline = timeLimit.map { Date().addingTimeInterval($0) }
-        let cats = try categories(o.categories)
-        let chosen = settings.projectFolders.map(\.path)
-        let folders = chosen.filter(FS.isDirectory)
+    var walkCache: WalkCache { WalkCache(fileURL: environment.dataDirectory.appendingPathComponent("cli-walks.json")) }
+
+    /// What the scanners need, from Settings. Built where it is used: finding the repos runs git.
+    func scanContext() -> @Sendable () -> ScanContext {
+        let folders = settings.projectFolders.map(\.path).filter(FS.isDirectory)
         let files = settings.userFileOptions
         let idle = settings.worktreeIdleDays, merged = settings.worktreeMergedIdleDays, stale = settings.staleDays
-        let context: @Sendable () -> ScanContext = { [environment, runner, runningApps] in
+        return { [environment, runner, runningApps] in
             var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: idle, staleDays: stale,
                                   runner: runner, runningApps: runningApps, files: files)
             ctx.mergedIdleDays = merged
             return ctx
         }
-        // Its own files in the data folder: the app rewrites its own while it runs.
-        let images = CLIDiskImages(HdiutilInspector(cache: DiskImageCache(url: environment.dataDirectory
-            .appendingPathComponent("cli-installer-cache.json"))))
-        var engine = ScanEngine(categories: Set(cats))
-        engine.scanners = engine.scanners.map { $0 is InstallerScanner ? InstallerScanner(images: images) : $0 }
-        engine.measureSizes = o.sizes
-        engine.sizeQoS = .utility
-        engine.walks = WalkCache(fileURL: environment.dataDirectory.appendingPathComponent("cli-walks.json"))
-        if showsProgress { err(o.sizes ? "Scanning and measuring folders. The first time can take a few minutes…" : "Scanning…") }
-        var result = CLIScanner.collect(context, engine: engine, deadline: deadline)
-        images.stop()
+    }
+
+    func addFolderProblems(_ result: inout CLIScanResult, _ cats: [Category]) {
+        let chosen = settings.projectFolders.map(\.path)
+        let folders = chosen.filter(FS.isDirectory)
         if cats.contains(.worktrees), result.problems[.worktrees] == nil {
             let missing = chosen.filter { !folders.contains($0) }
             if chosen.isEmpty {
@@ -109,6 +128,23 @@ struct CLI {
                 result.problems[.worktrees] = "Not available right now: " + missing.joined(separator: ", ")
             }
         }
+    }
+
+    private func scan(_ o: CLICommand.Scan) throws {
+        let deadline = timeLimit.map { Date().addingTimeInterval($0) }
+        let cats = try categories(o.categories)
+        // Its own files in the data folder: the app rewrites its own while it runs.
+        let images = CLIDiskImages(HdiutilInspector(cache: DiskImageCache(url: environment.dataDirectory
+            .appendingPathComponent("cli-installer-cache.json"))))
+        var engine = ScanEngine(categories: Set(cats))
+        engine.scanners = engine.scanners.map { $0 is InstallerScanner ? InstallerScanner(images: images) : $0 }
+        engine.measureSizes = o.sizes
+        engine.sizeQoS = .utility
+        engine.walks = walkCache
+        progress(o.sizes ? "Scanning and measuring folders. The first time can take a few minutes…" : "Scanning…")
+        var result = CLIScanner.collect(scanContext(), engine: engine, deadline: deadline)
+        images.stop()
+        addFolderProblems(&result, cats)
         let output = CLIScanOutput(result, categories: cats, all: o.all, now: Date(), devBuild: environment.isDev)
         out(o.json ? try Self.json(output) : CLIText.scan(output, home: environment.home))
     }

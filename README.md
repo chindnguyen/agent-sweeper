@@ -93,12 +93,13 @@ Sparkle checks the signed `appcast.xml` once a day. With "Download and install a
 
 ## Command line
 
-The app includes an `agent-sweeper` command that shows what can be cleaned and deletes nothing:
+The app includes an `agent-sweeper` command that shows what can be cleaned and cleans it:
 
 ```bash
 sudo mkdir -p /usr/local/bin
 sudo ln -s "/Applications/Agent Sweeper.app/Contents/Resources/agent-sweeper" /usr/local/bin/agent-sweeper
 agent-sweeper scan            # what is there; --json for scripts and coding agents
+agent-sweeper clean           # lists what is safe to clean, then asks
 agent-sweeper history         # the latest cleanups
 ```
 

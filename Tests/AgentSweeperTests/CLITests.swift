@@ -75,10 +75,13 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(try CLIParser.parse(["scan", "caches", "--json", "agent-data", "caches", "--all", "--no-sizes"]),
                        .scan(.init(categories: [.caches, .agentData], all: true, sizes: false, json: true)))
         XCTAssertEqual(try CLIParser.parse(["history", "--all", "--json"]), .history(.init(all: true, json: true)))
+        XCTAssertEqual(try CLIParser.parse(["clean"]), .clean(.init()))
+        XCTAssertEqual(try CLIParser.parse(["clean", "worktrees", "--yes", "7f3a", "--json"]),
+                       .clean(.init(categories: [.worktrees], yes: true, code: "7f3a", json: true)))
     }
 
     func testAnythingUnknownIsAUsageError() {
-        for bad in [["clean"], ["clean", "--yes"], ["scan", "--jsn"], ["scan", "cache"], ["scan", "processes"],
+        for bad in [["clean", "--force"], ["clean", "7f3a"], ["clean", "--yes", "7f3a", "7f3b"], ["clean", "--folder", "/x"], ["clear"], ["scan", "--jsn"], ["scan", "cache"], ["scan", "processes"],
                     ["history", "caches"], ["--scan-json"], ["--yes"], ["--version", "x"]] {
             XCTAssertThrowsError(try CLIParser.parse(bad), "\(bad)") {
                 XCTAssertEqual(($0 as? CLIError)?.exit, .usage, "\(bad)")

@@ -5,7 +5,7 @@ description: See from Terminal what can be cleaned, for you or for a coding agen
 
 # Command line
 
-The app includes a command, `agent-sweeper`, that shows from Terminal what is there and what can be cleaned. It opens no window and deletes nothing.
+The app includes a command, `agent-sweeper`, that shows from Terminal what is there, and cleans what is safe to clean. It opens no window.
 
 ## Set it up
 
@@ -38,6 +38,31 @@ Categories: `worktrees`, `simulators`, `caches`, `build`, `sessions`, `agent-dat
 
 The first scan measures every folder, which can take a few minutes. When the output does not go to a terminal, it stops after 75 seconds and says what is missing (in JSON, `sizes` is `partial`, and `problems` names a category that could not be listed in time). Run the command again to go on from there; if a very large folder stays without a size, run it in a terminal, where there is no time limit. Folder sizes are kept in the app's data folder, so later scans only measure what changed.
 
+## Clean
+
+```bash
+agent-sweeper clean               # caches, Xcode build cache and sessions
+agent-sweeper clean caches        # only these categories
+agent-sweeper clean worktrees     # git worktrees, only when you name them
+```
+
+It first prints the whole list of what would go, by category, then a summary: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
+
+Without a terminal, as when a coding agent runs it, it prints the list and stops. The last line is the command that cleans exactly that list, with its code:
+
+```bash
+agent-sweeper clean --yes 7f3a
+```
+
+- A list can be used once, for 15 minutes. The code can be left out when only one list was made in the current folder.
+- Each item is checked again first. One that changed, was used or is no longer safe is skipped, and nothing that was not on the list is touched.
+- Only **safe** items are cleaned, under the same rules as in the app, and only in categories turned on in Settings. Anything a running program uses is left alone.
+- Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files git ignores (such as `.env`), because they go with it. Its branch is kept.
+- Simulators, agent data, installers, screenshots and running processes can only be cleaned in the app.
+- Pressing Control-C stops after the current item and prints what was done.
+
+Add `--json` for JSON, with the same steps: the list has a `code` and the `next` command, the result has one `result` per item (`done`, `skipped` or `failed`).
+
 ## History
 
 ```bash
@@ -51,9 +76,11 @@ Lists the latest 20 items cleaned, newest first, with what was done, skipped or 
 | Code | Meaning |
 |---|---|
 | 0 | It worked, even if there is nothing to clean. |
-| 1 | It failed. |
+| 1 | It failed, or some items could not be cleaned. |
 | 2 | Unknown command, option or category. |
-| 3 | The category is turned off in Settings. |
+| 3 | The category is turned off in Settings, or can only be cleaned in the app. |
+| 4 | `--yes` found no list to clean, or several: run `clean` first, or add the code. |
+| 5 | Another clean is running. |
 
 With `--json`, errors are JSON too, under `error` with a `code` and a `message`.
 

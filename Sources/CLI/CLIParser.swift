@@ -10,8 +10,12 @@ enum CLIExit: Int32 {
     case failed = 1
     /// Unknown command, option or value.
     case usage = 2
-    /// The category is turned off in Settings.
+    /// The category is turned off in Settings, or is only cleaned in the app.
     case notAllowed = 3
+    /// `--yes` without a list to clean, or with several and no code.
+    case needsList = 4
+    /// Another clean is running.
+    case busy = 5
 }
 
 struct CLIError: Error, Equatable {
@@ -35,10 +39,19 @@ enum CLICommand: Equatable {
         var all = false
         var json = false
     }
+    struct Clean: Equatable {
+        /// Empty = caches, build and sessions.
+        var categories: [Category] = []
+        var yes = false
+        /// Which list `--yes` means.
+        var code: String?
+        var json = false
+    }
     case help
     case version
     case scan(Scan)
     case history(History)
+    case clean(Clean)
 }
 
 /// Strict on purpose: anything it does not know is an error, never ignored.
@@ -77,6 +90,19 @@ enum CLIParser {
                 }
             }
             return .scan(o)
+        case "clean":
+            var o = CLICommand.Clean()
+            for a in rest {
+                switch a {
+                case "--json": o.json = true
+                case "--yes": o.yes = true
+                case _ where o.yes && o.code == nil && CLIListStore.isCode(a): o.code = a
+                default:
+                    let c = try category(a)
+                    if !o.categories.contains(c) { o.categories.append(c) }
+                }
+            }
+            return .clean(o)
         case "history":
             var o = CLICommand.History()
             for a in rest {

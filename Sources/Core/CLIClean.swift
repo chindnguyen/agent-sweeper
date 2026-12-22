@@ -44,6 +44,12 @@ enum CLICleanSelector {
 protocol InUseChecking {
     /// Why the paths must be left alone, or nil when nothing uses them. Not knowing counts as in use.
     func reason(for paths: [String]) -> String?
+    /// The same answers from one read, for a long list.
+    func snapshot() -> InUseChecking
+}
+
+extension InUseChecking {
+    func snapshot() -> InUseChecking { self }
 }
 
 /// Reads every process: a command line that names the path (an MCP server started by `npx` runs from
@@ -53,22 +59,35 @@ struct ProcessInUseChecker: InUseChecking {
     var details: ProcessDetailsReading = DarwinProcessDetails()
     var selfPID: Int32 = getpid()
 
-    func reason(for paths: [String]) -> String? {
+    func reason(for paths: [String]) -> String? { snapshot().reason(for: paths) }
+
+    func snapshot() -> InUseChecking {
         let entries = ProcessTable.read(runner: runner).entries
         // Our own row and working folder are always readable: without them this read is not to be trusted.
         guard entries[selfPID] != nil, details.workingDirectory(selfPID) != nil else {
-            return L("Could not check what is running")
+            return Snapshot(rows: nil)
         }
-        let wanted = Set(paths.flatMap { [$0, FS.resolvedOrSelf($0)] }).map(WalkCache.normalize)
-        for e in entries.values.sorted(by: { $0.pid < $1.pid }) {
-            let named = e.pid != selfPID && wanted.contains { Self.names($0, in: e.args) }
-            // The caller's own shell counts too: its folder must not vanish under it.
-            let inside = details.workingDirectory(e.pid).map { cwd in
-                wanted.contains { WalkCache.within(cwd, $0) || WalkCache.within(FS.resolvedOrSelf(cwd), $0) }
-            } ?? false
-            if named || inside { return L("In use by \(ProcessTable.executableName(e.args))") }
+        return Snapshot(rows: entries.values.sorted { $0.pid < $1.pid }.map { e in
+            // Our own command line holds no paths; our working folder counts: the caller's shell is in it.
+            Row(name: ProcessTable.executableName(e.args), args: e.pid == selfPID ? "" : e.args,
+                folders: details.workingDirectory(e.pid).map { [$0, FS.resolvedOrSelf($0)] } ?? [])
+        })
+    }
+
+    struct Row { var name: String; var args: String; var folders: [String] }
+
+    struct Snapshot: InUseChecking {
+        /// nil = the processes could not be read.
+        var rows: [Row]?
+
+        func reason(for paths: [String]) -> String? {
+            guard let rows else { return L("Could not check what is running") }
+            let wanted = Set(paths.flatMap { [$0, FS.resolvedOrSelf($0)] }).map(WalkCache.normalize)
+            let user = rows.first { r in
+                wanted.contains { p in ProcessInUseChecker.names(p, in: r.args) || r.folders.contains { WalkCache.within($0, p) } }
+            }
+            return user.map { L("In use by \($0.name)") }
         }
-        return nil
     }
 
     /// The command line contains the path itself or something below it, not just a longer name
