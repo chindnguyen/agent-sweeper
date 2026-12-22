@@ -12,10 +12,11 @@ In the sidebar, the categories sit under **Free up disk**, which shows how much 
 Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
 
 - **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, has another worktree inside its folder, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
+- A branch that was **squash merged** counts as merged when a commit in the remote's main branch is exactly what squash merging it gives. A branch with one more commit, or whose squash was edited by hand, is kept. This needs git 2.38 or later, and is off when your git config sets a merge driver. Agent Sweeper never fetches, so run `git fetch` if a recent merge does not show yet.
 - Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.
-- Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`.
+- Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.
 
 ## iOS simulators
 

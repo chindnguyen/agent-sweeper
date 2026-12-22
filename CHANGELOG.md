@@ -19,6 +19,7 @@ Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
 ### Changed
 
 - Cleaning in the app, automatic cleaning and the command line take turns. While another clean is running, the app skips the items, an automatic clean is dropped and tried again at a later disk check, and the command exits with code 5.
+- Git worktrees whose branch was squash merged into the remote's main branch are now recognized as merged, instead of being kept forever as "not merged". A branch with commits added after the merge is still kept, and "Also delete merged branches" never deletes a squash-merged branch.
 
 ### Fixed
 

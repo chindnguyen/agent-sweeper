@@ -155,14 +155,17 @@ enum Shell {
 
     /// Runs `git -C dir args…`.
     @discardableResult
-    static func git(_ args: [String], in dir: String, runner: CommandRunning = ProcessRunner()) -> ShellResult {
+    static func git(_ args: [String], in dir: String, runner: CommandRunning = ProcessRunner(),
+                    extraEnvironment: [String: String] = [:]) -> ShellResult {
         if let why = forbiddenGitReason(args) { return ShellResult(out: "", err: why, code: refusedCode) }
-        return runner.run(gitPath, safeGitConfig + ["-C", dir] + args, environment: gitEnvironment())
+        return runner.run(gitPath, safeGitConfig + ["-C", dir] + args,
+                          environment: gitEnvironment().merging(extraEnvironment) { $1 })
     }
 
     /// A repo's own `.git/config` (which an agent can write) must not make the app run programs:
-    /// no fsmonitor hook, no hooks at all.
-    static let safeGitConfig = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"]
+    /// no fsmonitor hook, no hooks at all, no clean/smudge filters while comparing merges.
+    static let safeGitConfig = ["-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null",
+                                "-c", "merge.renormalize=false"]
 
     /// Defense in depth: one simulator at a time, by UDID. `all` / `booted` / `unavailable` targets are
     /// never run, whatever the caller asks for, and `erase` only ever takes a single UDID.
