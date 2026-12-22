@@ -282,14 +282,16 @@ struct CLICleanOutput: Codable, Equatable {
 }
 
 extension CLIText {
-    private static func summary(_ s: CLICleanOutput.Summary) -> [String] {
-        func line(_ label: String, _ n: Int, _ b: Int64) -> String {
-            "  " + pad(label, 18) + pad(items(n), 11, right: true) + pad(bytes(b), 10, right: true)
+    /// Totals of `list`; a size nobody could measure is "?", not 0.
+    private static func summary(_ list: [CLICleanOutput.Item]) -> [String] {
+        let trash = list.filter { $0.action == .trash }, delete = list.filter { $0.action != .trash }
+        func line(_ label: String, _ l: [CLICleanOutput.Item]) -> String {
+            "  " + pad(label, 18) + pad(items(l.count), 11, right: true) + pad(bytes(total(l)), 10, right: true)
         }
         var out: [String] = []
-        if s.delete.count > 0 { out.append(line("Deleted for good", s.delete.count, s.delete.bytes)) }
-        if s.trash.count > 0 { out.append(line("Moved to Trash", s.trash.count, s.trash.bytes)) }
-        return out + [line("Total", s.count, s.bytes)]
+        if !delete.isEmpty { out.append(line("Deleted for good", delete)) }
+        if !trash.isEmpty { out.append(line("Moved to Trash", trash)) }
+        return out + [line("Total", list)]
     }
 
     private static func row(_ size: Int64?, _ text: String) -> String { "  " + pad(bytes(size), 8, right: true) + "  " + text }
@@ -400,7 +402,7 @@ extension CLIText {
         guard !o.items.isEmpty else { return out.joined(separator: "\n") }
         if out.last != "" { out.append("") }
         out.append("SUMMARY")
-        out += summary(o.summary)
+        out += summary(o.items)
         if o.sizes != .complete { out.append("  Some sizes (?) could not be measured in time.") }
         out.append(o.dryRun == true ? "Dry run (development build): nothing will be deleted." : "Nothing has been deleted yet.")
         if let next = o.next {
@@ -413,14 +415,15 @@ extension CLIText {
 
     static func question(_ o: CLICleanOutput) -> String {
         let what = o.summary.count == 1 ? "this item" : "these \(o.summary.count) items"
-        return "Clean \(what) (\(bytes(o.summary.bytes)))? [y/N] "
+        return "Clean \(what) (\(bytes(total(o.items))))? [y/N] "
     }
 
     static func cleanResult(_ o: CLICleanOutput, home: String) -> String {
-        let s = o.summary
-        var out = [(o.dryRun == true ? "DRY RUN, nothing was deleted. Would clean: " : "CLEANED: ") + "\(items(s.count)), \(bytes(s.bytes))"]
+        let s = o.summary, done = o.items.filter { $0.result == .done }
+        var out = [(o.dryRun == true ? "DRY RUN, nothing was deleted. Would clean: " : "CLEANED: ")
+            + "\(items(s.count)), \(bytes(done.isEmpty ? 0 : total(done)))"]
         if s.count > 0, o.dryRun != true {
-            out += summary(s)
+            out += summary(done)
             if s.trash.count > 0 { out.append("  Space in the Trash is free once you empty it.") }
         }
         for (result, title) in [(ExecutionResult.failed, "FAILED"), (ExecutionResult.skipped, "SKIPPED")] {

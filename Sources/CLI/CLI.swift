@@ -108,7 +108,6 @@ struct CLI {
 
     var walkCache: WalkCache { WalkCache(fileURL: environment.dataDirectory.appendingPathComponent("cli-walks.json")) }
 
-    /// What the scanners need, from Settings. Built where it is used: finding the repos runs git.
     /// The project folders chosen in Settings. With a fake HOME (development build) only those inside it,
     /// or its `Developer` folder: a demo or a test must not list real projects.
     var projectFolders: [String] {
@@ -119,6 +118,7 @@ struct CLI {
         return inside.isEmpty ? [fake + "/Developer"].filter(FS.isDirectory) : inside
     }
 
+    /// What the scanners need, from Settings. Built where it is used: finding the repos runs git.
     func scanContext() -> @Sendable () -> ScanContext {
         let folders = projectFolders.filter(FS.isDirectory)
         let files = settings.userFileOptions

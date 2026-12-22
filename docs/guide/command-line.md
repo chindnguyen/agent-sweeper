@@ -61,7 +61,7 @@ Without a terminal, as when a coding agent runs it, it prints the list and stops
 agent-sweeper clean --yes 7f3a
 ```
 
-- A list can be used once, for 15 minutes. Running the same `clean` again in that folder, or answering no to it, replaces it. The code can be left out when only one list is waiting from the current folder.
+- A list can be used once, for 15 minutes. The code can be left out when only one list is waiting from the current folder. The same `clean` run there again replaces a list with the same items; with other items both wait. Answering no drops them.
 - Each item is checked again first. One that changed, was used or is no longer safe is skipped, and nothing that was not on the list is touched.
 - Only **safe** items are cleaned, under the same rules as in the app, and only in categories turned on in Settings. Anything a running program runs from, works in or names on its command line is left alone.
 - Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files and folders that are not in git (such as `.env`), because they go with it; build folders such as `node_modules` are only counted, unless you add `--all`. Its branch is kept.
