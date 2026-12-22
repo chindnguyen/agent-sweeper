@@ -207,7 +207,9 @@ final class CLICleanCommandTests: XCTestCase {
             CleanItem(id: "s\(n)", category: .sessions, title: "gone-\(n)", path: "/h/s\(n)", safety: .safe, reason: "r",
                       bytes: nil, lastUsed: nil, action: .trash(["/h/s\(n)"]))
         }
-        let text = CLIText.cleanList(listed(items), named: [], all: false, home: "/h")
+        let o = listed(items), text = CLIText.cleanList(o, named: [], all: false, home: "/h")
+        XCTAssertFalse(text.contains("0 MB"), text)
+        XCTAssertEqual(CLIText.question(o), "Clean these 2 items (?)? [y/N] ")
         XCTAssertTrue(text.contains("?  gone-0  (1 item)") && text.contains("?  gone-1  (1 item)"), text)
         XCTAssertTrue(text.contains("SESSIONS: 2 items, ?"), text)
     }
