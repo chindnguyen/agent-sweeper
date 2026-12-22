@@ -159,7 +159,7 @@ final class CLICleanCommandTests: XCTestCase {
 
     private func listed(_ items: [CleanItem]) -> CLICleanOutput {
         let list = CLICleanList(code: "7f3a", created: Date(), directory: "/work", named: [], categories: [.caches, .sessions, .worktrees],
-                                items: items.compactMap { CLICleanList.Item($0, loose: $0.category == .worktrees ? CLILooseFiles(names: [".env"], digest: "") : nil) })
+                                items: items.compactMap { CLICleanList.Item($0, loose: $0.category == .worktrees ? CLILooseFiles(names: [".env", "a/build/", "node_modules/"], digest: "") : nil) })
         return CLICleanOutput(list, leftOut: [], scan: CLIScanResult(), saved: true, dryRun: false)
     }
 
@@ -178,7 +178,7 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertLessThanOrEqual(text.components(separatedBy: "\n").count, 30, text)
         XCTAssertTrue(text.contains("SESSIONS: 300 items"), text)
         XCTAssertTrue(text.contains("app0  (30 items)"), text)
-        XCTAssertTrue(text.contains("… and 150 more"), text)
+        XCTAssertTrue(text.contains("… and 5 more projects  (150 items)"), text)
         XCTAssertTrue(text.contains("… and 15 more"), text)
         XCTAssertTrue(text.contains("agent-sweeper clean --all"), text)
         XCTAssertFalse(text.contains("/h/s0"), text)
@@ -194,9 +194,22 @@ final class CLICleanCommandTests: XCTestCase {
                       safety: .safe, reason: "r", bytes: 1, lastUsed: nil, action: .gitWorktreeRemove(repo: "/a/app", path: "/w/\(n)", branch: nil))
         }
         let text = CLIText.cleanList(listed(items), named: [.worktrees], all: false, home: "/h")
-        for n in 0..<30 { XCTAssertTrue(text.contains("tree-\(n).  (not in git: .env)"), text) }
+        for n in 0..<30 { XCTAssertTrue(text.contains("tree-\(n).  (not in git: .env, + 2 build folders)"), text) }
+        XCTAssertTrue(CLIText.cleanList(listed(items), named: [.worktrees], all: true, home: "/h").contains(".env, a/build/, node_modules/"))
+        XCTAssertFalse(text.contains("Moved to Trash"), text)
         XCTAssertTrue(text.contains("/a/app") && text.contains("/b/app"), "two projects with one name: \(text)")
         XCTAssertTrue(text.contains("agent-sweeper clean worktrees --all"), text)
+    }
+
+    /// Sizes that could not be measured are "?", never "0 MB"; without a project the title stands in.
+    func testUnknownSizesAndProjects() {
+        let items = (0..<2).map { n in
+            CleanItem(id: "s\(n)", category: .sessions, title: "gone-\(n)", path: "/h/s\(n)", safety: .safe, reason: "r",
+                      bytes: nil, lastUsed: nil, action: .trash(["/h/s\(n)"]))
+        }
+        let text = CLIText.cleanList(listed(items), named: [], all: false, home: "/h")
+        XCTAssertTrue(text.contains("?  gone-0  (1 item)") && text.contains("?  gone-1  (1 item)"), text)
+        XCTAssertTrue(text.contains("SESSIONS: 2 items, ?"), text)
     }
 
     func testAllOnlyShowsAndIsRefusedWithYes() throws {

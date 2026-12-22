@@ -286,13 +286,29 @@ extension CLIText {
         func line(_ label: String, _ n: Int, _ b: Int64) -> String {
             "  " + pad(label, 18) + pad(items(n), 11, right: true) + pad(bytes(b), 10, right: true)
         }
-        return [line("Deleted for good", s.delete.count, s.delete.bytes), line("Moved to Trash", s.trash.count, s.trash.bytes),
-                line("Total", s.count, s.bytes)]
+        var out: [String] = []
+        if s.delete.count > 0 { out.append(line("Deleted for good", s.delete.count, s.delete.bytes)) }
+        if s.trash.count > 0 { out.append(line("Moved to Trash", s.trash.count, s.trash.bytes)) }
+        return out + [line("Total", s.count, s.bytes)]
     }
 
     private static func row(_ size: Int64?, _ text: String) -> String { "  " + pad(bytes(size), 8, right: true) + "  " + text }
 
     private static func loose(_ i: CLICleanOutput.Item) -> String? { i.looseFiles.map { clean($0.joined(separator: ", ")) } }
+
+    /// Folders that a build or an install makes again.
+    private static let rebuilt: Set<String> = ["node_modules", ".next", ".nuxt", ".turbo", ".svelte-kit", ".parcel-cache", "dist", "build",
+                                               ".build", "coverage", "target", "DerivedData", "__pycache__", ".pytest_cache"]
+
+    /// The files that may matter by name, folders like `node_modules/` only counted. `--all` names them too.
+    private static func shortLoose(_ i: CLICleanOutput.Item) -> String {
+        guard let files = i.looseFiles else { return "" }
+        let named = files.filter { !($0.hasSuffix("/") && rebuilt.contains(($0 as NSString).lastPathComponent)) }
+        let hidden = files.count - named.count
+        var parts = named.map(clean)
+        if hidden > 0 { parts.append((named.isEmpty ? "" : "+ ") + (hidden == 1 ? "1 build folder" : "\(hidden) build folders")) }
+        return "  (not in git: " + parts.joined(separator: ", ") + ")"
+    }
 
     /// `--all`: the item with every path and its reason.
     private static func full(_ i: CLICleanOutput.Item, home: String) -> [String] {
@@ -302,15 +318,24 @@ extension CLIText {
         return [row(i.bytes, clean(i.title) + (i.action == .trash ? "  (to Trash)" : ""))] + details.map { "            " + $0 }
     }
 
-    private static func total(_ list: [CLICleanOutput.Item]) -> Int64 { list.reduce(0) { $0 + ($1.bytes ?? 0) } }
+    /// nil when none of the sizes is known.
+    private static func sum(_ sizes: [Int64?]) -> Int64? {
+        let known = sizes.compactMap { $0 }
+        return known.isEmpty ? nil : known.reduce(0, +)
+    }
+    private static func total(_ list: [CLICleanOutput.Item]) -> Int64? { sum(list.map(\.bytes)) }
 
-    /// Items by project, the largest project first. Two projects with one name show their paths.
+    /// Items by project, the largest project first; an item without one stands under its own title. Two
+    /// projects with one name show their paths.
     private static func byProject(_ list: [CLICleanOutput.Item], home: String) -> [(name: String, items: [CLICleanOutput.Item])] {
-        let groups = Dictionary(grouping: list) { $0.project ?? "" }
+        let groups = Dictionary(grouping: list) { $0.project ?? $0.title }
         let names = Dictionary(grouping: groups.keys) { ($0 as NSString).lastPathComponent }
-        return groups.sorted { total($0.value) != total($1.value) ? total($0.value) > total($1.value) : $0.key < $1.key }.map { path, items in
+        return groups.sorted { a, b in
+            let x = total(a.value) ?? -1, y = total(b.value) ?? -1
+            return x != y ? x > y : a.key < b.key
+        }.map { path, items in
             let name = (path as NSString).lastPathComponent
-            return (path.isEmpty ? "No project" : clean(names[name]?.count == 1 ? name : Fmt.abbreviate(path, home: home)), items)
+            return (clean(names[name]?.count == 1 ? name : Fmt.abbreviate(path, home: home)), items)
         }
     }
 
@@ -324,7 +349,7 @@ extension CLIText {
             var out: [String] = []
             for g in byProject(list, home: home) {
                 out.append("  " + g.name)
-                for i in g.items { out.append(row(i.bytes, clean(i.title) + (loose(i).map { "  (not in git: " + $0 + ")" } ?? ""))) }
+                for i in g.items { out.append(row(i.bytes, clean(i.title) + shortLoose(i))) }
             }
             return out
         }
@@ -339,8 +364,8 @@ extension CLIText {
         // Not worth a line that only says "1 more".
         guard rows.count > shortRows + 1 else { return rows.map { row($0.bytes, $0.text) } }
         let rest = rows.dropFirst(shortRows)
-        let size = rest.reduce(Int64(0)) { $0 + ($1.bytes ?? 0) }, count = rest.reduce(0) { $0 + $1.count }
-        return rows.prefix(shortRows).map { row($0.bytes, $0.text) } + [row(size, "… and \(count) more")]
+        let more = category == .sessions ? "\(rest.count) more projects  (\(items(rest.reduce(0) { $0 + $1.count })))" : "\(rest.count) more"
+        return rows.prefix(shortRows).map { row($0.bytes, $0.text) } + [row(sum(rest.map(\.bytes)), "… and " + more)]
     }
 
     private static func fate(_ list: [CLICleanOutput.Item]) -> String {
@@ -390,7 +415,7 @@ extension CLIText {
         return "Clean \(what) (\(bytes(o.summary.bytes)))? [y/N] "
     }
 
-    static func cleanResult(_ o: CLICleanOutput) -> String {
+    static func cleanResult(_ o: CLICleanOutput, home: String) -> String {
         let s = o.summary
         var out = [(o.dryRun == true ? "DRY RUN, nothing was deleted. Would clean: " : "CLEANED: ") + "\(items(s.count)), \(bytes(s.bytes))"]
         if s.count > 0, o.dryRun != true {
@@ -404,7 +429,10 @@ extension CLIText {
             out.append("\(title): \(items(list.count))")
             // Failures are all shown; many skips are only counted.
             let shown = result == .failed || list.count <= shortRows + 1 ? list.count : shortRows
-            for i in list.prefix(shown) { out.append(row(i.bytes, clean(i.title) + ": " + clean(i.detail ?? ""))) }
+            for i in list.prefix(shown) {
+                out.append(row(i.bytes, clean(i.title) + ": " + clean(i.detail ?? "")))
+                if result == .failed { out.append("            " + clean(Fmt.abbreviate(i.path, home: home))) }
+            }
             if shown < list.count { out.append("  … and \(list.count - shown) more. See them with: agent-sweeper history --all") }
         }
         return out.joined(separator: "\n")
@@ -578,7 +606,7 @@ extension CLI {
             return (listed, r.result, r.reason)
         }
         let output = CLICleanOutput(results, dryRun: executor.gate.isDryRun)
-        out(json ? try Self.json(output) : CLIText.cleanResult(output))
+        out(json ? try Self.json(output) : CLIText.cleanResult(output, home: environment.home))
         return (output.summary.failed ?? 0) > 0 ? .failed : .ok
     }
 

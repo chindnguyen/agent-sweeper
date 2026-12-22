@@ -47,7 +47,7 @@ agent-sweeper clean worktrees     # git worktrees, only when you name them
 agent-sweeper clean --all         # the same list, with every item and its path
 ```
 
-It first shows what would go: for each category the largest items (sessions are added up by project), with how many more there are. Worktrees are always all listed. `--all` lists every item with its path and the reason. A summary follows, and counts everything: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
+It first shows what would go: for each category the largest items (sessions are added up by project), with how many more there are. Worktrees are always all listed. `--all` lists every item with its path and the reason; it does not change what is cleaned. A summary follows, and counts everything: what is deleted for good, what goes to the Trash, and the total. In a terminal it then asks. Only `y` cleans; any other answer, Enter included, deletes nothing.
 
 Without a terminal, as when a coding agent runs it, it prints the list and stops. The last line is the command that cleans exactly that list, with its code:
 
@@ -58,7 +58,7 @@ agent-sweeper clean --yes 7f3a
 - A list can be used once, for 15 minutes. The code can be left out when only one list is waiting from the current folder.
 - Each item is checked again first. One that changed, was used or is no longer safe is skipped, and nothing that was not on the list is touched.
 - Only **safe** items are cleaned, under the same rules as in the app, and only in categories turned on in Settings. Anything a running program uses is left alone.
-- Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files that are not in git (such as `.env`), because they go with it. Its branch is kept.
+- Caches, build folders and worktrees are deleted for good; sessions go to the Trash. For a worktree, the list names the files that are not in git (such as `.env`), because they go with it; build folders such as `node_modules` are only counted, unless you add `--all`. Its branch is kept.
 - Simulators, agent data, installers, screenshots and running processes can only be cleaned in the app.
 - Pressing Control-C stops after the current item and prints what was done.
 
