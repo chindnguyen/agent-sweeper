@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-24
+
+Full release notes: [docs/release-notes/1.2.1.md](docs/release-notes/1.2.1.md).
+
 ### Fixed
 
 - Session history offered transcripts of sessions still in use as safe. After its worktree was removed and the session reopened in Claude Desktop, which gives it a new worktree, the app still looked at the old folder and said "Worktree deleted". It now also looks at the folder the session last worked in.
@@ -131,7 +135,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...v1.1.2
 [1.1.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.0...v1.1.1
