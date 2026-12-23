@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- `--scan-json --no-sizes` still measured every folder and then left the sizes out. It now skips measuring, so it is much faster.
+
 ## [1.2.0] - 2026-12-23
 
 Full release notes: [docs/release-notes/1.2.0.md](docs/release-notes/1.2.0.md).
