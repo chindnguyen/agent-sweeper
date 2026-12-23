@@ -113,7 +113,7 @@ See the [guide](docs/guide/command-line.md) for categories, options and exit cod
   [--idle-days N] [--stale-days N] [--categories worktrees,caches] [--no-sizes] [--walk-cache <file>] [--no-docker]
 ```
 
-Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes nothing on disk, except the file given to `--walk-cache`: it keeps folder sizes so the next run measures only folders that changed since. Adding `processes` to `--categories` also lists what agents left running (one moment in time, so no stuck tasks; commands masked, `bytes` is the RAM held); `--no-docker` skips asking Docker.
+Prints every item (category, tier, reason, size, action) as JSON and exits. It opens no window, writes no settings and changes none of your files. `--walk-cache` keeps folder sizes in the file you give it, so the next run measures only folders that changed since; with `installers`, what was read from disk images is kept in the app's data folder. Adding `processes` to `--categories` also lists what agents left running (one moment in time, so no stuck tasks; commands masked, `bytes` is the RAM held); `--no-docker` skips asking Docker.
 
 ## Screenshots
 
