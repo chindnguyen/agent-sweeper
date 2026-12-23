@@ -15,14 +15,14 @@ struct DesktopSessionList: Equatable {
 
     enum Status { case listed, archived, unlisted, unknown }
 
-    /// `folder`: a name under `~/.claude/projects`; `sessionIDs`: the sessions it holds. One session
-    /// still listed is enough for the whole folder.
-    func status(folder: String, sessionIDs: Set<String>) -> Status {
-        let name = Self.key(folder)
+    /// `folder`: a name under `~/.claude/projects`; `cwds`: the working folders its transcripts name;
+    /// `sessionIDs`: the sessions it holds. One session still listed is enough for the whole folder.
+    func status(folder: String, cwds: [String] = [], sessionIDs: Set<String>) -> Status {
+        let names = Set([Self.key(folder)] + cwds.flatMap { Self.keys(cwd: $0) })
         let sessionIDs = Set(sessionIDs.map { $0.lowercased() })
-        if folders.contains(name) || !ids.isDisjoint(with: sessionIDs) { return .listed }
+        if !folders.isDisjoint(with: names) || !ids.isDisjoint(with: sessionIDs) { return .listed }
         if !isComplete { return .unknown }
-        if archivedFolders.contains(name) || !archivedIDs.isDisjoint(with: sessionIDs) { return .archived }
+        if !archivedFolders.isDisjoint(with: names) || !archivedIDs.isDisjoint(with: sessionIDs) { return .archived }
         return .unlisted
     }
 
@@ -82,7 +82,13 @@ final class DesktopSessionListReader {
         lock.lock(); defer { lock.unlock() }
         var list = DesktopSessionList()
         // No such folder: Claude Desktop has no Claude Code sessions here.
-        if FS.presence(root) == .gone { cache = [:]; return list }
+        if FS.presence(root) == .gone {
+            // Unless Claude Desktop's folder is a link to somewhere not there now (an unplugged drive).
+            let parent = (root as NSString).deletingLastPathComponent
+            list.isComplete = !FS.isSymlink(parent) || FileManager.default.fileExists(atPath: parent)
+            cache = [:]
+            return list
+        }
         var seen: [String: Entry] = [:]
         for account in folders(in: root, &list) {
             for org in folders(in: account, &list) {
@@ -116,13 +122,17 @@ final class DesktopSessionListReader {
     private func folders(in dir: String, _ list: inout DesktopSessionList) -> [String] {
         names(in: dir, &list).map { dir + "/" + $0 }.filter { path in
             var isDir: ObjCBool = false
-            return FileManager.default.fileExists(atPath: path, isDirectory: &isDir) && isDir.boolValue
+            guard FileManager.default.fileExists(atPath: path, isDirectory: &isDir) else {
+                list.isComplete = false   // a link to nothing, or no permission
+                return false
+            }
+            return isDir.boolValue
         }
     }
 
     /// nil when the file cannot be read or is not whole JSON (Desktop may be writing it).
     private func entry(_ path: String) -> Entry? {
-        let real = (path as NSString).resolvingSymlinksInPath
+        let real = FS.isSymlink(path) ? (path as NSString).resolvingSymlinksInPath : path
         guard let attrs = try? FileManager.default.attributesOfItem(atPath: real),
               let size = attrs[.size] as? Int, let modified = attrs[.modificationDate] as? Date else { return nil }
         if let old = cache[path], old.modified == modified, old.size == size { return old }

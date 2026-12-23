@@ -13884,6 +13884,23 @@
         }
       }
     },
+    "some transcripts could not be checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "some transcripts could not be checked"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "một số transcript chưa kiểm tra được"
+          }
+        }
+      }
+    },
     "Worktree deleted": {
       "extractionState": "manual",
       "localizations": {

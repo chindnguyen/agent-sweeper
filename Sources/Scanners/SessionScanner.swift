@@ -45,8 +45,7 @@ struct SessionScanner: Scanner {
 
     /// Newest `*.jsonl` directly in a project folder.
     static func newestTranscript(_ dir: String) -> String? {
-        ScanUtil.list(dir).filter { $0.hasSuffix(".jsonl") }.map { dir + "/" + $0 }
-            .max { (FS.mtime($0) ?? .distantPast) < (FS.mtime($1) ?? .distantPast) }
+        transcripts(dir).first
     }
 
     /// First `"cwd":"…"` value in the first 512 KB of a transcript. The folder name encodes `/` and `.`
@@ -85,42 +84,56 @@ struct SessionScanner: Scanner {
         return s
     }
 
-    /// Last `"cwd":"…"` value of a transcript, looked for in its last 8 MB. It differs from the first one
+    /// Every working folder in the last part of a transcript, latest first. They differ from the first one
     /// when the session moved: Claude Desktop reopens a session whose worktree was removed in a new
     /// worktree, and the transcript goes on there with the old folder still on its first lines.
-    static func lastCwd(fromTranscript path: String) -> String? {
+    /// Looks at the last 1 MB, or the last 8 MB when that holds none. [] = the transcript names no folder;
+    /// nil = cannot tell (unreadable, or none in the last 8 MB of a larger file).
+    static func recentCwds(fromTranscript path: String) -> [String]? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
         guard let size = try? h.seekToEnd() else { return nil }
-        let windows: [UInt64] = [64 * 1024, 1024 * 1024, 8 * 1024 * 1024]
+        let windows: [UInt64] = [1024 * 1024, 8 * 1024 * 1024]
         for window in windows {
-            let found: String? = autoreleasepool {
-                guard (try? h.seek(toOffset: size > window ? size - window : 0)) != nil,
-                      let data = try? h.readToEnd() else { return nil }
-                var end = data.endIndex
-                while let r = data.range(of: cwdKey, options: .backwards, in: data.startIndex..<end) {
-                    if let c = cwdValue(data, at: r.upperBound) { return c }
-                    end = r.lowerBound
-                }
-                return nil
+            let found: [String]? = autoreleasepool {
+                do {
+                    try h.seek(toOffset: size > window ? size - window : 0)
+                    let data = try h.readToEnd() ?? Data()
+                    var out: [String] = []
+                    var end = data.endIndex
+                    while let r = data.range(of: cwdKey, options: .backwards, in: data.startIndex..<end) {
+                        if let c = cwdValue(data, at: r.upperBound), !out.contains(c) { out.append(c) }
+                        end = r.lowerBound
+                    }
+                    return out
+                } catch { return nil }
             }
-            if found != nil || window >= size { return found }
+            guard let found else { return nil }
+            if !found.isEmpty || window >= size { return found }
         }
         return nil
     }
 
-    /// Working folders of every transcript in a project folder. The folder name maps `/` and `.` to
-    /// `-`, so two projects (`foo.bar`, `foo-bar`) can share one folder: all of them count.
-    static func allCwds(_ dir: String, limit: Int = 200) -> [String] {
-        let files = ScanUtil.list(dir).filter { $0.hasSuffix(".jsonl") }.prefix(limit)
-        return Array(Set(files.compactMap { cwd(fromTranscript: dir + "/" + $0) })).sorted()
+    /// Transcripts directly in a project folder, newest first.
+    static func transcripts(_ dir: String) -> [String] {
+        ScanUtil.list(dir).filter { $0.hasSuffix(".jsonl") }.map { name -> (path: String, modified: Date) in
+            let path = dir + "/" + name
+            return (path, FS.mtime(path) ?? .distantPast)
+        }.sorted { $0.modified > $1.modified }.map(\.path)
     }
 
-    /// Where the sessions of a project folder last worked, newest transcript first.
-    static func allLastCwds(_ dir: String, limit: Int = 200) -> [String] {
-        ScanUtil.list(dir).filter { $0.hasSuffix(".jsonl") }.prefix(limit).map { dir + "/" + $0 }
-            .sorted { (FS.mtime($0) ?? .distantPast) > (FS.mtime($1) ?? .distantPast) }
-            .compactMap(lastCwd(fromTranscript:))
+    /// How many transcripts of one folder are read; with more, the folder is never `safe`.
+    static let maxTranscripts = 200
+
+    /// `cwd`, and the folder above it the project folder `name` stands for: a session may last have worked
+    /// in a subfolder that is gone while its worktree is still there.
+    static func withProjectFolder(_ cwd: String, name: String) -> [String] {
+        var p = cwd
+        while p.count > 1 {
+            if p != cwd, DesktopSessionList.folderName(p) == name { return [cwd, p] }
+            p = (p as NSString).deletingLastPathComponent
+        }
+        return [cwd]
     }
 
     /// Ids of the sessions a project folder holds: `<id>.jsonl`, and the `<id>` folders next to them.
@@ -144,12 +157,24 @@ struct SessionScanner: Scanner {
                              bytes: nil, lastUsed: lastUsed, action: nil)
         }
         var cwd = firstCwd
-        var presences = Set(allCwds(dir).map(FS.presence)).union([FS.presence(cwd)])
+        // The folder name maps `/` and `.` to `-`, so two projects (`foo.bar`, `foo-bar`) can share one
+        // folder: the working folders of all its transcripts count.
+        let all = transcripts(dir)
+        let checked = all.prefix(maxTranscripts)
+        var cwds = [firstCwd] + checked.compactMap { Self.cwd(fromTranscript: $0) }
+        var uncertain = all.count > checked.count
+        var presences = Set(cwds.map(FS.presence))
         if !presences.contains(.present) {
             // The sessions may have moved to another folder since their first lines.
-            let last = allLastCwds(dir)
-            presences.formUnion(last.map(FS.presence))
-            if let current = last.first(where: { FS.presence($0) == .present }) { cwd = current }
+            var later: [String] = []
+            for t in checked {
+                guard let c = recentCwds(fromTranscript: t) else { uncertain = true; continue }
+                later += c
+            }
+            later = (later + cwds).flatMap { withProjectFolder($0, name: name) }
+            presences.formUnion(later.map(FS.presence))
+            if let current = later.first(where: { FS.presence($0) == .present }) { cwd = current }
+            cwds += later
         }
         let repo = RepoIndex.repoRoot(for: cwd)
         let title = (cwd as NSString).lastPathComponent
@@ -162,9 +187,10 @@ struct SessionScanner: Scanner {
             return CleanItem(id: dir, category: .sessions, title: title, path: dir, repoPath: repo, safety: .keep,
                              reason: L("Drive not connected") + " · " + cwd, bytes: nil, lastUsed: lastUsed, action: nil)
         } else if presences == [.gone] {
-            safety = hasMemory ? .review : .safe
+            safety = hasMemory || uncertain ? .review : .safe
             reason = (isAgentWorktreePath(cwd) ? L("Worktree deleted") : L("Folder no longer exists"))
                 + (hasMemory ? " · " + L("has saved memory") : "")
+                + (uncertain ? " · " + L("some transcripts could not be checked") : "")
         } else if presences.contains(.unknown) {
             return nil   // one of its folders still exists, another cannot be checked: leave it
         } else if ctx.isStale(lastUsed, days: ctx.staleDays) {
@@ -175,7 +201,7 @@ struct SessionScanner: Scanner {
         }
         // A session in Claude Desktop's list can be reopened, its worktree included: Desktop makes a new
         // one. Without its transcript it opens empty.
-        switch desktop().status(folder: name, sessionIDs: sessionIDs(dir)) {
+        switch desktop().status(folder: name, cwds: cwds, sessionIDs: sessionIDs(dir)) {
         case .listed:
             return CleanItem(id: dir, category: .sessions, title: title, path: dir, repoPath: repo, safety: .keep,
                              reason: L("In Claude Desktop's session list") + " · " + cwd, bytes: nil, lastUsed: lastUsed, action: nil)
