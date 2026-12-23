@@ -14,7 +14,9 @@ struct SessionScanner: Scanner {
     func scan(_ ctx: ScanContext) async -> [CleanItem] {
         await offMain {
             let projects = Self.claudeProjectsDir(ctx)
-            var items = ScanUtil.list(projects).compactMap { Self.claudeItem(projects + "/" + $0, ctx) }
+            // Read once per scan, and only when a folder would be listed.
+            lazy var desktop = DesktopSessionListReader.shared(home: ctx.home).read()
+            var items = ScanUtil.list(projects).compactMap { Self.claudeItem(projects + "/" + $0, ctx, desktop: { desktop }) }
             for (dir, app) in Self.workspaceStorageDirs(ctx) {
                 items += ScanUtil.list(dir).compactMap { Self.workspaceItem(dir + "/" + $0, app: app, ctx) }
             }
@@ -23,13 +25,20 @@ struct SessionScanner: Scanner {
     }
 
     func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
-        ScanUtil.recheckPath(item) { path in
-            if path.hasPrefix(Self.claudeProjectsDir(ctx) + "/") { return Self.claudeItem(path, ctx) }
+        let result = ScanUtil.recheckPath(item) { path in
+            if path.hasPrefix(Self.claudeProjectsDir(ctx) + "/") {
+                return Self.claudeItem(path, ctx, desktop: { DesktopSessionListReader.shared(home: ctx.home).read() })
+            }
             for (dir, app) in Self.workspaceStorageDirs(ctx) where path.hasPrefix(dir + "/") {
                 return Self.workspaceItem(path, app: app, ctx)
             }
             return nil
         }
+        // Picked as safe and no longer so (archived meanwhile, Claude Desktop's list unreadable): ask again.
+        if case .current(let current) = result, item.safety == .safe, current.safety == .review {
+            return .unverifiable(L("State changed since the scan: \(current.reason)"))
+        }
+        return result
     }
 
     // MARK: Claude Code
@@ -54,9 +63,15 @@ struct SessionScanner: Scanner {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
         let data = h.readData(ofLength: maxBytes)
-        let key = Data(#""cwd":""#.utf8)
-        guard let r = data.range(of: key) else { return nil }
-        var i = r.upperBound
+        guard let r = data.range(of: cwdKey) else { return nil }
+        return cwdValue(data, at: r.upperBound)
+    }
+
+    private static let cwdKey = Data(#""cwd":""#.utf8)
+
+    /// The JSON string whose first character is at `start`, when it is a whole absolute path.
+    private static func cwdValue(_ data: Data, at start: Data.Index) -> String? {
+        var i = start
         var escaped = false
         while i < data.endIndex {
             let b = data[i]
@@ -64,10 +79,33 @@ struct SessionScanner: Scanner {
             i += 1
         }
         guard i < data.endIndex else { return nil }
-        let literal = Data([UInt8(ascii: "\"")]) + data[r.upperBound..<i] + Data([UInt8(ascii: "\"")])
+        let literal = Data([UInt8(ascii: "\"")]) + data[start..<i] + Data([UInt8(ascii: "\"")])
         guard let s = try? JSONSerialization.jsonObject(with: literal, options: [.fragmentsAllowed]) as? String,
               s.hasPrefix("/") else { return nil }
         return s
+    }
+
+    /// Last `"cwd":"…"` value of a transcript, looked for in its last 8 MB. It differs from the first one
+    /// when the session moved: Claude Desktop reopens a session whose worktree was removed in a new
+    /// worktree, and the transcript goes on there with the old folder still on its first lines.
+    static func lastCwd(fromTranscript path: String) -> String? {
+        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? h.close() }
+        guard let size = try? h.seekToEnd() else { return nil }
+        for window in [UInt64(64 * 1024), 1024 * 1024, 8 * 1024 * 1024] {
+            let found: String? = autoreleasepool {
+                guard (try? h.seek(toOffset: size > window ? size - window : 0)) != nil,
+                      let data = try? h.readToEnd() else { return nil }
+                var end = data.endIndex
+                while let r = data.range(of: cwdKey, options: .backwards, in: data.startIndex..<end) {
+                    if let c = cwdValue(data, at: r.upperBound) { return c }
+                    end = r.lowerBound
+                }
+                return nil
+            }
+            if found != nil || window >= size { return found }
+        }
+        return nil
     }
 
     /// Working folders of every transcript in a project folder. The folder name maps `/` and `.` to
@@ -77,27 +115,47 @@ struct SessionScanner: Scanner {
         return Array(Set(files.compactMap { cwd(fromTranscript: dir + "/" + $0) })).sorted()
     }
 
+    /// Where the sessions of a project folder last worked, newest transcript first.
+    static func allLastCwds(_ dir: String, limit: Int = 200) -> [String] {
+        ScanUtil.list(dir).filter { $0.hasSuffix(".jsonl") }.prefix(limit).map { dir + "/" + $0 }
+            .sorted { (FS.mtime($0) ?? .distantPast) > (FS.mtime($1) ?? .distantPast) }
+            .compactMap(lastCwd(fromTranscript:))
+    }
+
+    /// Ids of the sessions a project folder holds: `<id>.jsonl`, and the `<id>` folders next to them.
+    static func sessionIDs(_ dir: String) -> Set<String> {
+        Set(ScanUtil.list(dir).map { $0.hasSuffix(".jsonl") ? String($0.dropLast(6)) : $0 }.filter { UUID(uuidString: $0) != nil })
+    }
+
     static func isAgentWorktreePath(_ p: String) -> Bool {
         p.contains("/.claude/worktrees/") || p.contains("/worktrees/") || p.contains("/workspaces/")
     }
 
-    static func claudeItem(_ dir: String, _ ctx: ScanContext) -> CleanItem? {
+    /// `desktop`: Claude Desktop's session list, asked for only when the folder would be listed.
+    static func claudeItem(_ dir: String, _ ctx: ScanContext, desktop: () -> DesktopSessionList) -> CleanItem? {
         guard FS.isDirectory(dir) else { return nil }
         let name = (dir as NSString).lastPathComponent
         let lastUsed = FS.newestMtime(dir, maxDepth: 3)
-        guard let transcript = newestTranscript(dir), let cwd = cwd(fromTranscript: transcript) else {
+        guard let transcript = newestTranscript(dir), let firstCwd = Self.cwd(fromTranscript: transcript) else {
             // No readable transcript: we cannot tell what it belongs to (SPEC unclear) → keep.
             return CleanItem(id: dir, category: .sessions, title: name, path: dir, repoPath: nil, safety: .keep,
                              reason: L("No working folder recorded"),
                              bytes: nil, lastUsed: lastUsed, action: nil)
         }
+        var cwd = firstCwd
+        var presences = Set(allCwds(dir).map(FS.presence)).union([FS.presence(cwd)])
+        if !presences.contains(.present) {
+            // The sessions may have moved to another folder since their first lines.
+            let last = allLastCwds(dir)
+            presences.formUnion(last.map(FS.presence))
+            if let current = last.first(where: { FS.presence($0) == .present }) { cwd = current }
+        }
         let repo = RepoIndex.repoRoot(for: cwd)
         let title = (cwd as NSString).lastPathComponent
-        let presences = Set(allCwds(dir).map(FS.presence)).union([FS.presence(cwd)])
         // Auto-memory lives next to the transcripts: never something to clean without a look.
         let hasMemory = FS.isDirectory(dir + "/memory")
-        let safety: Safety
-        let reason: String
+        var safety: Safety
+        var reason: String
         if presences.contains(.unknown) && !presences.contains(.present) {
             // Working folder on a drive that is not connected (or unreadable): it may still exist.
             return CleanItem(id: dir, category: .sessions, title: title, path: dir, repoPath: repo, safety: .keep,
@@ -113,6 +171,21 @@ struct SessionScanner: Scanner {
             reason = L("Not used for \(ctx.staleDays)+ days")
         } else {
             return nil   // in use: not listed (SPEC §5.5)
+        }
+        // A session in Claude Desktop's list can be reopened, its worktree included: Desktop makes a new
+        // one. Without its transcript it opens empty.
+        switch desktop().status(folder: name, sessionIDs: sessionIDs(dir)) {
+        case .listed:
+            return CleanItem(id: dir, category: .sessions, title: title, path: dir, repoPath: repo, safety: .keep,
+                             reason: L("In Claude Desktop's session list") + " · " + cwd, bytes: nil, lastUsed: lastUsed, action: nil)
+        case .archived:
+            safety = .review
+            reason += " · " + L("archived in Claude Desktop")
+        case .unknown:
+            safety = .review
+            reason += " · " + L("Claude Desktop's session list could not be read")
+        case .unlisted:
+            break
         }
         return CleanItem(id: dir, category: .sessions, title: title, path: dir, repoPath: repo, safety: safety,
                          reason: reason + " · " + cwd, bytes: nil, lastUsed: lastUsed, action: .trash([dir]),

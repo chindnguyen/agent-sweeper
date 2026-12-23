@@ -8,6 +8,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Session history offered transcripts of sessions still in use as safe. After its worktree was removed and the session reopened in Claude Desktop, which gives it a new worktree, the app still looked at the old folder and said "Worktree deleted". It now also looks at the folder the session last worked in.
+- Session history now keeps every session in Claude Desktop's list, whether its folder exists or not. Archived ones are to review, never safe, and nothing is safe while that list cannot be read.
 - `--scan-json --no-sizes` still measured every folder and then left the sizes out. It now skips measuring, so it is much faster.
 
 ## [1.2.0] - 2026-12-23
