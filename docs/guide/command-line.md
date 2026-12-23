@@ -101,8 +101,8 @@ Run it again after an update of the app. Then ask your agent to free up disk spa
 
 | Code | Meaning |
 |---|---|
-| 0 | It worked, even if there is nothing to clean. |
-| 1 | It failed, or some items could not be cleaned. |
+| 0 | It worked, even if there was nothing to clean or some items were skipped. |
+| 1 | It failed, or some items failed. |
 | 2 | Unknown command, option or category. |
 | 3 | The category is turned off in Settings, or can only be cleaned in the app. |
 | 4 | `--yes` found no list to clean, or several: run `clean` first, or add the code. |
@@ -118,19 +118,19 @@ With `--json`, errors are JSON too, under `error` with a `code` and a `message`.
 "/Applications/Agent Sweeper.app/Contents/MacOS/Agent Sweeper" --scan-json
 ```
 
-Each item has its category, tier, reason, size and the action that would clean it. The scan opens no window, writes no settings and changes nothing on disk.
+Each item has its category, tier, reason, size and the action that would clean it. The scan opens no window, writes no settings and changes none of your files. With `installers`, it also keeps what it read from disk images in the app's data folder.
 
 ### Options
 
 | Option | What it does |
 |---|---|
 | `--folder PATH` | A project folder to scan. Repeat it for several. |
-| `--idle-days N` | Days a worktree must be unused before it can be cleaned. |
+| `--idle-days N` | Days a worktree must be unused before it can be cleaned. A merged, clean worktree waits the shorter time set in Settings (3 days by default), or N if that is less. |
 | `--stale-days N` | Days before simulators, sessions, build folders and agent data count as old. |
 | `--categories LIST` | Only these categories, comma separated: `worktrees`, `simulators`, `caches`, `build`, `sessions`, `agentData`, `installers`, `screenshots`, `processes`. Installers, screenshots and processes are only read when named here. |
 | `--no-sizes` | Skip measuring sizes; much faster. |
 | `--no-docker` | With `processes`: leave Docker out. |
-| `--walk-cache FILE` | Keep folder sizes in this file, so the next run only measures folders that changed. This is the only file the command writes. |
+| `--walk-cache FILE` | Keep folder sizes in this file, so the next run only measures folders that changed. |
 
 ### Running processes
 
