@@ -195,14 +195,11 @@ enum ScanJSON {
         final class Box: @unchecked Sendable { var items: [CleanItem] = [] }
         let box = Box()
         let sem = DispatchSemaphore(value: 0)
+        var engine = engine
+        engine.measureSizes = sizes
+        let scanner = engine
         Task.detached {
-            if sizes {
-                box.items = await engine.scanAll(ctx)
-            } else {
-                var all: [CleanItem] = []
-                for await e in engine.events(ctx) { if case .items(_, let i) = e { all += i } }
-                box.items = all
-            }
+            box.items = await scanner.scanAll(ctx)
             sem.signal()
         }
         sem.wait()

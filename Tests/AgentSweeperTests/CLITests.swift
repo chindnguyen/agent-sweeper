@@ -266,6 +266,24 @@ final class CLITests: XCTestCase {
         XCTAssertEqual(seen.all, sizes)
     }
 
+    func testScanJSONWithoutSizesMeasuresNothing() throws {
+        let folder = try env.mkdir(env.home + "/walked")
+        try env.write(folder + "/f", String(repeating: "x", count: 50_000))
+        func scan(sizes: Bool) -> (item: ScanJSON.Output.Item?, measured: [String: Int64]) {
+            var engine = ScanEngine(scanners: [StubScanner(category: .caches, report: ScanReport(items: [item(folder, .safe, nil)]))])
+            let seen = Seen()
+            engine.onSize = { seen.add($0, $1) }
+            let o = ScanJSON.scan(context(), engine: engine, sizes: sizes, foldersSource: "test", suggestions: nil)
+            return (o.items.first, seen.all)
+        }
+        let with = scan(sizes: true), without = scan(sizes: false)
+        XCTAssertEqual(with.item?.bytes, with.measured[folder])
+        XCTAssertNotNil(with.item?.bytes)
+        XCTAssertEqual(without.item?.path, folder, "the item is still listed")
+        XCTAssertNil(without.item?.bytes)
+        XCTAssertEqual(without.measured, [:], "no folder is walked")
+    }
+
     func testAMissingProjectFolderIsNamed() throws {
         let gone = env.home + "/unplugged"
         defaults.set(try JSONEncoder().encode([ProjectFolder(path: gone, source: .manual)]), forKey: SettingsKey.projectFolders)
