@@ -92,7 +92,8 @@ struct SessionScanner: Scanner {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
         guard let size = try? h.seekToEnd() else { return nil }
-        for window in [UInt64(64 * 1024), 1024 * 1024, 8 * 1024 * 1024] {
+        let windows: [UInt64] = [64 * 1024, 1024 * 1024, 8 * 1024 * 1024]
+        for window in windows {
             let found: String? = autoreleasepool {
                 guard (try? h.seek(toOffset: size > window ? size - window : 0)) != nil,
                       let data = try? h.readToEnd() else { return nil }
