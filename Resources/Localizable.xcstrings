@@ -13833,6 +13833,74 @@
         }
       }
     },
+    "In Claude Desktop's session list": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In Claude Desktop's session list"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có trong danh sách session của Claude Desktop"
+          }
+        }
+      }
+    },
+    "archived in Claude Desktop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "archived in Claude Desktop"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "đã archive trong Claude Desktop"
+          }
+        }
+      }
+    },
+    "Claude Desktop's session list could not be read": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Claude Desktop's session list could not be read"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "không đọc được danh sách session của Claude Desktop"
+          }
+        }
+      }
+    },
+    "some transcripts could not be checked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "some transcripts could not be checked"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "một số transcript chưa kiểm tra được"
+          }
+        }
+      }
+    },
     "Worktree deleted": {
       "extractionState": "manual",
       "localizations": {

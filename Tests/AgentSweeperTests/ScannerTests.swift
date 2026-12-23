@@ -572,6 +572,179 @@ final class SessionScannerTests: ScannerTestCase {
         XCTAssertNil(items.first { $0.path == shared }, "the other project still exists and is in use")
     }
 
+    // MARK: Claude Desktop's sessions
+
+    private let sessionID = "0a1b2c3d-1111-4222-8333-444455556666"
+    private var desktopDir: String { env.home + "/Library/Application Support/Claude/claude-code-sessions/acct/org" }
+
+    private func desktopSession(_ name: String, _ obj: [String: Any]) throws {
+        try env.write(desktopDir + "/local_\(name).json", String(decoding: JSONSerialization.data(withJSONObject: obj), as: UTF8.self))
+    }
+
+    private func recheck(_ item: CleanItem, _ c: ScanContext) -> (ExecutionOutcome?, RecordingFileOps) {
+        let rechecker = DefaultRechecker(idleDays: 7)
+        ScanEngine(categories: [.sessions]).installRechecks(on: rechecker) { c }
+        let ops = RecordingFileOps()
+        return (env.executor(rechecker: rechecker, fileOps: ops).execute([item], trigger: .manual).first, ops)
+    }
+
+    /// The worktree was removed, the session reopened in a new one: the transcript moved there with the
+    /// old folder on its first lines.
+    func testSessionMovedToANewWorktreeIsNotDeleted() async throws {
+        let old = env.home + "/projects/demo-app/.claude/worktrees/old-one"
+        let new = try env.mkdir(env.home + "/projects/demo-app/.claude/worktrees/new-one")
+        let dir = env.home + "/.claude/projects/" + DesktopSessionList.folderName(new)
+        let line = { (cwd: String) in #"{"type":"user","cwd":"\#(cwd)"}"# + "\n" }
+        // The new folder is far from the end: later lines hold no folder.
+        try env.write(dir + "/\(sessionID).jsonl",
+                      line(old) + line(new) + #"{"text":""# + String(repeating: "x", count: 100_000) + "\"}\n")
+        try age(dir, days: 2)
+        var items = await scan(SessionScanner(), ctx())
+        XCTAssertNil(items.first { $0.path == dir }, "its current worktree exists: in use")
+
+        try age(dir, days: 45)
+        items = await scan(SessionScanner(), ctx())
+        let stale = try XCTUnwrap(items.first { $0.path == dir })
+        XCTAssertEqual(stale.safety, .review)
+        XCTAssertEqual(stale.title, "new-one")
+        XCTAssertNil(stale.tag)
+
+        try FileManager.default.removeItem(atPath: new)   // test-made folder in the temp sandbox
+        items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == dir }?.safety, .safe, "both worktrees are gone")
+    }
+
+    /// The last folder of the session is gone, but the worktree it belongs to is still there.
+    func testDeletedSubfolderOfALiveWorktreeIsNotDeleted() async throws {
+        let new = try env.mkdir(env.home + "/projects/demo-app/.claude/worktrees/new-one")
+        let dir = env.home + "/.claude/projects/" + DesktopSessionList.folderName(new)
+        try env.write(dir + "/\(sessionID).jsonl", #"{"cwd":"\#(env.home)/gone/old"}"# + "\n" + #"{"cwd":"\#(new)/build"}"# + "\n")
+        try age(dir, days: 2)
+        let items = await scan(SessionScanner(), ctx())
+        XCTAssertNil(items.first { $0.path == dir })
+    }
+
+    /// Only the newest transcripts are read; with some left out, the folder is not safe.
+    func testFolderWithTooManyTranscriptsIsNotSafe() async throws {
+        let live = try env.mkdir(env.home + "/projects/live")
+        func fill(_ name: String) throws -> String {
+            var dir = ""
+            for n in 0...SessionScanner.maxTranscripts { dir = try transcript(name, cwd: env.home + "/gone/x", name: "a\(n)") }
+            try age(dir, days: 3)
+            return dir
+        }
+        let gone = try fill("-gone-many")
+        let moved = try fill("-moved-many")
+        // Last by name, newest by date.
+        try env.write(moved + "/z.jsonl", #"{"cwd":"\#(env.home)/gone/x"}"# + "\n" + #"{"cwd":"\#(live)"}"# + "\n")
+        try age(moved + "/z.jsonl", days: 2)
+        try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-2 * 86400)], ofItemAtPath: moved)
+        let items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == gone }?.safety, .review)
+        XCTAssertNil(items.first { $0.path == moved }, "the newest transcript works in a folder that exists")
+    }
+
+    /// Desktop knows the session's folder but not its id, and the transcript is still under the old name.
+    func testDesktopFolderMatchesTheTranscriptsFolders() async throws {
+        let dir = env.home + "/.claude/projects/-old-name"
+        try env.write(dir + "/\(sessionID).jsonl", #"{"cwd":"\#(env.home)/gone/a"}"# + "\n" + #"{"cwd":"\#(env.home)/gone/b"}"# + "\n")
+        try age(dir, days: 2)
+        try desktopSession("a", ["cwd": env.home + "/gone/b"])
+        let items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == dir }?.safety, .keep)
+    }
+
+    func testDesktopListBehindABrokenLinkIsNotEmpty() throws {
+        let support = try env.mkdir(env.home + "/Library/Application Support")
+        let root = support + "/Claude/claude-code-sessions"
+        XCTAssertTrue(DesktopSessionListReader(root: root).read().isComplete, "Claude Desktop is not there")
+        try FileManager.default.createSymbolicLink(atPath: support + "/Claude", withDestinationPath: env.home + "/nowhere")
+        XCTAssertFalse(DesktopSessionListReader(root: root).read().isComplete)
+
+        let other = try env.mkdir(env.home + "/list")
+        try FileManager.default.createSymbolicLink(atPath: other + "/acct", withDestinationPath: env.home + "/nowhere")
+        XCTAssertFalse(DesktopSessionListReader(root: other).read().isComplete)
+    }
+
+    func testDesktopSessionsAreKeptAndArchivedOnesReviewed() async throws {
+        let gone = env.home + "/gone/"
+        let byID = try transcript("-gone-by-id", cwd: gone + "by-id", name: sessionID)
+        let byFolder = try transcript(DesktopSessionList.folderName(gone + "by.folder"), cwd: gone + "by.folder")
+        let archived = try transcript("-gone-archived", cwd: gone + "archived", name: "22222222-2222-4222-8222-222222222222")
+        let unlisted = try transcript("-gone-unlisted", cwd: gone + "unlisted", name: "33333333-3333-4333-8333-333333333333")
+        let live = try env.mkdir(env.home + "/projects/demo-app")
+        let stale = try transcript(DesktopSessionList.folderName(live), cwd: live)
+        for d in [byID, byFolder, archived, unlisted, stale] { try age(d, days: 45) }
+        try desktopSession("a", ["cliSessionId": sessionID.uppercased(), "cwd": "/elsewhere"])
+        try desktopSession("b", ["cwd": gone + "by.folder", "isArchived": false])
+        try desktopSession("c", ["cliSessionId": "22222222-2222-4222-8222-222222222222", "isArchived": true])
+        try desktopSession("d", ["cwd": live])
+        // An old file counts too: a session not opened for months is still in the list.
+        try age(desktopDir, days: 200)
+
+        let items = await scan(SessionScanner(), ctx())
+        for d in [byID, byFolder, stale] {
+            let i = try XCTUnwrap(items.first { $0.path == d })
+            XCTAssertEqual(i.safety, .keep, d)
+            XCTAssertNil(i.action, d)
+            XCTAssertTrue(i.reason.hasPrefix(L("In Claude Desktop's session list")), i.reason)
+        }
+        let a = try XCTUnwrap(items.first { $0.path == archived })
+        XCTAssertEqual(a.safety, .review)
+        XCTAssertTrue(a.reason.contains(L("archived in Claude Desktop")), a.reason)
+        XCTAssertEqual(items.first { $0.path == unlisted }?.safety, .safe)
+    }
+
+    /// The list is read again right before cleaning.
+    func testDesktopListIsCheckedAgainBeforeCleaning() async throws {
+        let dir = try transcript("-gone", cwd: env.home + "/gone/x", name: sessionID)
+        try age(dir, days: 2)
+        try desktopSession("other", ["cliSessionId": "22222222-2222-4222-8222-222222222222"])
+        let c = ctx()
+        let first = await scan(SessionScanner(), c)
+        let safe = try XCTUnwrap(first.first { $0.path == dir })
+        XCTAssertEqual(safe.safety, .safe)
+
+        try desktopSession("a", ["cliSessionId": sessionID])
+        var (outcome, ops) = recheck(safe, c)
+        XCTAssertEqual(outcome?.result, .skipped, "listed since the scan")
+        XCTAssertTrue(ops.touched.isEmpty)
+
+        try desktopSession("a", ["cliSessionId": sessionID, "isArchived": true])
+        (outcome, ops) = recheck(safe, c)
+        XCTAssertEqual(outcome?.result, .skipped, "picked as safe, now to review")
+        XCTAssertTrue(ops.touched.isEmpty)
+
+        let second = await scan(SessionScanner(), c)
+        let review = try XCTUnwrap(second.first { $0.path == dir })
+        XCTAssertEqual(review.safety, .review)
+        (outcome, ops) = recheck(review, c)
+        XCTAssertEqual(outcome?.result, .done, "archived and picked by hand")
+        XCTAssertEqual(ops.trashed, [dir])
+    }
+
+    func testNothingIsSafeWhileTheDesktopListIsUnreadable() async throws {
+        let dir = try transcript("-gone", cwd: env.home + "/gone/x", name: sessionID)
+        try age(dir, days: 2)
+        try env.write(desktopDir + "/local_a.json", #"{"cliSessionId":"#)
+        var items = await scan(SessionScanner(), ctx())
+        let i = try XCTUnwrap(items.first { $0.path == dir })
+        XCTAssertEqual(i.safety, .review)
+        XCTAssertTrue(i.reason.contains(L("Claude Desktop's session list could not be read")), i.reason)
+
+        try desktopSession("a", ["cliSessionId": "22222222-2222-4222-8222-222222222222"])
+        items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == dir }?.safety, .safe, "readable again")
+    }
+
+    func testTranscriptFolderNames() {
+        XCTAssertEqual(DesktopSessionList.folderName("/Users/me/my_app/.claude/worktrees/a b"), "-Users-me-my-app--claude-worktrees-a-b")
+        let long = "/Users/me/" + String(repeating: "x", count: 300)
+        var list = DesktopSessionList()
+        list.folders = [String(DesktopSessionList.folderName(long).lowercased().prefix(200))]
+        XCTAssertEqual(list.status(folder: String(DesktopSessionList.folderName(long).prefix(200)) + "-1a2b3c", sessionIDs: []), .listed)
+    }
+
     func testCwdParsing() throws {
         let f = try env.write(env.base + "/t.jsonl", #"{"a":"\"cwd\":\"/fake\""}"# + "\n" + #"{"cwd":"/Users/x/My \"Repo\"/aé"}"#)
         XCTAssertEqual(SessionScanner.cwd(fromTranscript: f), "/Users/x/My \"Repo\"/aé")

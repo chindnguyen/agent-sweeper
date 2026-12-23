@@ -50,7 +50,9 @@ DerivedData folders of projects that no longer exist (**Safe**) or were not buil
 
 Moved to the Trash:
 
-- Claude Code transcripts in `~/.claude/projects` whose working folders are all gone (**Safe**; **To review** if the folder has saved memory), or unused for **30 days** (**To review**).
+- Claude Code transcripts in `~/.claude/projects` whose working folders are all gone (**Safe**; **To review** if the folder has saved memory or some transcripts could not be checked), or unused for **30 days** (**To review**).
+  - A session in Claude Desktop's list is never offered for cleaning, even when its worktree is gone: Claude Desktop makes a new worktree when you reopen it. Archive the session in Claude Desktop to be able to clean it: it is then **To review**, never Safe. Sessions that share a folder are kept until all of them are archived.
+  - If Claude Desktop's list cannot be read, these folders are **To review** instead of Safe.
 - Cursor, VS Code and Windsurf workspace storage for folders that are gone, while the app is closed.
 
 ## Unused agent data
