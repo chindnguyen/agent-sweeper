@@ -12,10 +12,13 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# Only `build` needs a Mac. The other two run on Linux, so a docs-only pull request never waits for one.
 jobs:
-  test:
-    runs-on: macos-26
-    timeout-minutes: 45
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      build: ${{ steps.changes.outputs.build }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -24,8 +27,7 @@ jobs:
           fetch-depth: 2
       - name: Look for changes that need a build
         id: changes
-        # `test` is a required check, so a docs-only pull request still runs this job (and passes)
-        # instead of being skipped by paths-ignore. Pushes to main always build.
+        # Pushes to main always build.
         run: |
           if [ "$GITHUB_EVENT_NAME" != "pull_request" ]; then
             echo "build=true" >> "$GITHUB_OUTPUT"
@@ -39,28 +41,33 @@ jobs:
           else
             echo "build=true" >> "$GITHUB_OUTPUT"
           fi
+
+  build:
+    needs: changes
+    if: needs.changes.outputs.build == 'true'
+    # Intel: GitHub is short of arm64 Macs, and jobs asking for one were cancelled after 15 minutes
+    # without a runner. The tests run on whichever architecture the runner has.
+    runs-on: macos-26-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
       - name: Select the newest Xcode on the runner
-        if: steps.changes.outputs.build == 'true'
         run: |
           XCODE="$(ls -d /Applications/Xcode_*.app | grep -v -i beta | sort -V | tail -1)"
           sudo xcode-select -s "$XCODE"
           xcodebuild -version
       - name: Install XcodeGen
-        if: steps.changes.outputs.build == 'true'
         run: brew install xcodegen
       - name: Generate the Xcode project
-        if: steps.changes.outputs.build == 'true'
         run: xcodegen generate
       - name: Restore Swift packages
         # Sparkle's checkout and binary: fetching them took ~20 s of every run.
-        if: steps.changes.outputs.build == 'true'
         uses: actions/cache@v4
         with:
           path: ${{ runner.temp }}/spm
           key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
           restore-keys: spm-${{ runner.os }}-
       - name: Test
-        if: steps.changes.outputs.build == 'true'
         # The snapshot tests render every screen (dark/light, EN/VI) into SNAPSHOT_DIR; xcodebuild
         # hands TEST_RUNNER_-prefixed environment variables to the test process without the prefix.
         # No index store: nothing reads it on CI, and writing it slows the compile.
@@ -68,14 +75,36 @@ jobs:
           TEST_RUNNER_SNAPSHOT_DIR: ${{ runner.temp }}/snapshots
         run: |
           xcodebuild test -project AgentSweeper.xcodeproj -scheme AgentSweeper \
-            -destination 'platform=macOS,arch=arm64' \
+            -destination "platform=macOS,arch=$(uname -m)" \
             -clonedSourcePackagesDirPath "$RUNNER_TEMP/spm" \
             CODE_SIGNING_ALLOWED=NO COMPILER_INDEX_STORE_ENABLE=NO
       - name: Upload the snapshots
-        if: always() && steps.changes.outputs.build == 'true'
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: snapshots
           path: ${{ runner.temp }}/snapshots
           if-no-files-found: ignore
           retention-days: 14
+
+  # The required check on main. It always runs: a skipped required check would count as passed, even
+  # when it was skipped because `changes` failed.
+  test:
+    needs: [changes, build]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Check the result of the build and tests
+        env:
+          CHANGES: ${{ needs.changes.result }}
+          NEEDS_BUILD: ${{ needs.changes.outputs.build }}
+          BUILD: ${{ needs.build.result }}
+        run: |
+          echo "changes: $CHANGES, needs a build: $NEEDS_BUILD, build: $BUILD"
+          [ "$CHANGES" = "success" ] || exit 1
+          if [ "$NEEDS_BUILD" = "false" ]; then
+            [ "$BUILD" = "skipped" ]
+          else
+            [ "$BUILD" = "success" ]
+          fi
