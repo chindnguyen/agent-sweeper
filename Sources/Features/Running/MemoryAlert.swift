@@ -56,12 +56,16 @@ struct HeavyMemory: Equatable, Identifiable {
         // What test runs left behind, all the processes of one runner together.
         var left: [String: [Int32: RunningProcess]] = [:]
         var going = Set<String>()
+        var names: [String: String] = [:]
         for i in items {
             guard case .leftTestRunner(let runner, let worker, _) = i.reason else { continue }
-            if !worker { going.insert(runner) }
-            for p in tree(i.identity.pid) { left[runner, default: [:]][p.pid] = p }
+            // Jest's workers lose its name once their run is gone: still the same group, told about once.
+            let key = runner == RunningClassifier.jestWorker ? "jest" : runner
+            if names[key] == nil || runner == key { names[key] = runner }
+            if !worker { going.insert(key) }
+            for p in tree(i.identity.pid) { left[key, default: [:]][p.pid] = p }
         }
-        for (runner, members) in left { add("tests:" + runner, Array(members.values), agent: nil, name: runner, runMayBeGoing: going.contains(runner)) }
+        for (runner, members) in left { add("tests:" + runner, Array(members.values), agent: nil, name: names[runner], runMayBeGoing: going.contains(runner)) }
         return out.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }
     }
 }

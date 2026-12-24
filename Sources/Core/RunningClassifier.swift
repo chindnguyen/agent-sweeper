@@ -577,7 +577,7 @@ enum RunningClassifier {
     static let leftRunAge: TimeInterval = 30 * 60
 
     /// Options of node followed by a value of their own, which is not the script.
-    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions"]
+    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file"]
 
     /// Where the script node runs is on its command line; nil without one (`node -e …`).
     static func scriptIndex(_ words: [String]) -> Int? {
@@ -607,7 +607,8 @@ enum RunningClassifier {
         func base(_ w: String) -> String { ((w as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() }
         if exe.hasPrefix("python") {
             // `python -u -m pytest`, `python .venv/bin/pytest`.
-            let rest = words.dropFirst().drop { $0.hasPrefix("-") && $0 != "-m" }
+            var rest = words.dropFirst()
+            while let w = rest.first, w.hasPrefix("-"), w != "-m" { rest = rest.dropFirst(w == "-W" || w == "-X" ? 2 : 1) }
             if rest.first == "-m" { return rest.dropFirst().first == "pytest" ? ("pytest", false) : nil }
             guard let script = rest.first, ["pytest", "py.test"].contains((script as NSString).lastPathComponent) else { return nil }
             return ("pytest", false)

@@ -419,7 +419,7 @@ Typical picture (the shape the tests reproduce with made-up names): over a dozen
 
 ### 15.1 Sources (read-only, one snapshot per pass)
 
-- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args=` (current user's processes only; `tty` tells whether a process has a controlling terminal); exact start time and working directory through `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`); CPU time from `ps` (`time`). Memory is the physical footprint (`proc_pid_rusage`, `ri_phys_footprint`), what Activity Monitor's Memory column measures (shown here in decimal GB, §12, so the number reads about 7 % higher), which counts compressed and swapped pages; `rss` from `ps` is used only when it cannot be read (under memory pressure most of a large process is not resident). "RSS" below means this figure. A node process that renamed itself (`node (vitest 3)`) keeps only that name: `ps` may print what follows it in memory, which can be its environment.
+- Processes: `ps -axww -o pid=,ppid=,pgid=,uid=,lstart=,stat=,time=,rss=,tty=,args=` (current user's processes only; `tty` tells whether a process has a controlling terminal); exact start time and working directory through `proc_pidinfo` (`PROC_PIDTBSDINFO`, `PROC_PIDVNODEPATHINFO`); CPU time from `ps` (`time`). Memory is the physical footprint (`proc_pid_rusage`, `ri_phys_footprint`), what Activity Monitor's Memory column measures (shown here in decimal GB like every other size, so the number reads about 7 % higher), which counts compressed and swapped pages; `rss` from `ps` is used only when it cannot be read (under memory pressure most of a large process is not resident). "RSS" below means this figure. A node process that renamed itself (`node (vitest 3)`) keeps only that name: `ps` may print what follows it in memory, which can be its environment.
 - Listening ports: `lsof -nP -a -u <uid> -iTCP -sTCP:LISTEN -F pn`.
 - Sleep blockers: `pmset -g assertions` (per-process assertions with their age).
 - launchd jobs: `launchctl list` (pids only), so that apps and launchd jobs, which also have ppid 1, are never taken for orphans.
@@ -517,7 +517,7 @@ Safety invariants for these actions: §4, invariants 14–21 (unit tested). A pr
 
 ### 15.7 Settings
 
-In their own Settings tab, **Running** (hidden until the group ships). The numbers are clamped to their range when written and when read; battery alerts do nothing while `processes.enabled` is off (the switch says so). Turning `battery.alerts` on asks macOS for notification permission, like disk alerts.
+In their own Settings tab, **Running** (hidden until the group ships). The numbers are clamped to their range when written and when read; battery and memory alerts do nothing while `processes.enabled` is off (their switches say so). Turning `battery.alerts` or `processes.memoryAlerts` on asks macOS for notification permission, like disk alerts.
 
 | Key | Type | Default |
 |---|---|---|

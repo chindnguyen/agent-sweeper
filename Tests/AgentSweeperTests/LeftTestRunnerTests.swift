@@ -107,6 +107,8 @@ final class LeftTestRunnerTests: XCTestCase {
         XCTAssertNil(r("node -e run() /a/jest"))
         XCTAssertEqual(r("python3 -u -m pytest -x"), "pytest")
         XCTAssertNil(r("python3 -m http.server pytest"))
+        XCTAssertEqual(r("python3 -W ignore -X dev -m pytest"), "pytest")
+        XCTAssertEqual(r("node --env-file .env /a/node_modules/.bin/vitest"), "vitest")
         XCTAssertEqual(r("node /a/node_modules/jest-worker/build/workers/processChild.js"), "jest-worker worker")
         XCTAssertNil(r("node /a/node_modules/next/dist/compiled/jest-worker/processChild.js"), "a Next.js build")
     }
@@ -174,6 +176,11 @@ final class HeavyMemoryTests: XCTestCase {
         let g = try XCTUnwrap(HeavyMemory.find(snap, items: classify(snap), threshold: 5 * gb).first)
         XCTAssertEqual(g.program, "jest")
         XCTAssertTrue(g.detail.contains("may still be working"))
+        // The run is stopped and its worker is not: the same group, so no second notification.
+        let after = snapshot([proc(21, 1, "node /a/node_modules/jest-worker/build/workers/processChild.js", rss: 6 * gb)])
+        let rest = try XCTUnwrap(HeavyMemory.find(after, items: classify(after), threshold: 5 * gb).first)
+        XCTAssertEqual(rest.id, g.id)
+        XCTAssertEqual(rest.program, "jest-worker")
         var gate = MemoryAlertGate()
         XCTAssertEqual(gate.due([g], enabled: true, now: now), [], "it waits, like a live session's commands")
         XCTAssertEqual(gate.due([g], enabled: true, now: now.addingTimeInterval(600)), [g])
