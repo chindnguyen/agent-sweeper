@@ -292,7 +292,8 @@ final class SettingsModel: ObservableObject {
         }
         if (keys.contains(SettingsKey.autoCleanEnabled) && real.autoCleanEnabled)
             || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled)
-            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts) {
+            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts)
+            || (keys.contains(SettingsKey.memoryAlerts) && real.memoryAlerts) {
             onNeedsNotifications()
         }
         if keys.contains(SettingsKey.updatesAutoCheck) { updates?.autoCheck = real.updatesAutoCheck }
@@ -701,6 +702,15 @@ final class SettingsModel: ObservableObject {
         set { settings.processesStuckMinutes = newValue; changed() }
     }
 
+    var memoryAlerts: Bool {
+        get { settings.memoryAlerts }
+        set {
+            settings.memoryAlerts = newValue
+            changed()
+            if newValue { effect { onNeedsNotifications() } }
+        }
+    }
+
     var batteryAlerts: Bool {
         get { settings.batteryAlerts }
         set {
@@ -719,6 +729,12 @@ final class SettingsModel: ObservableObject {
     /// Why the battery switch has no effect right now, or nil when it does.
     var batteryAlertsHint: String? {
         guard settings.batteryAlerts, !settings.processesEnabled else { return nil }
+        return L("Has no effect while running processes are not checked.")
+    }
+
+    /// The same for the memory switch.
+    var memoryAlertsHint: String? {
+        guard settings.memoryAlerts, !settings.processesEnabled else { return nil }
         return L("Has no effect while running processes are not checked.")
     }
 

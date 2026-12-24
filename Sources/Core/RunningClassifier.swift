@@ -32,6 +32,9 @@ enum RunningReason: Hashable, Codable {
     case spinning(duration: TimeInterval)
     /// `viaShell`: its parent is a shell still waiting for it, not launchd.
     case spinningOrphan(duration: TimeInterval, place: OrphanPlace, viaShell: Bool = false)
+    /// A test runner left behind (SPEC §15.1). `worker`: a worker whose run has ended (its own parent
+    /// exited); otherwise the run itself, or a worker of it, which may still be going.
+    case leftTestRunner(runner: String, worker: Bool, age: TimeInterval)
     // MCP servers
     case sessionEnded
     case followsSession
@@ -65,6 +68,9 @@ enum RunningReason: Hashable, Codable {
         case .spinningOrphan(let d, let place, let viaShell):
             return viaShell ? L("Using a full CPU core for \(F.duration(d)) · its agent has exited · \(place.text)")
                 : L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
+        case .leftTestRunner(let runner, let worker, let age):
+            return worker ? L("Left over from a \(runner) run that has ended · started \(F.duration(age)) ago")
+                : L("\(runner) left running after its parent exited · started \(F.duration(age)) ago")
         case .sessionEnded: return L("Its agent session has ended")
         case .followsSession: return L("Stops with its session")
         case .usedByLiveSession: return L("Used by a live session")
@@ -565,6 +571,67 @@ enum RunningClassifier {
         return (names.joined(separator: " "), title)
     }
 
+    /// A worker without its run is listed once it is this old (counted from its own start).
+    static let leftWorkerAge: TimeInterval = 5 * 60
+    /// A run without its agent may be one started on purpose in the background: only after this long.
+    static let leftRunAge: TimeInterval = 30 * 60
+
+    /// Options of node followed by a value of their own, which is not the script.
+    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file",
+                                                "--env-file-if-exists", "--disable-warning", "--title", "--inspect-port"]
+
+    /// Where the script node runs is on its command line; nil without one (`node -e …`).
+    static func scriptIndex(_ words: [String]) -> Int? {
+        var i = 1
+        while i < words.count, words[i].hasPrefix("-") {
+            if ["-e", "--eval", "-p", "--print"].contains(words[i]) { return nil }
+            i += nodeValueOptions.contains(words[i]) ? 2 : 1
+        }
+        return i < words.count ? i : nil
+    }
+
+    static let nodeTestRunners: Set<String> = ["vitest", "jest", "mocha", "ava"]
+    static let jestWorker = "jest-worker"
+
+    /// The test runner a process belongs to, and whether it is one of its workers. Only the program
+    /// and the script it runs are looked at, never other arguments.
+    static func testRunner(_ args: String) -> (name: String, worker: Bool)? {
+        // The name a node test process gives itself: `node (vitest)`, `node (vitest 3)`.
+        if args.hasPrefix("node (") {
+            let inner = args.dropFirst("node (".count).prefix { $0 != ")" }.split(separator: " ")
+            guard let name = inner.first.map(String.init), nodeTestRunners.contains(name) else { return nil }
+            return (name, inner.count > 1 && Int(inner[1]) != nil)
+        }
+        let words = commandWords(args)
+        guard let first = words.first else { return nil }
+        let exe = ProcessTable.executableName(args).lowercased()
+        func base(_ w: String) -> String { ((w as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() }
+        if exe.hasPrefix("python") {
+            // `python -u -m pytest`, `python .venv/bin/pytest`.
+            var rest = words.dropFirst()
+            while let w = rest.first, w.hasPrefix("-"), w != "-m" { rest = rest.dropFirst(w == "-W" || w == "-X" ? 2 : 1) }
+            if rest.first == "-m" { return rest.dropFirst().first == "pytest" ? ("pytest", false) : nil }
+            guard let script = rest.first, ["pytest", "py.test"].contains((script as NSString).lastPathComponent) else { return nil }
+            return ("pytest", false)
+        }
+        if exe == "pytest" || exe == "py.test" { return ("pytest", false) }
+        let scriptAt = interpreters.contains(exe) ? scriptIndex(words) : 0
+        guard let at = scriptAt else { return nil }
+        let script = at == 0 ? first : words[at]
+        if at > 0 {
+            // Bundlers use this package too, so a worker alone does not say it was Jest; Next.js has its own copy.
+            if script.contains("/node_modules/jest-worker/") { return (jestWorker, true) }
+            if script.contains("/tinypool/") || script.contains("/vitest/dist/workers/") { return ("vitest", true) }
+            if script.contains("/playwright/lib/worker/workerProcessEntry") || script.contains("/playwright/lib/common/process") { return ("playwright", true) }
+        }
+        let name = base(script)
+        if nodeTestRunners.contains(name) { return (name, false) }
+        // Playwright's command also opens browsers and reports: only `playwright test` is a run.
+        let isPlaywright = name == "playwright" || (name == "cli" && (script.contains("/playwright/") || script.contains("/@playwright/test/")))
+        if isPlaywright, words.dropFirst(at + 1).first == "test" { return ("playwright", false) }
+        return nil
+    }
+
     static func isLongRunner(_ args: String) -> Bool {
         let words = Set(args.split(separator: " ").map { $0.lowercased() })
         if !words.isDisjoint(with: ["--watch", "watch", "--watchall", "-w", "--follow"]) { return true }
@@ -723,9 +790,23 @@ enum RunningClassifier {
                 items.append(item)
             }
 
+            // b) Test runners left behind, found before the dev servers: a test may listen on a port.
+            let leftTests = leftTestRunners(procs, excluded: excluded, apps: apps, sessionAgent: sessionAgent, mcpTrees: mcpTrees)
+            let testPIDs = Set(leftTests.map(\.process.pid))
+            // A test may start an agent: that session and what it runs are its own, not the test run's.
+            let sessionPIDs = Set(sessionAgent.keys)
+            for t in leftTests {
+                // Each process has its own row (a stop reaches one process only), without the rows below it.
+                var item = baseItem(t.process, group: .task, title: t.runner, stopAt: testPIDs.subtracting([t.process.pid]).union(sessionPIDs))
+                item.safety = .review
+                item.reason = .leftTestRunner(runner: t.runner, worker: t.worker, age: max(0, now.timeIntervalSince(t.process.start)))
+                items.append(item)
+            }
+            let testTrees = Set(leftTests.flatMap { subtree($0.process, stopAt: sessionPIDs) }.map(\.pid))
+
             // d) Dev servers: the topmost listening process of each chain, outside MCP trees.
             let listening = Set(procs.keys.filter { pid in
-                !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil && !mcpTrees.contains(pid)
+                !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil && !mcpTrees.contains(pid) && !testTrees.contains(pid)
                     && !snap.ports(of: pid).isEmpty
             })
             var devTrees = Set<Int32>()
@@ -789,7 +870,7 @@ enum RunningClassifier {
             // b) Spinning orphans (SPEC §15.1): a command-line tool left running after its parent exited.
             for (pid, p) in procs.sorted(by: { $0.key < $1.key })
             where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil
-                && !mcpTrees.contains(pid) && !devTrees.contains(pid) {
+                && !mcpTrees.contains(pid) && !devTrees.contains(pid) && !testTrees.contains(pid) {
                 guard let (spin, place) = spinningOrphan(p) else { continue }
                 var item = baseItem(p, group: .task, title: p.executableName)
                 item.safety = .review
@@ -941,6 +1022,37 @@ enum RunningClassifier {
                 return .noProgress(duration: quietFor)
             }
             return nil
+        }
+
+        /// SPEC §15.1 "Test runner left behind": the workers of a run that has ended, and a run whose
+        /// parent exited, with its workers. CPU use does not matter: on a busy Mac a stuck worker gets
+        /// little of it while its memory grows.
+        func leftTestRunners(_ procs: [Int32: RunningProcess], excluded: Set<Int32>, apps: [Int32: String],
+                             sessionAgent: [Int32: String], mcpTrees: Set<Int32>)
+            -> [(process: RunningProcess, runner: String, worker: Bool)] {
+            func eligible(_ p: RunningProcess) -> Bool {
+                p.uid == snap.uid && p.tty == nil && !excluded.contains(p.pid) && apps[p.pid] == nil
+                    && sessionAgent[p.pid] == nil && !mcpTrees.contains(p.pid)
+            }
+            func inAgentPlace(_ p: RunningProcess) -> Bool { p.cwd.map { isTemporary($0) || inAgentFolder($0) } ?? false }
+            var out: [(process: RunningProcess, runner: String, worker: Bool)] = []
+            var seen = Set<Int32>()
+            for (pid, p) in procs.sorted(by: { $0.key < $1.key }) {
+                guard eligible(p), inAgentPlace(p), let t = RunningClassifier.testRunner(p.args) else { continue }
+                let age = now.timeIntervalSince(p.start)
+                if t.worker {
+                    if isOrphan(p), age >= RunningClassifier.leftWorkerAge, seen.insert(pid).inserted { out.append((p, t.name, true)) }
+                    continue
+                }
+                guard age >= RunningClassifier.leftRunAge, isOrphan(p) || orphanedLaunchers(above: p) != nil,
+                      seen.insert(pid).inserted else { continue }
+                out.append((p, t.name, false))
+                for d in snap.descendants(of: pid, stopAt: Set(sessionAgent.keys)) where eligible(d) {
+                    guard let w = RunningClassifier.testRunner(d.args), w.worker, seen.insert(d.pid).inserted else { continue }
+                    out.append((d, w.name == RunningClassifier.jestWorker ? t.name : w.name, false))
+                }
+            }
+            return out
         }
 
         /// Every condition of SPEC §15.1 "Spinning orphan", or nil.

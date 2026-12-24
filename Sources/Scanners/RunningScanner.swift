@@ -20,6 +20,8 @@ struct RunningScanner {
     var context = RunningContext()
     /// The repo a working directory belongs to (for grouping by repo).
     var repoRoot: (String) -> String? = RepoIndex.repoRoot
+    /// From how many bytes a group of processes is worth a warning.
+    var heavyMemory = HeavyMemory.threshold(physicalMemory: ProcessInfo.processInfo.physicalMemory)
 
     struct Result {
         var items: [CleanItem]
@@ -29,6 +31,9 @@ struct RunningScanner {
         var docker: DockerState?
         /// The ledger with this snapshot recorded: keep it for the next pass.
         var ledger: ActivityLedger
+        /// Groups of processes that hold a large part of the Mac's memory (SPEC §15.5a); nil when the
+        /// processes could not be read.
+        var heavy: [HeavyMemory]? = []
     }
 
     /// The scanner the app and `--scan-json` use: real `ps`/`lsof`/`pmset`/`launchctl`, transcripts
@@ -61,7 +66,8 @@ struct RunningScanner {
         case .noAnswer?: problem = L("Docker did not answer")
         case .notRunning?, nil: break
         }
-        return Result(items: items, problem: problem, docker: state, ledger: recorded)
+        return Result(items: items, problem: problem, docker: state, ledger: recorded,
+                      heavy: snap.processes.isEmpty ? nil : HeavyMemory.find(snap, items: rows, threshold: heavyMemory))
     }
 
     /// A process row as an item: RSS stands in for the size; sleep blockers have none.

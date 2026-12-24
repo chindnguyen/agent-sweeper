@@ -99,7 +99,8 @@ struct RunningOverview: Equatable {
                                rows: Array(rows(top).prefix(maxRows)), blockers: Array(blockers.prefix(2)))
     }
 
-    /// Docker stacks in one row, an agent's sessions in one row, copies of an MCP server in one row,
+    /// Docker stacks in one row, an agent's sessions in one row, copies of an MCP server in one row, the
+    /// processes left by one test runner in one row,
     /// anything else on its own.
     static func rows(_ items: [CleanItem]) -> [Row] {
         var order: [String] = []
@@ -112,6 +113,8 @@ struct RunningOverview: Equatable {
                 key = "sessions:" + (p.agent ?? p.title)
             } else if let p = i.process, p.group == .mcpServer {
                 key = "mcp:" + (p.groupKey ?? p.title) + "|" + i.safety.rawValue
+            } else if case .leftTestRunner(let runner, _, _)? = i.process?.reason {
+                key = "tests:" + runner
             } else {
                 key = i.id
             }

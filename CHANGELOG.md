@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Running processes: test runners left behind (vitest, jest, mocha, ava, pytest, Playwright) are listed to review on Sessions & tasks. For vitest, Jest and Playwright that includes workers that keep running after their test run ended.
+- A warning, and one notification, when the processes of one agent session or of a test runner left behind hold a quarter of the Mac's memory or more (at least 4 GB). It never stops anything; turn the notification off in Settings › Running.
+
+### Changed
+
+- RAM of running processes is now measured like Activity Monitor does: compressed and swapped memory counts too, so figures can be much higher than before.
+
 ## [1.2.1] - 2026-12-24
 
 Full release notes: [docs/release-notes/1.2.1.md](docs/release-notes/1.2.1.md).

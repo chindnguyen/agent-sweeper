@@ -55,6 +55,9 @@ struct RunningPageView: View {
                 } else if let note = store.reopenNote {
                     Banner(kind: store.reopenFailed ? .warning : .info, text: note)
                 }
+                if page == .sessions {
+                    ForEach((store.running?.heavy ?? nil) ?? []) { g in Banner(kind: .warning, text: g.title + " · " + g.detail) }
+                }
                 if let why = store.running?.problem, page == .docker {
                     Banner(kind: .warning, text: why)
                 }

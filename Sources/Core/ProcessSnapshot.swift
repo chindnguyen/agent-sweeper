@@ -29,6 +29,8 @@ struct RunningProcess: Equatable {
     var stat: String
     /// Total CPU time (user + system), in seconds.
     var cpuTime: TimeInterval
+    /// Memory the process holds, as Activity Monitor shows it (physical footprint: compressed and
+    /// swapped pages count). The resident size from `ps` when that cannot be read.
     var rssBytes: Int64
     /// Full command line, unmasked. Shown and stored only through `SecretMasker`.
     var args: String
@@ -107,13 +109,14 @@ struct ProcessSnapshot {
     }
 
     /// Every descendant of `pid` (not `pid` itself), breadth first.
-    func descendants(of pid: Int32) -> [RunningProcess] {
+    /// Without the processes in `stopAt` and what is below them.
+    func descendants(of pid: Int32, stopAt: Set<Int32> = []) -> [RunningProcess] {
         var out: [RunningProcess] = []
         var queue = children[pid] ?? []
         var seen: Set<Int32> = [pid]
         while !queue.isEmpty {
             let next = queue.removeFirst()
-            guard seen.insert(next).inserted, let p = processes[next] else { continue }
+            guard seen.insert(next).inserted, !stopAt.contains(next), let p = processes[next] else { continue }
             out.append(p)
             queue.append(contentsOf: children[next] ?? [])
         }
@@ -131,9 +134,12 @@ protocol ProcessDetailsReading {
     func workingDirectory(_ pid: Int32) -> String?
     /// The program file it runs; its command line may hold only a name found on `PATH`.
     func executablePath(_ pid: Int32) -> String?
+    /// Physical footprint in bytes: the "Memory" column of Activity Monitor.
+    func memoryFootprint(_ pid: Int32) -> Int64?
 }
 
 extension ProcessDetailsReading {
+    func memoryFootprint(_ pid: Int32) -> Int64? { nil }
     func executablePath(_ pid: Int32) -> String? { nil }
 }
 
@@ -162,6 +168,14 @@ struct DarwinProcessDetails: ProcessDetailsReading {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         return String(cString: buffer)
+    }
+
+    func memoryFootprint(_ pid: Int32) -> Int64? {
+        var info = rusage_info_v4()
+        let ok = withUnsafeMutablePointer(to: &info) { p in
+            p.withMemoryRebound(to: rusage_info_t?.self, capacity: 1) { proc_pid_rusage(pid, RUSAGE_INFO_V4, $0) }
+        }
+        return ok == 0 && info.ri_phys_footprint > 0 ? Int64(clamping: info.ri_phys_footprint) : nil
     }
 }
 
@@ -209,6 +223,9 @@ struct ProcessSnapshotReader {
                 rows[i].start = exact
             }
             rows[i].cwd = details.workingDirectory(rows[i].pid)
+            // Under memory pressure most of a large process is compressed or swapped out: its resident
+            // size alone can be a small part of what it holds.
+            if let held = details.memoryFootprint(rows[i].pid) { rows[i].rssBytes = held }
         }
         let lsof = runner.run(Self.lsofPath, lsofArgs(), environment: env)
         // lsof exits 1 when nothing matches: that is an empty answer, not a failure.
@@ -239,10 +256,17 @@ enum ProcessSnapshotParser {
                   let start = formatter.date(from: fields[4...8].joined(separator: " ")),
                   let cpu = parseCPUTime(fields[10]), let rssKB = Int64(fields[11]) else { continue }
             out.append(RunningProcess(pid: pid, ppid: ppid, pgid: pgid, uid: rowUID, start: start, stat: fields[9],
-                                      cpuTime: cpu, rssBytes: rssKB * 1024, args: rest, cwd: nil,
+                                      cpuTime: cpu, rssBytes: rssKB * 1024, args: withoutLeftovers(rest), cwd: nil,
                                       tty: fields[12] == "??" || fields[12] == "-" ? nil : fields[12]))
         }
         return out
+    }
+
+    /// A node process that renames itself (`node (vitest 3)`) overwrites its command line, and `ps` may
+    /// then print what follows in memory, which can be its environment: only the name is kept.
+    static func withoutLeftovers(_ args: String) -> String {
+        guard args.hasPrefix("node ("), let end = args.firstIndex(of: ")") else { return args }
+        return String(args[...end])
     }
 
     /// The first `count` whitespace-separated fields, and the rest of the line (trimmed) as one string.

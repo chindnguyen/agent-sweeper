@@ -31,6 +31,7 @@ final class AppServices: ObservableObject {
     private var started = false
     /// Battery mode (SPEC §15.5).
     private var battery: BatteryController?
+    private var memory: MemoryAlertController?
     private var power: PowerSourceWatcher?
 
     private init() {
@@ -187,7 +188,14 @@ final class AppServices: ObservableObject {
                                            lastPostChanged: { settings.batteryLastPost = $0 },
                                            post: { notifier.post($0) })
         battery = controller
-        store.onRunningApplied = { [weak controller] in controller?.readLanded() }
+        let memory = MemoryAlertController(store: store,
+                                           enabled: { settings.onboardingCompleted && settings.memoryAlerts && settings.processesEnabled },
+                                           environment: environment, post: { notifier.post($0) })
+        self.memory = memory
+        store.onRunningApplied = { [weak controller, weak memory] in
+            controller?.readLanded()
+            memory?.readLanded()
+        }
         let watcher = PowerSourceWatcher { onBattery in
             Task { @MainActor in controller.powerChanged(onBattery: onBattery) }
         }
@@ -304,7 +312,7 @@ final class AppServices: ObservableObject {
                 handle(action: NotificationActionID.preview.rawValue, kind: nil)
             } else if kind?.hasPrefix("growth.") == true, kind != NotificationKind.growthWeekly.rawValue {
                 handle(action: NotificationActionID.growthView.rawValue, kind: nil, info: info)
-            } else if kind == NotificationKind.batteryRunning.rawValue {
+            } else if kind == NotificationKind.batteryRunning.rawValue || kind == NotificationKind.memoryHeavy.rawValue {
                 handle(action: NotificationActionID.reviewRunning.rawValue, kind: nil, info: info)
             } else if kind == NotificationKind.updateReady.rawValue || kind == NotificationKind.updateAvailable.rawValue {
                 updates.offerAvailable()   // Sparkle's window: release notes, then install

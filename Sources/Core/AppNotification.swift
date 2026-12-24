@@ -25,6 +25,8 @@ enum NotificationKind: String, CaseIterable {
     case growthWeekly = "growth.weekly"
     /// Battery mode (SPEC §15.5): what agents left running is still going on battery.
     case batteryRunning = "battery.running"
+    /// Processes an agent started hold a large part of the memory (SPEC §15.5a).
+    case memoryHeavy = "memory.heavy"
 }
 
 /// Button identifiers (`UNNotificationAction.identifier`), handled by the AppDelegate.
@@ -225,7 +227,7 @@ struct AppNotification: Equatable {
         case .growthDrop: return [Action(id: .growthView, title: L("View"))]
         case .growthFile: return [Action(id: .revealFile, title: L("Show in Finder")), Action(id: .growthIgnore, title: L("Ignore this item"))]
         case .growthWeekly: return [Action(id: .cleanSafe, title: L("Clean safe items…")), Action(id: .preview, title: L("Preview"))]
-        case .batteryRunning: return [Action(id: .reviewRunning, title: L("Review…"))]
+        case .batteryRunning, .memoryHeavy: return [Action(id: .reviewRunning, title: L("Review…"))]
         }
     }
 }
