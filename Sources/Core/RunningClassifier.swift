@@ -577,7 +577,8 @@ enum RunningClassifier {
     static let leftRunAge: TimeInterval = 30 * 60
 
     /// Options of node followed by a value of their own, which is not the script.
-    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file"]
+    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions", "--env-file",
+                                                "--env-file-if-exists", "--disable-warning", "--title", "--inspect-port"]
 
     /// Where the script node runs is on its command line; nil without one (`node -e …`).
     static func scriptIndex(_ words: [String]) -> Int? {
@@ -792,14 +793,16 @@ enum RunningClassifier {
             // b) Test runners left behind, found before the dev servers: a test may listen on a port.
             let leftTests = leftTestRunners(procs, excluded: excluded, apps: apps, sessionAgent: sessionAgent, mcpTrees: mcpTrees)
             let testPIDs = Set(leftTests.map(\.process.pid))
+            // A test may start an agent: that session and what it runs are its own, not the test run's.
+            let sessionPIDs = Set(sessionAgent.keys)
             for t in leftTests {
                 // Each process has its own row (a stop reaches one process only), without the rows below it.
-                var item = baseItem(t.process, group: .task, title: t.runner, stopAt: testPIDs.subtracting([t.process.pid]))
+                var item = baseItem(t.process, group: .task, title: t.runner, stopAt: testPIDs.subtracting([t.process.pid]).union(sessionPIDs))
                 item.safety = .review
                 item.reason = .leftTestRunner(runner: t.runner, worker: t.worker, age: max(0, now.timeIntervalSince(t.process.start)))
                 items.append(item)
             }
-            let testTrees = Set(leftTests.flatMap { subtree($0.process) }.map(\.pid))
+            let testTrees = Set(leftTests.flatMap { subtree($0.process, stopAt: sessionPIDs) }.map(\.pid))
 
             // d) Dev servers: the topmost listening process of each chain, outside MCP trees.
             let listening = Set(procs.keys.filter { pid in
@@ -1044,7 +1047,7 @@ enum RunningClassifier {
                 guard age >= RunningClassifier.leftRunAge, isOrphan(p) || orphanedLaunchers(above: p) != nil,
                       seen.insert(pid).inserted else { continue }
                 out.append((p, t.name, false))
-                for d in snap.descendants(of: pid) where eligible(d) {
+                for d in snap.descendants(of: pid, stopAt: Set(sessionAgent.keys)) where eligible(d) {
                     guard let w = RunningClassifier.testRunner(d.args), w.worker, seen.insert(d.pid).inserted else { continue }
                     out.append((d, w.name == RunningClassifier.jestWorker ? t.name : w.name, false))
                 }

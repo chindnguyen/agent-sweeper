@@ -109,13 +109,14 @@ struct ProcessSnapshot {
     }
 
     /// Every descendant of `pid` (not `pid` itself), breadth first.
-    func descendants(of pid: Int32) -> [RunningProcess] {
+    /// Without the processes in `stopAt` and what is below them.
+    func descendants(of pid: Int32, stopAt: Set<Int32> = []) -> [RunningProcess] {
         var out: [RunningProcess] = []
         var queue = children[pid] ?? []
         var seen: Set<Int32> = [pid]
         while !queue.isEmpty {
             let next = queue.removeFirst()
-            guard seen.insert(next).inserted, let p = processes[next] else { continue }
+            guard seen.insert(next).inserted, !stopAt.contains(next), let p = processes[next] else { continue }
             out.append(p)
             queue.append(contentsOf: children[next] ?? [])
         }

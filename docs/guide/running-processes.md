@@ -36,7 +36,7 @@ RAM is measured like the Memory column of Activity Monitor, so memory macOS has 
 
 Agent Sweeper warns you when one group of processes holds a quarter of your Mac's memory or more, and at least 4 GB. A group is the commands one agent session started (not the session itself or its MCP servers), or everything one test runner left behind. The warning shows at the top of **Sessions & tasks**, and one notification with a **Review…** button opens that page.
 
-- For workers whose run has ended, the notification comes the next time the app reads what runs. For a session that is still open, or a whole test run left behind, it comes only after 10 minutes, and says the processes may still be working. To stop a session's commands, use the session itself.
+- For workers whose run has ended, the notification comes the next time the app reads what runs. For a session that is still open, or when a whole test run was left behind, it comes only after 10 minutes, and says the processes may still be working. To stop a session's commands, use the session itself.
 - You are told once until the memory is released, and at most every 2 hours about the same group.
 - Nothing is stopped for you.
 

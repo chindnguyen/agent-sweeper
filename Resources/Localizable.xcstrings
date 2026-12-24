@@ -18,7 +18,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ vẫn chạy sau khi tiến trình cha đã thoát · khởi động %@ trước"
+            "value": "%@ vẫn chạy sau khi process cha đã thoát · khởi động %@ trước"
           }
         }
       }
@@ -73,7 +73,7 @@
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Báo khi tiến trình của agent giữ quá nhiều RAM"
+            "value": "Báo khi process của agent giữ quá nhiều RAM"
           }
         }
       }

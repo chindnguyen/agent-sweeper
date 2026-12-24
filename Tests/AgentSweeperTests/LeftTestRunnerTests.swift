@@ -79,6 +79,21 @@ final class LeftTestRunnerTests: XCTestCase {
         ])), [])
     }
 
+    /// A left run whose tests started an agent: the run inside that agent's session is not a leftover.
+    func testARunInsideASessionBelowALeftRunIsNotListed() {
+        let snap = snapshot([
+            proc(60, 1, "node (vitest)"), proc(61, 60, "node (vitest 1)"),
+            proc(62, 61, "claude"), proc(63, 62, "/bin/zsh -c npx vitest"),
+            proc(64, 63, "node (vitest)"), proc(65, 64, "node (vitest 1)", rss: 6 * gb),
+        ])
+        let items = classify(snap)
+        let left = items.filter { if case .leftTestRunner = $0.reason { return true } else { return false } }
+        XCTAssertEqual(left.map(\.identity.pid), [60, 61])
+        XCTAssertEqual(left.reduce(0) { $0 + $1.rssBytes }, 2_000_000)
+        XCTAssertEqual(Set(items.map(\.id)).count, items.count)
+        XCTAssertEqual(HeavyMemory.find(snap, items: items, threshold: 5 * gb).map(\.agent), ["Claude Code"])
+    }
+
     func testAListeningTestProcessIsNotADevServer() {
         let items = classify(snapshot([proc(50, 1, "node (vitest 1)")], ports: [50: [4000]]))
         XCTAssertEqual(items.map(\.group), [.task])
@@ -184,6 +199,7 @@ final class HeavyMemoryTests: XCTestCase {
         var gate = MemoryAlertGate()
         XCTAssertEqual(gate.due([g], enabled: true, now: now), [], "it waits, like a live session's commands")
         XCTAssertEqual(gate.due([g], enabled: true, now: now.addingTimeInterval(600)), [g])
+        XCTAssertEqual(gate.due([rest], enabled: true, now: now.addingTimeInterval(610)), [])
     }
 
     func testAFailedReadIsNotAnEmptyOne() {

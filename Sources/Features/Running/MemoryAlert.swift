@@ -56,6 +56,7 @@ struct HeavyMemory: Equatable, Identifiable {
         // What test runs left behind, all the processes of one runner together.
         var left: [String: [Int32: RunningProcess]] = [:]
         var going = Set<String>()
+        let sessions = Set(items.filter { $0.group == .session }.map(\.identity.pid))
         var names: [String: String] = [:]
         for i in items {
             guard case .leftTestRunner(let runner, let worker, _) = i.reason else { continue }
@@ -63,7 +64,8 @@ struct HeavyMemory: Equatable, Identifiable {
             let key = runner == RunningClassifier.jestWorker ? "jest" : runner
             if names[key] == nil || runner == key { names[key] = runner }
             if !worker { going.insert(key) }
-            for p in tree(i.identity.pid) { left[key, default: [:]][p.pid] = p }
+            let root = snap.processes[i.identity.pid].map { [$0] } ?? []
+            for p in root + snap.descendants(of: i.identity.pid, stopAt: sessions) { left[key, default: [:]][p.pid] = p }
         }
         for (runner, members) in left { add("tests:" + runner, Array(members.values), agent: nil, name: names[runner], runMayBeGoing: going.contains(runner)) }
         return out.sorted { ($0.bytes, $1.id) > ($1.bytes, $0.id) }
