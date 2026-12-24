@@ -43,6 +43,7 @@ enum SettingsKey {
     static let processesEnabled = "processes.enabled"
     static let processesIdleHours = "processes.idleHours"
     static let processesStuckMinutes = "processes.stuckMinutes"
+    static let memoryAlerts = "processes.memoryAlerts"
     static let batteryAlerts = "battery.alerts"
     static let batteryRecheckMinutes = "battery.recheckMinutes"
     /// When the last battery notice was posted (not a setting: keeps the 2-hour limit across launches).
@@ -121,6 +122,7 @@ final class AppSettings {
         SettingsKey.processesEnabled: true,
         SettingsKey.processesIdleHours: 6,
         SettingsKey.processesStuckMinutes: 30,
+        SettingsKey.memoryAlerts: true,
         SettingsKey.batteryAlerts: true,
         SettingsKey.batteryRecheckMinutes: 30,
     ]
@@ -360,6 +362,12 @@ final class AppSettings {
     var processesStuckMinutes: Int {
         get { Self.clamp(defaults.integer(forKey: SettingsKey.processesStuckMinutes), Self.processesStuckMinutesRange) }
         set { defaults.set(Self.clamp(newValue, Self.processesStuckMinutesRange), forKey: SettingsKey.processesStuckMinutes) }
+    }
+
+    /// One notification when processes an agent started hold a large part of the memory (§15.5a).
+    var memoryAlerts: Bool {
+        get { defaults.bool(forKey: SettingsKey.memoryAlerts) }
+        set { defaults.set(newValue, forKey: SettingsKey.memoryAlerts) }
     }
 
     /// One notification when on battery and something is left running (§15.5). Never stops anything.

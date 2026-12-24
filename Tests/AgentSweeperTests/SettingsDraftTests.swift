@@ -243,10 +243,10 @@ final class SettingsDraftTests: XCTestCase {
         XCTAssertEqual(real.staleDays, 12)
     }
 
-    /// SPEC §15.7: the five keys follow the draft like the rest, clamped, and rescan no disk category.
+    /// SPEC §15.7: the six keys follow the draft like the rest, clamped, and rescan no disk category.
     func testRunningProcessSettingsStayInTheDraftUntilSave() {
         for k in [SettingsKey.processesEnabled, SettingsKey.processesIdleHours, SettingsKey.processesStuckMinutes,
-                  SettingsKey.batteryAlerts, SettingsKey.batteryRecheckMinutes] {
+                  SettingsKey.memoryAlerts, SettingsKey.batteryAlerts, SettingsKey.batteryRecheckMinutes] {
             XCTAssertTrue(SettingsKey.editable.contains(k), k)
             XCTAssertTrue(SettingsModel.categoriesAffected(by: k).isEmpty, k)
         }

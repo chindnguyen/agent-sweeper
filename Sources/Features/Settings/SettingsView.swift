@@ -499,10 +499,13 @@ struct RunningSettingsPage: View {
                         number(model.processesIdleHours, unit: L("hours"), label: L("Session idle after"),
                                range: AppSettings.processesIdleHoursRange) { model.processesIdleHours = $0 }
                     }
-                    SettingsRow(L("Task stuck after no progress for"), subtitle: L("A command whose CPU time has not moved · watch mode and dev servers excepted"),
-                                last: true) {
+                    SettingsRow(L("Task stuck after no progress for"), subtitle: L("A command whose CPU time has not moved · watch mode and dev servers excepted")) {
                         number(model.processesStuckMinutes, unit: L("min"), label: L("Task stuck after no progress for"),
                                range: AppSettings.processesStuckMinutesRange) { model.processesStuckMinutes = $0 }
+                    }
+                    SettingsRow(L("Tell me when agent processes hold too much RAM"),
+                                subtitle: L("A quarter of the Mac's memory or more, at least 4 GB · never stops anything"), last: true) {
+                        PillToggle(isOn: model.memoryAlerts, label: L("Memory alerts")) { model.memoryAlerts = $0 }
                     }
                 }
             }

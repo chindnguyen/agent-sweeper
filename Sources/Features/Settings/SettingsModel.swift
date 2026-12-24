@@ -292,7 +292,8 @@ final class SettingsModel: ObservableObject {
         }
         if (keys.contains(SettingsKey.autoCleanEnabled) && real.autoCleanEnabled)
             || (keys.contains(SettingsKey.alertsEnabled) && real.alertsEnabled)
-            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts) {
+            || (keys.contains(SettingsKey.batteryAlerts) && real.batteryAlerts)
+            || (keys.contains(SettingsKey.memoryAlerts) && real.memoryAlerts) {
             onNeedsNotifications()
         }
         if keys.contains(SettingsKey.updatesAutoCheck) { updates?.autoCheck = real.updatesAutoCheck }
@@ -699,6 +700,15 @@ final class SettingsModel: ObservableObject {
     var processesStuckMinutes: Int {
         get { settings.processesStuckMinutes }
         set { settings.processesStuckMinutes = newValue; changed() }
+    }
+
+    var memoryAlerts: Bool {
+        get { settings.memoryAlerts }
+        set {
+            settings.memoryAlerts = newValue
+            changed()
+            if newValue { effect { onNeedsNotifications() } }
+        }
     }
 
     var batteryAlerts: Bool {

@@ -22,11 +22,23 @@ A session started by Claude Desktop shows its name from Claude Desktop and an **
 
 A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell, so the shell may then run whatever came after the tool in its command.
 
+Test runners left behind are listed to review on Sessions & tasks too: vitest, jest, mocha, ava, pytest and Playwright tests. This covers worker processes whose test run has ended (for example when only the main process was stopped), after 5 minutes, and a whole run whose agent has exited, after 30 minutes. Each process has its own row, and the Overview shows them as one. They are never marked safe, because a run you started in the background yourself looks the same. A test run whose agent or terminal is still open is not listed this way.
+
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then has a **Quit and reopen** button: after you confirm, the app quits as with ⌘Q and opens again. Its chats and sessions come back, but a task a session is doing at that moment is interrupted. If the app does not quit within 30 seconds (for example it asks you first and you cancel), it is not reopened. The button is offered for Claude, Cursor and Windsurf; for another app, quit and reopen it yourself.
 
 An MCP server that an idle session started is kept, marked **With session**: it stops when you stop that session on Sessions & tasks. When the session runs in an app such as Claude Desktop, which this page cannot stop, the server is kept as in use.
+
+RAM figures match the Memory column of Activity Monitor, so memory macOS has compressed or moved to disk counts too.
+
+## When something holds too much RAM
+
+Agent Sweeper warns you when one group of processes holds a quarter of your Mac's memory or more, and at least 4 GB. A group is the commands one agent session started (not the session itself or its MCP servers), or everything one test runner left behind. The warning shows at the top of **Sessions & tasks**, and one notification with a **Review…** button opens that page.
+
+- For what was left behind, the notification comes the next time the app reads what runs. For a session that is still open it comes only after 10 minutes, and says the processes may still be working. To stop those, use the session itself.
+- You are told once until the memory is released, and at most every 2 hours about the same group.
+- Nothing is stopped for you.
 
 ## Overview and menu bar
 
@@ -56,12 +68,14 @@ In **Settings › Running**:
 | Find what agents left running | On | |
 | Session idle after | 6 hours | 1 to 72 hours |
 | Task stuck after no progress for | 30 minutes | 5 to 240 minutes |
+| Tell me when agent processes hold too much RAM | On | |
 | Tell me what is still running on battery | On | |
 | Check again while on battery every | 30 minutes | 10 to 120 minutes |
 
 - **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
 - **Session idle after**: a session with no activity for longer is listed to review. A more recent session is kept.
 - **Task stuck after no progress for**: a command whose CPU time has not moved for this long is listed as making no progress. Watch mode and dev servers are not counted.
+- **Tell me when agent processes hold too much RAM**: posts the notification described above. Turn it off and the warning still shows on Sessions & tasks.
 - **Tell me what is still running on battery**: when you unplug, and again at the interval you set while on battery, Agent Sweeper posts one notification if something worth a look is still running: a task using a full CPU core, a booted simulator no tool uses, a Docker stack, 1 GB or more of RAM in what can be stopped, or an app keeping the Mac awake for over 2 hours. At most one per unplug and per 2 hours, even across a restart of the app, and nothing on power. If the app starts while the Mac is already on battery, it waits for the first recheck. **Review…** opens the Running page that holds most of what the notice lists, or the Simulators page or the Overview when the notice names only simulators or an app keeping the Mac awake. A simulator counts only if simulators were scanned less than an hour ago. It never stops anything, and it never wakes Docker: a stack counts only if the Docker page saw it in the last hour.
 
 A number outside its range is set to the nearest limit.

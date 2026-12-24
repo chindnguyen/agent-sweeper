@@ -53,6 +53,7 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertTrue(m.processesEnabled)
         XCTAssertEqual(m.processesIdleHours, 6)
         XCTAssertEqual(m.processesStuckMinutes, 30)
+        XCTAssertTrue(m.memoryAlerts)
         XCTAssertTrue(m.batteryAlerts)
         XCTAssertEqual(m.batteryRecheckMinutes, 30)
         XCTAssertNil(m.batteryAlertsHint)

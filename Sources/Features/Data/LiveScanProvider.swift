@@ -151,7 +151,7 @@ final class LiveScanProvider: ScanProvider {
         lock.lock(); let ledger = activity; lock.unlock()
         let r = runningScanner(docker: docker).scan(ledger: ledger)
         lock.lock(); activity = r.ledger; lock.unlock()
-        return RunningState(items: r.items, problem: r.problem, docker: r.docker, at: Date())
+        return RunningState(items: r.items, problem: r.problem, docker: r.docker, at: Date(), heavy: r.heavy)
     }
 
     private func currentActivity() -> ActivityLedger {

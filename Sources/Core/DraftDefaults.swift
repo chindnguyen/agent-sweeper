@@ -12,7 +12,7 @@ extension SettingsKey {
         installersStaleDays, installersIncludePkg, screenshotsMinAgeDays, screenshotsIncludeRecordings,
         screenshotsAutoTrash, updatesAutoCheck, updatesAutoInstall,
         growthEnabled, growthItemGB, growthBigFileGB, growthWeekly, growthMuted, sharePrompt,
-        processesEnabled, processesIdleHours, processesStuckMinutes, batteryAlerts, batteryRecheckMinutes,
+        processesEnabled, processesIdleHours, processesStuckMinutes, memoryAlerts, batteryAlerts, batteryRecheckMinutes,
     ]
 }
 

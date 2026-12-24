@@ -1,6 +1,94 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Left over from a %@ run that has ended · started %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sót lại từ một lượt chạy %@ đã kết thúc · khởi động %@ trước"
+          }
+        }
+      }
+    },
+    "%@ left running after its agent exited · started %@ ago": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ vẫn chạy sau khi agent của nó đã thoát · khởi động %@ trước"
+          }
+        }
+      }
+    },
+    "%@ holds %@ of RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang giữ %@ RAM"
+          }
+        }
+      }
+    },
+    "%@. Started by a %@ session that is still open, so it may still be working.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Do một phiên %@ còn mở khởi động, nên có thể vẫn đang làm việc."
+          }
+        }
+      }
+    },
+    "%@. Left running after its agent or its test run ended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Còn chạy sau khi agent hoặc lượt chạy test của nó đã kết thúc."
+          }
+        }
+      }
+    },
+    "Tell me when agent processes hold too much RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Báo khi tiến trình của agent giữ quá nhiều RAM"
+          }
+        }
+      }
+    },
+    "A quarter of the Mac's memory or more, at least 4 GB · never stops anything": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Từ một phần tư bộ nhớ của Mac, ít nhất 4 GB · không bao giờ tự dừng gì"
+          }
+        }
+      }
+    },
+    "Memory alerts": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cảnh báo bộ nhớ"
+          }
+        }
+      }
+    },
     "Docker stack": {
       "extractionState": "manual",
       "localizations": {
