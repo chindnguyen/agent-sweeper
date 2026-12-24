@@ -39,7 +39,7 @@ final class LeftTestRunnerTests: XCTestCase {
         XCTAssertEqual(items[0].reason, .leftTestRunner(runner: "vitest", worker: true, age: 7200))
         XCTAssertEqual(items[0].reason.text, "Left over from a vitest run that has ended · started 2 h ago")
         XCTAssertEqual(items[1].rssBytes, 4 * gb, "with what it started")
-        XCTAssertEqual(items[2].title, "jest")
+        XCTAssertEqual(items[2].title, "jest-worker", "bundlers use it too")
     }
 
     func testARunWithoutItsAgentIsListedWithItsWorkersEachOnce() throws {
@@ -55,7 +55,7 @@ final class LeftTestRunnerTests: XCTestCase {
         XCTAssertTrue(items.allSatisfy { $0.safety == .review })
         XCTAssertEqual(items[0].rssBytes, 2 * gb, "its workers have their own rows")
         XCTAssertEqual(items.reduce(0) { $0 + $1.rssBytes }, 10 * gb)
-        XCTAssertTrue(items[1].reason.text.hasPrefix("vitest left running after its agent exited"), "the run may still be going")
+        XCTAssertTrue(items[1].reason.text.hasPrefix("vitest left running after its parent exited"), "the run may still be going")
         // A stop of the run leaves a stuck worker behind: still the same kind of reason for the re-check.
         let after = classify(snapshot([proc(23, 1, "node (vitest 1)", rss: 4 * gb)]))
         XCTAssertEqual(after.first?.reason.kind, items[1].reason.kind)
@@ -98,6 +98,17 @@ final class LeftTestRunnerTests: XCTestCase {
         XCTAssertNil(r("node server.js vitest"), "arguments do not count")
         XCTAssertNil(r("vim jest.config.js"))
         XCTAssertNil(r("node (demo)"))
+        // As vitest 5 and Playwright 1.6x start their workers.
+        XCTAssertEqual(r("node --experimental-import-meta-resolve --require /a/node_modules/vitest/suppress-warnings.cjs --conditions node "
+            + "--conditions development /a/node_modules/vitest/dist/workers/forks.js"), "vitest worker")
+        XCTAssertEqual(r("node /a/node_modules/playwright/lib/worker/workerProcessEntry.js"), "playwright worker")
+        XCTAssertEqual(r("node -r ts-node/register /a/node_modules/.bin/mocha"), "mocha")
+        XCTAssertEqual(r("node --import tsx /a/node_modules/.bin/ava"), "ava")
+        XCTAssertNil(r("node -e run() /a/jest"))
+        XCTAssertEqual(r("python3 -u -m pytest -x"), "pytest")
+        XCTAssertNil(r("python3 -m http.server pytest"))
+        XCTAssertEqual(r("node /a/node_modules/jest-worker/build/workers/processChild.js"), "jest-worker worker")
+        XCTAssertNil(r("node /a/node_modules/next/dist/compiled/jest-worker/processChild.js"), "a Next.js build")
     }
 
     func testRenamedNodeProcessKeepsOnlyItsName() {
@@ -152,9 +163,27 @@ final class HeavyMemoryTests: XCTestCase {
         XCTAssertEqual(found.map(\.bytes), [8 * gb, 6 * gb + 1_000_000], "not the session itself, nor its MCP servers")
         XCTAssertEqual(found.map(\.agent), [nil, "Claude Code"])
         XCTAssertEqual(found[0].title, "vitest holds 8.0 GB of RAM")
-        XCTAssertEqual(found[0].detail, "2 processes · demo-app. Left running after its agent or its test run ended.")
+        XCTAssertEqual(found[0].detail, "2 processes · demo-app. Left over from a run that has ended.")
         XCTAssertTrue(found[1].detail.contains("may still be working"))
         XCTAssertEqual(HeavyMemory.find(snap, items: classify(snap), threshold: 9 * gb), [])
+    }
+
+    func testAWholeRunLeftBehindMayStillBeWorking() throws {
+        let snap = snapshot([proc(20, 1, "node /a/node_modules/.bin/jest"),
+                             proc(21, 20, "node /a/node_modules/jest-worker/build/workers/processChild.js", rss: 6 * gb)])
+        let g = try XCTUnwrap(HeavyMemory.find(snap, items: classify(snap), threshold: 5 * gb).first)
+        XCTAssertEqual(g.program, "jest")
+        XCTAssertTrue(g.detail.contains("may still be working"))
+        var gate = MemoryAlertGate()
+        XCTAssertEqual(gate.due([g], enabled: true, now: now), [], "it waits, like a live session's commands")
+        XCTAssertEqual(gate.due([g], enabled: true, now: now.addingTimeInterval(600)), [g])
+    }
+
+    func testAFailedReadIsNotAnEmptyOne() {
+        var scanner = RunningScanner(snapshot: { snapshot([]) })
+        XCTAssertNil(scanner.scan(now: now).heavy)
+        scanner = RunningScanner(snapshot: { snapshot([proc(1, 0, "x")]) })
+        XCTAssertEqual(scanner.scan(now: now).heavy, [])
     }
 
     func testGate() {

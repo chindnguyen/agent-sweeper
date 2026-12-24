@@ -504,7 +504,9 @@ struct RunningSettingsPage: View {
                                range: AppSettings.processesStuckMinutesRange) { model.processesStuckMinutes = $0 }
                     }
                     SettingsRow(L("Tell me when agent processes hold too much RAM"),
-                                subtitle: L("A quarter of the Mac's memory or more, at least 4 GB · never stops anything"), last: true) {
+                                subtitle: model.memoryAlertsHint
+                                    ?? L("A quarter of the Mac's memory or more, at least 4 GB · never stops anything"),
+                                subtitleColor: model.memoryAlertsHint == nil ? nil : p.review, last: true) {
                         PillToggle(isOn: model.memoryAlerts, label: L("Memory alerts")) { model.memoryAlerts = $0 }
                     }
                 }

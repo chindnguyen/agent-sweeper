@@ -70,7 +70,7 @@ enum RunningReason: Hashable, Codable {
                 : L("Using a full CPU core for \(F.duration(d)) · its parent has exited · \(place.text)")
         case .leftTestRunner(let runner, let worker, let age):
             return worker ? L("Left over from a \(runner) run that has ended · started \(F.duration(age)) ago")
-                : L("\(runner) left running after its agent exited · started \(F.duration(age)) ago")
+                : L("\(runner) left running after its parent exited · started \(F.duration(age)) ago")
         case .sessionEnded: return L("Its agent session has ended")
         case .followsSession: return L("Stops with its session")
         case .usedByLiveSession: return L("Used by a live session")
@@ -571,12 +571,26 @@ enum RunningClassifier {
         return (names.joined(separator: " "), title)
     }
 
-    /// A worker without its run is listed after this long: one that is only slow to exit is not.
+    /// A worker without its run is listed once it is this old (counted from its own start).
     static let leftWorkerAge: TimeInterval = 5 * 60
     /// A run without its agent may be one started on purpose in the background: only after this long.
     static let leftRunAge: TimeInterval = 30 * 60
 
+    /// Options of node followed by a value of their own, which is not the script.
+    static let nodeValueOptions: Set<String> = ["-r", "--require", "--import", "--loader", "--experimental-loader", "-C", "--conditions"]
+
+    /// Where the script node runs is on its command line; nil without one (`node -e …`).
+    static func scriptIndex(_ words: [String]) -> Int? {
+        var i = 1
+        while i < words.count, words[i].hasPrefix("-") {
+            if ["-e", "--eval", "-p", "--print"].contains(words[i]) { return nil }
+            i += nodeValueOptions.contains(words[i]) ? 2 : 1
+        }
+        return i < words.count ? i : nil
+    }
+
     static let nodeTestRunners: Set<String> = ["vitest", "jest", "mocha", "ava"]
+    static let jestWorker = "jest-worker"
 
     /// The test runner a process belongs to, and whether it is one of its workers. Only the program
     /// and the script it runs are looked at, never other arguments.
@@ -592,18 +606,21 @@ enum RunningClassifier {
         let exe = ProcessTable.executableName(args).lowercased()
         func base(_ w: String) -> String { ((w as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased() }
         if exe.hasPrefix("python") {
-            if words.count > 2, words[1] == "-m", words[2] == "pytest" { return ("pytest", false) }
-            if words.count > 1, ["pytest", "py.test"].contains((words[1] as NSString).lastPathComponent) { return ("pytest", false) }
-            return nil
+            // `python -u -m pytest`, `python .venv/bin/pytest`.
+            let rest = words.dropFirst().drop { $0.hasPrefix("-") && $0 != "-m" }
+            if rest.first == "-m" { return rest.dropFirst().first == "pytest" ? ("pytest", false) : nil }
+            guard let script = rest.first, ["pytest", "py.test"].contains((script as NSString).lastPathComponent) else { return nil }
+            return ("pytest", false)
         }
         if exe == "pytest" || exe == "py.test" { return ("pytest", false) }
-        let scriptAt = interpreters.contains(exe) ? words.indices.dropFirst().first { !words[$0].hasPrefix("-") } : 0
+        let scriptAt = interpreters.contains(exe) ? scriptIndex(words) : 0
         guard let at = scriptAt else { return nil }
         let script = at == 0 ? first : words[at]
         if at > 0 {
-            if script.contains("/jest-worker/") { return ("jest", true) }
+            // Bundlers use this package too, so a worker alone does not say it was Jest; Next.js has its own copy.
+            if script.contains("/node_modules/jest-worker/") { return (jestWorker, true) }
             if script.contains("/tinypool/") || script.contains("/vitest/dist/workers/") { return ("vitest", true) }
-            if script.contains("/playwright/lib/common/process") { return ("playwright", true) }
+            if script.contains("/playwright/lib/worker/workerProcessEntry") || script.contains("/playwright/lib/common/process") { return ("playwright", true) }
         }
         let name = base(script)
         if nodeTestRunners.contains(name) { return (name, false) }
@@ -1004,7 +1021,7 @@ enum RunningClassifier {
         }
 
         /// SPEC §15.1 "Test runner left behind": the workers of a run that has ended, and a run whose
-        /// agent exited, with its workers. CPU use does not matter: on a busy Mac a stuck worker gets
+        /// parent exited, with its workers. CPU use does not matter: on a busy Mac a stuck worker gets
         /// little of it while its memory grows.
         func leftTestRunners(_ procs: [Int32: RunningProcess], excluded: Set<Int32>, apps: [Int32: String],
                              sessionAgent: [Int32: String], mcpTrees: Set<Int32>)
@@ -1028,7 +1045,7 @@ enum RunningClassifier {
                 out.append((p, t.name, false))
                 for d in snap.descendants(of: pid) where eligible(d) {
                     guard let w = RunningClassifier.testRunner(d.args), w.worker, seen.insert(d.pid).inserted else { continue }
-                    out.append((d, w.name, false))
+                    out.append((d, w.name == RunningClassifier.jestWorker ? t.name : w.name, false))
                 }
             }
             return out

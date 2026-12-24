@@ -732,6 +732,12 @@ final class SettingsModel: ObservableObject {
         return L("Has no effect while running processes are not checked.")
     }
 
+    /// The same for the memory switch.
+    var memoryAlertsHint: String? {
+        guard settings.memoryAlerts, !settings.processesEnabled else { return nil }
+        return L("Has no effect while running processes are not checked.")
+    }
+
     // MARK: Disk alerts
 
     // MARK: Growth watching (SPEC §9.2)

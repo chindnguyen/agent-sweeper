@@ -121,8 +121,9 @@ struct RunningState: Equatable {
     var at: Date
     /// When Docker was last read (its stacks are carried over between reads that skip it).
     var dockerAt: Date? = nil
-    /// Groups of processes holding a large part of the Mac's memory (SPEC §15.5a).
-    var heavy: [HeavyMemory] = []
+    /// Groups of processes holding a large part of the Mac's memory (SPEC §15.5a); nil when the processes
+    /// could not be read.
+    var heavy: [HeavyMemory]? = []
 
     static func == (a: RunningState, b: RunningState) -> Bool {
         a.items.map(\.id) == b.items.map(\.id) && a.items.map(\.safety) == b.items.map(\.safety)

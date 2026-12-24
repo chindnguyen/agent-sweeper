@@ -22,7 +22,7 @@ A session started by Claude Desktop shows its name from Claude Desktop and an **
 
 A command-line tool that keeps using a full CPU core for 30 minutes or more after its agent exited, started in a temporary or project folder (for example an `ffmpeg` an agent left behind), is listed to review on Sessions & tasks. That holds even when the shell it was started through is still waiting for it; only the tool is stopped, never the shell, so the shell may then run whatever came after the tool in its command.
 
-Test runners left behind are listed to review on Sessions & tasks too: vitest, jest, mocha, ava, pytest and Playwright tests. This covers worker processes whose test run has ended (for example when only the main process was stopped), after 5 minutes, and a whole run whose agent has exited, after 30 minutes. Each process has its own row, and the Overview shows them as one. They are never marked safe, because a run you started in the background yourself looks the same. A test run whose agent or terminal is still open is not listed this way.
+Test runners left behind are listed to review on Sessions & tasks too: vitest, jest, mocha, ava, pytest and Playwright tests. This covers a whole run whose parent process has exited, once it is 30 minutes old, and, for vitest, Jest and Playwright, worker processes whose run has ended (for example when only the main process was stopped), once they are 5 minutes old. Each process has its own row, and the Overview shows them as one. They are never marked safe, because a run started in the background on purpose, by you or by an agent, looks the same. A test run still attached to its agent or terminal is not listed this way.
 
 An MCP server a session started says which session uses it (its folder), and is kept while that session is.
 
@@ -30,13 +30,13 @@ When an agent app such as Claude Desktop holds several copies of the same MCP se
 
 An MCP server that an idle session started is kept, marked **With session**: it stops when you stop that session on Sessions & tasks. When the session runs in an app such as Claude Desktop, which this page cannot stop, the server is kept as in use.
 
-RAM figures match the Memory column of Activity Monitor, so memory macOS has compressed or moved to disk counts too.
+RAM is measured like the Memory column of Activity Monitor, so memory macOS has compressed or moved to disk counts too. Agent Sweeper shows decimal GB, so its number reads up to 7% higher for the same amount.
 
 ## When something holds too much RAM
 
 Agent Sweeper warns you when one group of processes holds a quarter of your Mac's memory or more, and at least 4 GB. A group is the commands one agent session started (not the session itself or its MCP servers), or everything one test runner left behind. The warning shows at the top of **Sessions & tasks**, and one notification with a **Review…** button opens that page.
 
-- For what was left behind, the notification comes the next time the app reads what runs. For a session that is still open it comes only after 10 minutes, and says the processes may still be working. To stop those, use the session itself.
+- For workers whose run has ended, the notification comes the next time the app reads what runs. For a session that is still open, or a whole test run left behind, it comes only after 10 minutes, and says the processes may still be working. To stop a session's commands, use the session itself.
 - You are told once until the memory is released, and at most every 2 hours about the same group.
 - Nothing is stopped for you.
 

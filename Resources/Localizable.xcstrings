@@ -12,13 +12,13 @@
         }
       }
     },
-    "%@ left running after its agent exited · started %@ ago": {
+    "%@ left running after its parent exited · started %@ ago": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@ vẫn chạy sau khi agent của nó đã thoát · khởi động %@ trước"
+            "value": "%@ vẫn chạy sau khi tiến trình cha đã thoát · khởi động %@ trước"
           }
         }
       }
@@ -45,13 +45,24 @@
         }
       }
     },
-    "%@. Left running after its agent or its test run ended.": {
+    "%@. Left running after what started it exited, but it may still be working.": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "%@. Còn chạy sau khi agent hoặc lượt chạy test của nó đã kết thúc."
+            "value": "%@. Vẫn chạy sau khi thứ khởi động nó đã thoát, nhưng có thể vẫn đang làm việc."
+          }
+        }
+      }
+    },
+    "%@. Left over from a run that has ended.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@. Sót lại từ một lượt chạy đã kết thúc."
           }
         }
       }
