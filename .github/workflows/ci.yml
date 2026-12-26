@@ -72,7 +72,7 @@ jobs:
         run: xcodegen generate
       - name: Restore Swift packages
         # Sparkle's checkout and binary: fetching them took ~20 s of every run.
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/spm
           key: spm-${{ runner.os }}-${{ hashFiles('project.yml') }}
