@@ -93,12 +93,28 @@ final class CLICleanTests: XCTestCase {
         XCTAssertNil(check([own, "20 1 node \(path)-2/x"], [10: "/"]).reason(for: [path]), "only a longer name")
         XCTAssertNotNil(check([own, "20 1 zsh"], [10: "/", 20: "/w/tree/src"]).reason(for: ["/w/tree"]))
         XCTAssertNil(check([own, "20 1 zsh"], [10: "/", 20: "/w/tree2"]).reason(for: ["/w/tree"]))
+        XCTAssertNotNil(check([own, "20 1 zsh"], [10: "/", 20: "/W/Tree/src"]).reason(for: ["/w/tree"]), "the disk ignores case")
+        XCTAssertNotNil(check([own, "20 1 node /W/Tree/x.js"], [10: "/"]).reason(for: ["/w/tree"]))
+        // What we started ourselves (a scan's own git), and what that started.
+        XCTAssertNil(check([own, "20 10 git -C /w/tree status", "21 20 git"], [10: "/", 20: "/w/tree", 21: "/w/tree"]).reason(for: ["/w/tree"]))
+        XCTAssertNotNil(check([own, "20 10 git", "30 1 zsh"], [10: "/", 20: "/w/tree", 30: "/w/tree"]).reason(for: ["/w/tree"]))
         XCTAssertNotNil(check([own], [10: "/w/tree"]).reason(for: ["/w/tree"]), "the command itself runs in it")
         // Started by name from PATH: only the program file tells where it runs from.
         let runner = RecordingRunner()
         runner.fake = { _ in ShellResult(out: own + "\n20 1 server --port 1", err: "", code: 0) }
         XCTAssertEqual(ProcessInUseChecker(runner: runner, details: FakeDetails(folders: [10: "/"], programs: [20: path + "/bin/server"]), selfPID: 10)
             .reason(for: [path]), "In use by server")
+        // Named after the agent, not the helper that wraps it.
+        let desktop = ["30 1 /Applications/Claude.app/Contents/MacOS/Claude",
+                       "31 30 /Applications/Claude.app/Contents/Helpers/disclaimer --pgroup -- /h/claude-code/claude.app/Contents/MacOS/claude"]
+        XCTAssertEqual(check([own] + desktop, [10: "/", 31: "/w/tree"]).reason(for: ["/w/tree"]), "In use by Claude")
+        XCTAssertEqual(check([own, "40 1 -zsh", "41 40 claude", "42 41 /opt/bin/uv run server"], [10: "/", 42: "/w/tree"]).reason(for: ["/w/tree"]),
+                       "In use by uv (Claude Code)")
+        XCTAssertEqual(check([own, "40 1 -zsh", "41 40 claude"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by Claude Code")
+        XCTAssertEqual(check([own, "40 1 login", "41 40 vim /src/claude"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by vim")
+        XCTAssertEqual(check([own, "40 1 tmux new -s claude", "41 40 -zsh"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by zsh",
+                       "only a word on the command line")
+        XCTAssertEqual(check([own, "40 1 -zsh"], [10: "/", 40: "/w/tree"]).reason(for: ["/w/tree"]), "In use by zsh")
         // A read that does not even show ourselves is worth nothing.
         XCTAssertEqual(check([], [10: "/"]).reason(for: [path]), "Could not check what is running")
         XCTAssertEqual(check([own], [:]).reason(for: [path]), "Could not check what is running")
@@ -107,12 +123,8 @@ final class CLICleanTests: XCTestCase {
     func testProcessCheckOnThisMac() throws {
         let dir = try env.mkdir(env.home + "/tree")
         XCTAssertNil(ProcessInUseChecker().reason(for: [dir]))
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: "/bin/sleep")
-        p.arguments = ["30"]
-        p.currentDirectoryURL = URL(fileURLWithPath: dir)
-        try p.run()
-        defer { p.terminate(); p.waitUntilExit() }
+        let pid = try env.sleeper(in: dir)
+        defer { kill(pid, SIGKILL) }
         XCTAssertEqual(ProcessInUseChecker().reason(for: [dir]), "In use by sleep")
     }
 

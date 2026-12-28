@@ -270,6 +270,22 @@ final class CLICleanCommandTests: XCTestCase {
         XCTAssertFalse(FS.exists(uv))
     }
 
+    func testWorktreeInUseIsKeptByScanAndNamedByClean() throws {
+        let (_, worktree) = try GitFixture(env: env, daysAgo: 30).repoWithWorktree()
+        AppSettings(defaults: defaults).projectFolders = [ProjectFolder(path: env.home + "/projects", source: .manual)]
+        XCTAssertTrue(run(["scan", "worktrees", "--all"], used: worktree).out.contains("In use by node"))
+        XCTAssertFalse(run(["scan", "worktrees", "--all"]).out.contains("In use by node"))
+        let busy = run(["clean", "worktrees"], used: worktree).out
+        XCTAssertTrue(busy.contains("Left out, in use") && busy.contains("feature (In use by node)"), busy)
+        // Listed while free, in use by the time it is cleaned.
+        let list = try code(["clean", "worktrees", "--json"])
+        let r = run(["clean", "--yes", list], used: worktree)
+        XCTAssertTrue(r.out.contains("In use by node"), r.out)
+        XCTAssertTrue(FS.exists(worktree))
+        let free = run(["clean", "--yes", try code(["clean", "worktrees", "--json"])])
+        XCTAssertFalse(FS.exists(worktree), free.out)
+    }
+
     func testBusyKeepsTheList() throws {
         let list = try code()
         let lock = support.appendingPathComponent(ProcessLock.autoCleanURL.lastPathComponent)

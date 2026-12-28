@@ -42,9 +42,10 @@ struct TempFolderUse {
         inUse = ProcessInUseChecker(runner: ctx.runner, details: ctx.processDetails).snapshot()
         table = ProcessTable.read(runner: ctx.runner)
         isKnown = table.entries[getpid()] != nil
-        open = table.entries.values.filter { $0.pid != getpid() }.flatMap { e in
+        let table = self.table, me = getpid()
+        open = table.entries.values.filter { $0.pid != me && !table.isDescendant($0.pid, of: [me]) }.flatMap { e in
             ctx.processDetails.openFiles(e.pid).filter { $0.hasPrefix(root + "/") }
-                .map { (ProcessTable.executableName(e.args), $0) }
+                .map { (ProcessInUseChecker.name(table.chain(from: e.pid)), $0) }
         }
     }
 

@@ -125,7 +125,8 @@ struct ExecutorPolicy {
 /// 1. re-check right before acting; 2. path allowlist; 3. never follow symlinks; 4. never as root,
 /// no shell `rm`; 5. git env (via Shell); 6. every outcome goes to history; 7. auto = `delete` on
 /// `safe` items of enabled categories only (and `trash` of safe screenshots with their own switch);
-/// 8. command line = what `CLICleanSelector` allows, and nothing a running process uses.
+/// 8. command line = what `CLICleanSelector` allows, and nothing a running process uses;
+/// 9. a worktree a running process uses is never removed, whoever asks.
 final class Executor {
     let policy: ExecutorPolicy
     let allowlist: PathAllowlist
@@ -141,7 +142,7 @@ final class Executor {
     let signaler: ProcessSignaling
     let processes: ProcessRechecking?
     let docker: DockerControlling?
-    /// Command-line runs: what is in use right now. nil = such a run is refused.
+    /// Worktree removals and command-line runs: what is in use right now. nil = those are refused.
     let inUse: InUseChecking?
     /// Command-line runs: a last look at the item right before acting; a reason skips it.
     let lastCheck: ((CleanItem) -> String?)?
@@ -162,7 +163,7 @@ final class Executor {
          signaler: ProcessSignaling = SystemSignaler(),
          processes: ProcessRechecking? = nil,
          docker: DockerControlling? = nil,
-         inUse: InUseChecking? = nil,
+         inUse: InUseChecking? = ProcessInUseChecker(),
          lastCheck: ((CleanItem) -> String?)? = nil,
          stopWait: TimeInterval = 10) {
         self.environment = environment
@@ -299,11 +300,12 @@ final class Executor {
         if let why = staticCheck(action) { return skip(item, why) }
         if item.category.isUserFiles, let why = userFileCheck(item, action) { return skip(item, why) }
 
-        if trigger == .cli {
+        // Last, on processes read now: a session may have started in the worktree since the scan.
+        if trigger == .cli || action.kind == .gitWorktreeRemove {
             guard let inUse else { return skip(item, L("Could not check what is running")) }
             if let why = inUse.reason(for: CLICleanSelector.touched(action)) { return skip(item, why) }
-            if let why = lastCheck?(item) { return skip(item, why) }
         }
+        if trigger == .cli, let why = lastCheck?(item) { return skip(item, why) }
 
         return perform(item, action, trigger: trigger, prunable: prunable, prunedRepos: &prunedRepos)
     }
