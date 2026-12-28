@@ -580,16 +580,13 @@ struct AutomaticSettingsPage: View {
                                  value: model.reclaimAboveGB ?? SettingsModel.defaultReclaimAboveGB, unit: "GB",
                                  toggle: { model.setReclaimAbove(enabled: $0) }, set: { model.setReclaimAbove(enabled: true, gb: $0) })
                     scheduleRow.settingsDimmed(!model.autoCleanEnabled)
-                    SettingsRow(L("Notify before cleaning"), subtitle: L("A notification with a Cancel button, always on"), last: true) {
+                    SettingsRow(L("Notify before cleaning"), subtitle: L("A notification with a Cancel button, always on")) {
                         SelectMenu(options: [(model.graceSeconds, L("\(model.graceSeconds) seconds"))],
                                    selection: .constant(model.graceSeconds))
                     }
                     .settingsDimmed(!model.autoCleanEnabled)
-                }
-            }
-
-            SettingsSection(L("Categories cleaned automatically")) {
-                SettingsGroup {
+                    // In the same card: it depends on the switch at the top too.
+                    SettingsGroupHeader(L("Categories cleaned automatically")).settingsDimmed(!model.autoCleanEnabled)
                     ForEach(Array(SettingsModel.autoCleanChoices.enumerated()), id: \.element) { i, c in
                         CheckRow(title: CategoryCopy.title(c), subtitle: autoSubtitle(c),
                                  subtitleColor: c == .worktrees ? p.review : nil,

@@ -138,6 +138,25 @@ struct SettingsGroup<Content: View>: View {
     }
 }
 
+/// Title of a sub-group inside a `SettingsGroup`, for rows that depend on the same main switch.
+struct SettingsGroupHeader: View {
+    @Environment(\.palette) private var p
+    let title: String
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(Typo.sans(12, .semibold)).foregroundColor(p.secondary)
+                .accessibilityAddTraits(.isHeader)
+                .padding(.horizontal, 14)
+                .padding(.top, 16)
+                .padding(.bottom, 8)
+            Rule(color: p.line)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
 /// One row: title + optional subtitle on the left, control on the right, rule below unless last.
 struct SettingsRow<Control: View>: View {
     @Environment(\.palette) private var p
