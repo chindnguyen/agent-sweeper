@@ -142,11 +142,13 @@ struct SettingsGroup<Content: View>: View {
 struct SettingsGroupHeader: View {
     @Environment(\.palette) private var p
     let title: String
-    init(_ title: String) { self.title = title }
+    var dimmed: Bool
+    init(_ title: String, dimmed: Bool = false) { self.title = title; self.dimmed = dimmed }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(title).font(Typo.sans(12, .semibold)).foregroundColor(p.secondary)
+                .opacity(dimmed ? SettingsDim.opacity : 1)
                 .accessibilityAddTraits(.isHeader)
                 .padding(.horizontal, 14)
                 .padding(.top, 16)

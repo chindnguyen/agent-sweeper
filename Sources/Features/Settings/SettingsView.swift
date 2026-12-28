@@ -579,14 +579,15 @@ struct AutomaticSettingsPage: View {
                     conditionRow(L("When safe cleanup exceeds"), on: model.reclaimAboveGB != nil,
                                  value: model.reclaimAboveGB ?? SettingsModel.defaultReclaimAboveGB, unit: "GB",
                                  toggle: { model.setReclaimAbove(enabled: $0) }, set: { model.setReclaimAbove(enabled: true, gb: $0) })
-                    scheduleRow.settingsDimmed(!model.autoCleanEnabled)
-                    SettingsRow(L("Notify before cleaning"), subtitle: L("A notification with a Cancel button, always on")) {
+                    scheduleRow
+                    SettingsRow(L("Notify before cleaning"), subtitle: L("A notification with a Cancel button, always on"), last: true) {
                         SelectMenu(options: [(model.graceSeconds, L("\(model.graceSeconds) seconds"))],
                                    selection: .constant(model.graceSeconds))
                     }
                     .settingsDimmed(!model.autoCleanEnabled)
+                    Rule(color: p.line)
                     // In the same card: it depends on the switch at the top too.
-                    SettingsGroupHeader(L("Categories cleaned automatically")).settingsDimmed(!model.autoCleanEnabled)
+                    SettingsGroupHeader(L("Categories cleaned automatically"), dimmed: !model.autoCleanEnabled)
                     ForEach(Array(SettingsModel.autoCleanChoices.enumerated()), id: \.element) { i, c in
                         CheckRow(title: CategoryCopy.title(c), subtitle: autoSubtitle(c),
                                  subtitleColor: c == .worktrees ? p.review : nil,
@@ -696,9 +697,9 @@ struct AutomaticSettingsPage: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .settingsDimmed(!model.autoCleanEnabled)   // not the rule below: all separators look the same
             Rule(color: p.line)
         }
-        .settingsDimmed(!model.autoCleanEnabled)
     }
 
     private var scheduleRow: some View {
@@ -711,6 +712,7 @@ struct AutomaticSettingsPage: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .settingsDimmed(!model.autoCleanEnabled)
             Rule(color: p.line)
         }
     }
