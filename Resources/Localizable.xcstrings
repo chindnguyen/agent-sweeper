@@ -12,13 +12,13 @@
         }
       }
     },
-    "Holds an Xcode archive or an exported app": {
+    "Holds an Xcode archive, an exported app or test results": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Có Xcode archive hoặc app đã export bên trong"
+            "value": "Có Xcode archive, app đã export hoặc kết quả test bên trong"
           }
         }
       }

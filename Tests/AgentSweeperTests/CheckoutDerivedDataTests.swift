@@ -103,7 +103,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
     }
 
     func testArchivesKeepIt() async throws {
-        for (n, place) in ["Build/Products/App.xcarchive/Info.plist", "Build/Archives/1.2.2/App.xcarchive/Info.plist", "Logs/App.ipa"].enumerated() {
+        for (n, place) in ["Build/Products/App.xcarchive/Info.plist", "Build/Archives/1.2.2/App.xcarchive/Info.plist", "Logs/App.ipa",
+                                    "Build/Results/Run.xcresult/Info.plist"].enumerated() {
             let dd = try derived(repo, "build/dd\(n)", days: 40)
             try env.write(dd + "/" + place)
             try age(dd, days: 40)
@@ -115,8 +116,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         try age(repo + "/build", days: 40)
         let c = context()
         let items = await found(c)
-        for n in 0..<3 {
-            XCTAssertEqual(try item(items, "app/build/dd\(n)").reason, "Holds an Xcode archive or an exported app", "\(n)")
+        for n in 0..<4 {
+            XCTAssertEqual(try item(items, "app/build/dd\(n)").reason, "Holds an Xcode archive, an exported app or test results", "\(n)")
         }
         XCTAssertEqual(try item(items, "app/build/package").safety, .safe, "a dependency's test file")
         // Too deep for the scan; the check before deleting looks everywhere.
@@ -124,16 +125,60 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertTrue(FS.exists(deep + "/Build"))
     }
 
-    func testTestResultsStay() async throws {
+    func testLogsWithTestResultsStay() async throws {
         let dd = try derived(repo, "build/dd", days: 40)
-        try env.write(dd + "/Logs/Test/Run.xcresult/Info.plist")
+        for f in ["Test/nightly/Run.xcresult/Info.plist", "App.xcarchive/Info.plist"] { try env.write(dd + "/Logs/" + f) }
         try age(dd, days: 40)
         let c = context()
         let one = try item(await found(c), "app/build/dd")
-        XCTAssertEqual(one.action, .delete(["Logs/Build", "SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }))
+        XCTAssertEqual(one.action, .delete(["SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }))
         XCTAssertEqual(run([one], c).first?.result, .done)
-        XCTAssertTrue(FS.exists(dd + "/Logs/Test/Run.xcresult/Info.plist"))
+        for f in ["Test/nightly/Run.xcresult/Info.plist", "App.xcarchive/Info.plist", "Build/x"] { XCTAssertTrue(FS.exists(dd + "/Logs/" + f), f) }
         XCTAssertFalse(FS.exists(dd + "/Build"))
+    }
+
+    func testLinksInsideAreNotFollowed() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let mine = env.home + "/test-logs"
+        for f in ["Test/Run.xcresult/x", "notes/x"] { try env.write(mine + "/" + f) }
+        try FileManager.default.removeItem(atPath: dd + "/Logs")   // test-made folder in the temp sandbox
+        try FileManager.default.createSymbolicLink(atPath: dd + "/Logs", withDestinationPath: mine)
+        // The link's own date counts too.
+        XCTAssertEqual(ProcessRunner().run("/usr/bin/touch", ["-h", "-t", "202001010000", dd + "/Logs"], environment: [:]).code, 0)
+        try age(dd, days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(one.action, .delete([dd]))
+        XCTAssertEqual(run([one], c).first?.result, .done)
+        XCTAssertFalse(FS.exists(dd))
+        for f in ["Test/Run.xcresult/x", "notes/x"] { XCTAssertTrue(FS.exists(mine + "/" + f), f) }
+    }
+
+    /// Xcode's part that is left after a failure is found again.
+    func testPartialFailureIsListedAgain() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        try env.write(dd + "/run.log")
+        try age(dd, days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        let rechecker = DefaultRechecker(idleDays: c.idleDays)
+        ScanEngine(categories: [.build]).installRechecks(on: rechecker) { c }
+        let out = env.executor(rechecker: rechecker, fileOps: FailingAt("ModuleCache.noindex")).execute([one], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .failed)
+        XCTAssertFalse(FS.exists(dd + "/Logs"))
+        let items = await found(c)
+        XCTAssertEqual(items.map(\.path), [dd])
+    }
+
+    private struct FailingAt: FileOperating {
+        let name: String
+        init(_ name: String) { self.name = name }
+        func trash(_ path: String) throws -> String? { throw CocoaError(.fileWriteNoPermission) }
+        func remove(_ path: String) throws {
+            guard !path.hasSuffix("/" + name) else { throw CocoaError(.fileWriteNoPermission) }
+            try SystemFileOps().remove(path)
+        }
+        func removeEmptyDirectory(_ path: String) throws { throw CocoaError(.fileWriteNoPermission) }
     }
 
     /// Agents' usual place, inside the main checkout: each counts for itself.

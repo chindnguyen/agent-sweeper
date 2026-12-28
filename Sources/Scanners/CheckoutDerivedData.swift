@@ -137,12 +137,10 @@ enum CheckoutDerivedData {
         if let opened = info["LastAccessedDate"] as? Date, opened > (lastUsed ?? .distantPast) { lastUsed = opened }
 
         let entries = ScanUtil.list(path).filter { $0 != ".DS_Store" }
-        // Test results can't be made again.
-        let logs = ScanUtil.list(path + "/Logs"), results = logs.filter { holdsResults(path + "/Logs/" + $0) }
-        let paths = results.isEmpty && entries.allSatisfy(xcodeEntries.contains) ? [path]
-            : xcodeEntries.filter(entries.contains).flatMap { e in
-                e == "Logs" && !results.isEmpty ? logs.filter { !results.contains($0) }.map { path + "/Logs/" + $0 } : [path + "/" + e]
-            }
+        // Test results can't be made again: `Logs` stays whole when it has some.
+        let keepsLogs = holds(["xcresult"], path + "/Logs", levels: .max)
+        let paths = !keepsLogs && entries.allSatisfy(xcodeEntries.contains) ? [path]
+            : xcodeEntries.filter { entries.contains($0) && !(keepsLogs && $0 == "Logs") }.map { path + "/" + $0 }
 
         // A linked worktree is left behind sooner than the main checkout.
         let safeDays = c.isLinked ? min(ctx.idleDays, ctx.staleDays) : ctx.staleDays
@@ -194,27 +192,33 @@ enum CheckoutDerivedData {
         return out
     }
 
-    private static var archiveReason: String { L("Holds an Xcode archive or an exported app") }
+    private static var archiveReason: String { L("Holds an Xcode archive, an exported app or test results") }
 
-    /// An archive (needed to read crash logs), a disk image or a package someone put with the build data,
-    /// at most `levels` folders down. Not looked for in dependencies, whose test files include some.
+    /// What someone put with the build data and no build makes again: an archive (needed to read crash
+    /// logs), an exported app, a disk image, a package, test results.
     private static func holdsArchive(_ path: String, levels: Int) -> Bool {
-        if path.hasSuffix("/SourcePackages") { return false }
+        holds(["xcarchive", "ipa", "dmg", "pkg", "xcresult"], path, levels: levels)
+    }
+
+    /// `path` is, or holds at most `levels` folders down, something with one of these extensions. Follows no
+    /// link. Leaves out dependencies, whose test files include some, and Xcode's own caches.
+    private static func holds(_ extensions: Set<String>, _ path: String, levels: Int) -> Bool {
+        func ext(_ p: String) -> String { (p as NSString).pathExtension.lowercased() }
+        func isSkipped(_ name: String) -> Bool {
+            ["SourcePackages", "Index", "Index.noindex", "TextIndex", "ModuleCache", "ModuleCache.noindex", "SDKStatCaches.noindex",
+             "SDKExplicitPrecompiledModules", "CompilationCache.noindex"].contains(name)
+                || ["app", "framework", "xcframework", "bundle", "xctest", "appex", "dsym"].contains(ext(name))
+        }
+        if extensions.contains(ext(path)) { return true }
+        guard FS.isDirectory(path), !isSkipped((path as NSString).lastPathComponent) else { return false }
         var queue = [(path: path, left: levels)]
         while let (dir, left) = queue.popLast() {
             for name in ScanUtil.list(dir) {
-                let ext = (name as NSString).pathExtension.lowercased()
-                if ["xcarchive", "ipa", "dmg", "pkg"].contains(ext) { return true }
-                if name == "SourcePackages" || ["app", "framework", "xcframework", "bundle", "xctest", "appex", "dsym", "xcresult"].contains(ext) { continue }
-                if left > 0, FS.isDirectory(dir + "/" + name) { queue.append((dir + "/" + name, left - 1)) }
+                if extensions.contains(ext(name)) { return true }
+                if left > 0, !isSkipped(name), FS.isDirectory(dir + "/" + name) { queue.append((dir + "/" + name, left - 1)) }
             }
         }
         return false
-    }
-
-    /// `Logs/Test` holds a result bundle per test run.
-    private static func holdsResults(_ path: String) -> Bool {
-        path.hasSuffix(".xcresult") || (FS.isDirectory(path) && ScanUtil.list(path).contains { $0.hasSuffix(".xcresult") })
     }
 }
 
