@@ -135,7 +135,14 @@ struct RunningState: Equatable {
     /// (per repo when grouped by repo).
     func items(on page: RunningPage, groupBy: RunningGroupBy = .session) -> [CleanItem] {
         let rows = items.filter(page.contains)
-        return page == .mcp ? MCPCopies.merged(rows, byRepo: groupBy == .repo) : rows
+        guard page == .mcp else { return rows }
+        // People know a server by the name they gave it in the config; the process goes on the second line.
+        return MCPCopies.merged(rows, byRepo: groupBy == .repo).map { row in
+            guard let name = row.process?.configName else { return row }
+            var row = row
+            row.title = name
+            return row
+        }
     }
 
     /// RAM held by `safe` and `review` rows: the sidebar figure (sessions already hold their children).
@@ -265,17 +272,17 @@ struct MCPOrigin: Equatable {
         let onlyPlugins = removable.allSatisfy { if case .plugin = $0.scope { return true } else { return false } }
         let remove = places.count > 1 ? L("Not using it? Remove it from each of them.")
             : (onlyPlugins ? L("Not using it? Turn that plugin off or uninstall it.") : L("Not using it? Remove it there."))
-        // Every entry of that scope, or no command at all.
-        let user = sources.filter { $0.scope == .user }.map(\.name)
-        let command = user.isEmpty || !user.allSatisfy(isPlainName) ? nil
-            : user.map { "claude mcp remove \($0) --scope user" }.joined(separator: " && ")
+        // Entries of several names may be servers that differ only by `env`, which is never read: no command
+        // then, so that none is removed by mistake.
+        let user = sources.first { $0.scope == .user }?.name
+        let command = Set(sources.map(\.name)).count == 1 ? user.flatMap { isPlainName($0) ? "claude mcp remove \($0) --scope user" : nil } : nil
         return MCPOrigin(text: text, advice: remove + " " + restart(p), paths: paths,
                          command: command)
     }
 
     /// Names `claude mcp` takes; any other is never put in a command to paste.
     static func isPlainName(_ name: String) -> Bool {
-        name.range(of: "^[A-Za-z0-9_][A-Za-z0-9_-]*$", options: .regularExpression) != nil
+        name.range(of: #"\A[A-Za-z0-9_][A-Za-z0-9_-]*\z"#, options: .regularExpression) != nil
     }
 
     private static func place(_ s: MCPSource, home: String) -> String {
@@ -474,6 +481,8 @@ enum RunningCopy {
     static func detail(_ item: CleanItem) -> String {
         var parts = [item.reason]
         if let p = item.process {
+            // Named after its config entry: the process comes first here.
+            if p.group == .mcpServer, item.title != p.title { parts.insert(p.title, at: 0) }
             if let place = p.sessionPlace, p.group == .mcpServer { parts.append(L("session in \(place)")) }
             if let places = p.sessionPlaces, !places.isEmpty {
                 let list = places.prefix(3).joined(separator: ", ") + (places.count > 3 ? ", …" : "")
