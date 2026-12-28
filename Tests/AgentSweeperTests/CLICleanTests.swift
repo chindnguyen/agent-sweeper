@@ -76,8 +76,13 @@ final class CLICleanTests: XCTestCase {
         XCTAssertEqual(busy.first?.reason, "In use by node")
         XCTAssertEqual(executor([.caches], ops: ops, inUse: nil).execute([env.pathItem(p)], trigger: .cli).map(\.result), [.skipped])
         XCTAssertTrue(ops.touched.isEmpty)
-        XCTAssertEqual(executor([.caches], ops: ops, inUse: nil).execute([env.pathItem(p)], trigger: .manual).map(\.result), [.done],
-                       "the app's own clean is unchanged")
+        XCTAssertEqual(executor([.caches], ops: ops, inUse: nil).execute([env.pathItem(p)], trigger: .manual).map(\.result), [.skipped],
+                       "the app checks caches too")
+        for trigger in [Trigger.manual, .auto] {
+            let out = env.executor(fileOps: ops, inUse: FakeInUse([p])).execute([env.pathItem(p)], trigger: trigger)
+            XCTAssertEqual(out.first?.reason, "In use by claude", "\(trigger)")
+        }
+        XCTAssertTrue(ops.touched.isEmpty)
     }
 
     func testProcessCheckReadsCommandLinesAndWorkingFolders() {

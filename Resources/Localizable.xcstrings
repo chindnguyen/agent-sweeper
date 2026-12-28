@@ -17781,6 +17781,28 @@
           }
         }
       }
+    },
+    "Could not check its git-ignored files": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được các file git bỏ qua"
+          }
+        }
+      }
+    },
+    "Only in this worktree, not in git: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ có trong worktree này, không có trong git: %@"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

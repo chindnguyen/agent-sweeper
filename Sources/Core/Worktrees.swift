@@ -47,6 +47,9 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// done: `.none` on one with work, or locked, says nothing.
     var inner: InnerCheckout = .none
 
+    /// Git-ignored files found nowhere else, which go with it. Only looked for when its work is done.
+    var localFiles = WorktreeLocalFiles()
+
     /// `merged` through a squash commit: main has the work, not the branch's own commits.
     var squashMerged: Bool = false
 
@@ -117,10 +120,13 @@ struct WorktreeInfo: Identifiable, Hashable {
         case .offline:
             safety = .keep; action = nil; reason = detail
         case .safe:
-            safety = .safe
+            // Never "safe" with files that would be lost for good: chosen by hand, their names in the reason.
+            safety = localFiles.isEmpty ? .safe : .review
             // The branch that may go with it. Never a squash-merged one: main lacks its commits.
             action = .gitWorktreeRemove(repo: repo, path: path, branch: isDetached || squashMerged ? nil : branch)
-            reason = detail
+            reason = localFiles.isEmpty ? detail
+                : localFiles.isUnknown ? L("Could not check its git-ignored files")
+                : L("Only in this worktree, not in git: \(localFiles.list)")
         case .active:
             // Not "in use": used within the idle threshold (Settings), so it is left alone for now.
             safety = .keep; action = nil
@@ -314,11 +320,13 @@ struct WorktreeInspector {
         if merged, changedFiles.isEmpty, untrackedFiles.isEmpty, unpushed == 0, !raw.locked, inside == nil {
             inner = innerCheckout(in: wt)
         }
+        let local = merged && changedFiles.isEmpty && untrackedFiles.isEmpty && unpushed == 0 && !raw.locked && inside == nil && inner == .none
+            ? localFiles(in: wt, repo: repo) : WorktreeLocalFiles()
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
                             locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: inside,
-                            inner: inner, squashMerged: squashMerged)
+                            inner: inner, localFiles: local, squashMerged: squashMerged)
     }
 
     /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list

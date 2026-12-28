@@ -29,7 +29,7 @@ Warnings about a category sit above that summary. Right above the list, the filt
 |---|---|---|
 | Caches that rebuild themselves (npm, `npx`, old Playwright browsers, DerivedData…) | Deleted | No, but they are downloaded or built again when needed |
 | Your data (transcripts, agent folders, installers, screenshots) | Moved to the Trash | Yes, restore it from the Trash |
-| Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `.env` and `node_modules` are lost |
+| Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `node_modules` are lost; a worktree with a `.env` or other file found nowhere else is To review and names it |
 | Worktree records whose folder is gone | `git worktree prune` | Nothing to undo |
 | iOS simulators | `xcrun simctl delete` | No |
 | A simulator's apps and data (Erase data…) | `xcrun simctl erase`, one simulator at a time | No, but the simulator itself stays |
@@ -38,7 +38,7 @@ Space taken by items in the Trash is only freed when you empty the Trash.
 
 ## Checks before every action
 
-- **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, a process started in the worktree or in the checkout whose build data it is, the tier changed), the item is skipped.
+- **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, a process started in the worktree, from the cache or in the checkout whose build data it is, the tier changed), the item is skipped.
 - **Only allowed places.** The app acts only on paths inside your home folder, your project folders or `/tmp` (plus Xcode's `XcodeDistPipeline.*` export folders in the Mac's temporary folder), and never on shared configuration folders such as `.ssh`, `.config` or `.gnupg`.
 - **No shortcuts.** It never follows symlinks, never runs as root, never uses `rm -rf`, `git worktree remove --force` or `git branch -D`.
 - **Everything is recorded.** Every action, including skipped and failed ones, is written to the cleaning history.

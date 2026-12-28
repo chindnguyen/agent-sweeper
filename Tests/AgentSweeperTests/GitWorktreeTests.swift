@@ -404,6 +404,56 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: wt + "/README.md", encoding: .utf8), "changed after the re-check\n")
     }
 
+    /// Ignored files go with the worktree without a word from git: one that exists nowhere else makes it "to
+    /// review", with its name; build output and copies of the main checkout's files do not.
+    func testIgnoredFilesFoundNowhereElseNeedReview() throws {
+        L10n.override = .en
+        defer { L10n.override = nil }
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", ".env*\nnode_modules/\nbuild/\ndata/\n*.log\n")
+        for f in ["node_modules/a/.env", "node_modules/a/index.js", "build/app.js", "npm-debug.log"] { try env.write(wt + "/" + f) }
+        try env.write(repo + "/.env", "KEY=1")
+        try env.write(wt + "/.env", "KEY=1")
+        let safe = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(safe.safety, .safe, safe.reason)
+
+        // Edited here, a local database, an archive in the build folder.
+        try env.write(wt + "/.env", "KEY=2")
+        try env.write(wt + "/data/deep/dev.sqlite")
+        try env.write(wt + "/build/out/App.xcarchive/Info.plist")
+        let now = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(now.safety, .review)
+        XCTAssertEqual(now.reason, "Only in this worktree, not in git: .env, build/out/App.xcarchive/, data/deep/dev.sqlite")
+        XCTAssertEqual(now.action?.kind, .gitWorktreeRemove)
+        XCTAssertTrue(AutoCleanSelector.select([now], categories: [.worktrees]).isEmpty)
+
+        // Picked before the files were there, or before one more: nothing is removed.
+        for trigger in [Trigger.manual, .auto] {
+            let out = env.executor(autoCleanCategories: [.worktrees]).execute([safe], trigger: trigger)
+            XCTAssertEqual(out.first?.result, .skipped, "\(trigger)")
+        }
+        try env.write(wt + "/.env.local", "KEY=3")
+        XCTAssertEqual(env.executor().execute([now], trigger: .manual).first?.result, .skipped)
+        XCTAssertTrue(FS.exists(wt + "/data/deep/dev.sqlite"))
+
+        // Agreed to with every name shown.
+        let last = try scanItem(repo: repo, wt: wt)
+        XCTAssertTrue(last.reason.hasSuffix("+1 more"), last.reason)
+        let out = env.executor(inUse: FakeInUse()).execute([last], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(wt))
+    }
+
+    func testIgnoredFolderTooLargeToReadIsNamedAsAWhole() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "data/\nlinked\n")
+        for n in 0..<5 { try env.write(wt + "/data/\(n).txt") }
+        try FileManager.default.createSymbolicLink(atPath: wt + "/linked", withDestinationPath: env.outside)
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 3).names, ["data/"])
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo).names.count, 5)
+        XCTAssertTrue(WorktreeInspector().localFiles(in: env.outside, repo: repo).isUnknown)
+    }
+
     func testDirtyWorktreeIsKeptByScan() throws {
         let (repo, wt) = try git.repoWithWorktree()
         try env.write(wt + "/new.txt")

@@ -19,9 +19,9 @@ struct ScanContext: @unchecked Sendable {
     var runningApps: RunningAppsChecking = SystemRunningApps()
     /// What running processes use, read anew on every call (`snapshot()` for a long list).
     var inUse: InUseChecking = ProcessInUseChecker()
-    /// Worktrees in use are listed as kept. False where the caller checks them itself and says so
+    /// Worktrees and caches in use are listed as kept. False where the caller checks them itself and says so
     /// (`agent-sweeper clean` names what it left out).
-    var keepsWorktreesInUse = true
+    var keepsItemsInUse = true
     /// Git worktrees are listed too (in the app: the category is on; from the command line: it is part of
     /// the run). Build data of a worktree that can be removed is then left to that category.
     var listsWorktrees = true
@@ -346,6 +346,24 @@ enum ScanUtil {
             if total >= limit { return false }
         }
         return true
+    }
+
+    /// A worktree with a shell, an agent or anything else running in it is kept: a clean, merged one can be
+    /// where a session is about to start its next task. So is a cache something runs from (an MCP server
+    /// started by `npx`). Processes are read once, and only when something could be removed.
+    static func keepInUse(_ items: [CleanItem], _ inUse: InUseChecking) -> [CleanItem] {
+        func checked(_ a: CleanAction) -> Bool { a.kind == .gitWorktreeRemove || a.kind == .delete }
+        guard items.contains(where: { $0.action.map(checked) == true }) else { return items }
+        let using = inUse.snapshot()
+        return items.map { item in
+            guard let action = item.action, checked(action),
+                  let why = using.reason(for: CLICleanSelector.mustBeUnused(item, action)) else { return item }
+            var kept = item
+            kept.safety = .keep
+            kept.action = nil
+            kept.reason = why
+            return kept
+        }
     }
 
     /// Re-check that rebuilds the item from its path with the scanner's own rules.

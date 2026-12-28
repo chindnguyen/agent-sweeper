@@ -126,7 +126,7 @@ struct ExecutorPolicy {
 /// no shell `rm`; 5. git env (via Shell); 6. every outcome goes to history; 7. auto = `delete` on
 /// `safe` items of enabled categories only (and `trash` of safe screenshots with their own switch);
 /// 8. command line = what `CLICleanSelector` allows, and nothing a running process uses;
-/// 9. a worktree a running process uses is never removed, whoever asks.
+/// 9. a worktree or a cache a running process uses is never removed, whoever asks.
 final class Executor {
     let policy: ExecutorPolicy
     let allowlist: PathAllowlist
@@ -142,7 +142,7 @@ final class Executor {
     let signaler: ProcessSignaling
     let processes: ProcessRechecking?
     let docker: DockerControlling?
-    /// Worktree removals and command-line runs: what is in use right now. nil = those are refused.
+    /// Worktree removals, caches and command-line runs: what is in use right now. nil = those are refused.
     let inUse: InUseChecking?
     /// Command-line runs: a last look at the item right before acting; a reason skips it.
     let lastCheck: ((CleanItem) -> String?)?
@@ -300,8 +300,9 @@ final class Executor {
         if let why = staticCheck(action) { return skip(item, why) }
         if item.category.isUserFiles, let why = userFileCheck(item, action) { return skip(item, why) }
 
-        // Last, on processes read now: a session may have started in the worktree since the scan.
-        if trigger == .cli || action.kind == .gitWorktreeRemove {
+        // Last, on processes read now: a session may have started in the worktree since the scan, or an MCP
+        // server from its `npx` folder.
+        if trigger == .cli || action.kind == .gitWorktreeRemove || item.category == .caches {
             guard let inUse else { return skip(item, L("Could not check what is running")) }
             if let why = inUse.reason(for: CLICleanSelector.mustBeUnused(item, action)) { return skip(item, why) }
         }
@@ -370,6 +371,12 @@ final class Executor {
         if scanned.category == .build, current.action?.paths != scanned.action?.paths { return L("Modified since the scan") }
         if trigger != .manual, current.safety != .safe {
             return L("No longer safe")
+        }
+        // Picked as safe, now something to look at first (a `.env` only this worktree has).
+        if scanned.safety == .safe, current.safety != .safe { return L("State changed since the scan: \(current.reason)") }
+        // The files it names were agreed to, no others.
+        if scanned.category == .worktrees, current.safety == .review, current.reason != scanned.reason {
+            return L("State changed since the scan: \(current.reason)")
         }
         if let now = current.lastUsed {
             guard let then = scanned.lastUsed else {

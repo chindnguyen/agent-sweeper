@@ -19,6 +19,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Caches: a cache that a running process uses, such as the `npx` folder an MCP server runs from, is now kept. Before, only the command line checked this; the app and automatic cleaning could delete it while the server was running.
+- Git worktrees: a worktree with git-ignored files that exist nowhere else (a `.env`, a local database, an app archive) is now to review and names them, instead of safe. It is no longer cleaned automatically or from the command line.
+- iOS simulators: when macOS returns an empty list of runtimes, unavailable simulators are to review instead of safe.
+- An item picked as safe that needs a review by the time it is cleaned is skipped.
 - MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
 
 ## [1.2.2] - 2026-12-28

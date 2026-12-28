@@ -19,12 +19,13 @@ Linked worktrees of the repos in your project folders (the folder itself and one
 - Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.
-- Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.
+- Removing a worktree also deletes its git-ignored files. A worktree that is otherwise safe is **To review** when one of them would be lost for good: a `.env` or a local database, for example, or an archive or installer in a build folder (`.xcarchive`, `.ipa`, `.dmg`, `.pkg`). The reason names the files. Build output, dependencies and caches (such as `node_modules`, `dist` or `.venv`), logs, and files that are the same in the main checkout do not count.
+- Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.
 
 ## iOS simulators
 
 - **Kept**: running simulators, and Xcode's default devices you used recently.
-- **Safe**: simulators whose iOS runtime was removed.
+- **Safe**: simulators whose iOS runtime was removed. When the list of runtimes cannot be read or comes back empty, they are **To review**.
 - **To review**: simulators with a task-style name (a sign an agent made it), and default devices unused for **30 days**.
 - Each row starts with the simulator's runtime, such as iOS 26.1. Xcode creates one set of default devices per runtime, so the same name can appear more than once: those rows get a **×2** badge, and its tooltip tells you whether they differ by runtime or are real duplicates. Each one is a separate simulator with its own size, counted once.
 - A kept simulator of **5 GB** or more gets a **Large** badge.
@@ -41,7 +42,7 @@ Deleted, because they are rebuilt or downloaded again when needed:
 - Package manager caches: Yarn v1, pnpm cache, SwiftPM, Cargo, Homebrew, Go module and build caches.
 - Caches of Claude Desktop, Cursor, VS Code and Windsurf, while the app is closed.
 
-Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**.
+Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**, and so is one a process runs from, such as the `npx` folder of an MCP server ("In use by node"). This is checked again right before a cache is deleted.
 
 ## Xcode build cache
 

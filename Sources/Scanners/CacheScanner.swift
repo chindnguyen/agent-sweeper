@@ -30,10 +30,12 @@ struct CacheScanner: Scanner {
         await offMain {
             let cands = Self.candidates(ctx)
             let procs = cands.contains(where: \.isTool) ? ProcessTable.read(runner: ctx.runner) : ProcessTable([])
-            return cands.compactMap { Self.item($0, ctx, processes: procs) }
+            let items = cands.compactMap { Self.item($0, ctx, processes: procs) }
+            return ctx.keepsItemsInUse ? ScanUtil.keepInUse(items, ctx.inUse) : items
         }
     }
 
+    /// The Executor itself checks what is running, right before it deletes a cache.
     func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
         guard FS.exists(item.path) else { return .gone }
         guard let c = Self.candidates(ctx).first(where: { $0.path == item.path }) else { return .gone }
