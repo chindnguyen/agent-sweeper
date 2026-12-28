@@ -193,6 +193,8 @@ struct ScreenshotScanner: Scanner, @unchecked Sendable {
         if recording && !ctx.files.includeRecordings { return nil }
         if metadata.isDataless(path) { return nil }
 
+        // The file is asked too, in case its folder does not say that it is synced.
+        let synced = synced || metadata.isCloudItem(path)
         let modified = FS.mtime(path)
         let captured = metadata.creationDate(path) ?? modified ?? ctx.now
         let minAge = ctx.files.screenshotMinAgeDays
