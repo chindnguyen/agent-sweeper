@@ -211,6 +211,58 @@ final class TempFileScannerTests: ScannerTestCase {
         XCTAssertEqual(it.safety, .keep)
     }
 
+    /// Claude Desktop reopens a session whose worktree was removed in a new one: the first lines keep the old folder.
+    func testScratchpadOfASessionThatMovedIsKept() async throws {
+        let numbered = root + "/s/123456789012"
+        try env.write(numbered + "/scratchpad/old", String(repeating: "x", count: 1_500_000))
+        try session()
+        let t = env.home + "/.claude/projects/-w-app/\(id).jsonl"
+        try env.write(t, "{\"cwd\":\"/w/app\",\"text\":\"Scratchpad directory: \(numbered)/scratchpad\"}\n{\"cwd\":\"/w/new\"}\n")
+        try age(t, days: 4.5)
+        func items(_ folder: String) async -> [CleanItem] {
+            await scan(AgentDataScanner(), tmpCtx(["20 1 claude --args-from-env"], folders: [20: folder], starts: [20: daysAgo(1)]))
+        }
+        let moved = await items("/w/new"), other = await items("/w/x")
+        XCTAssertEqual(moved.map(\.safety), [.keep, .keep])
+        XCTAssertEqual(other.map(\.safety), [.review, .review])
+
+        // Another transcript cannot be read: it may belong to the numbered one too.
+        let locked = try env.write(env.home + "/.claude/projects/-w-b/9b0e5a52-1111-4222-8333-444455556666.jsonl", "{}")
+        try FileManager.default.setAttributes([.posixPermissions: 0], ofItemAtPath: locked)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: locked) }
+        let unsure = await items("/w/x")
+        XCTAssertEqual(unsure.first { $0.path == numbered }?.reason, "Could not tell which Claude Code session it belongs to")
+    }
+
+    func testOnlyTranscriptsWrittenSinceTheFolderWasMadeCount() async throws {
+        let p = root + "/s/123456789012"
+        try env.write(p + "/scratchpad/old", String(repeating: "x", count: 1_500_000))
+        try age(root, days: 5)
+        let t = try env.write(env.home + "/.claude/projects/-w-app/\(id).jsonl", "{\"cwd\":\"/w/app\",\"text\":\"Scratchpad directory: \(p)/scratchpad\"}\n")
+        try age(t, days: 7)
+        let before = try await only(tmpCtx())
+        XCTAssertEqual(before.title, "Scratchpad 123456789012")
+        try age(t, days: 4.5)
+        let after = try await only(tmpCtx())
+        XCTAssertEqual(after.title, "app · 123456789012")
+    }
+
+    /// A transcript only grows: what was read is remembered, and a line cut by the last read is still found.
+    func testGrowingTranscriptIsReadOn() throws {
+        let line = "Scratchpad directory: \(root)/s/111111111111/scratchpad"
+        let p = try env.write(env.base + "/grow.jsonl", String(repeating: "z", count: 300) + String(line.dropLast(20)))
+        XCTAssertEqual(ClaudeTranscripts.numbers(in: p, root: root), [])
+        let h = try XCTUnwrap(FileHandle(forWritingAtPath: p))
+        try h.seekToEnd()
+        try h.write(contentsOf: Data(line.suffix(20).utf8))
+        XCTAssertEqual(ClaudeTranscripts.numbers(in: p, root: root), ["111111111111"])
+        try h.write(contentsOf: Data(line.replacingOccurrences(of: "111111111111", with: "222222222222").utf8))
+        try h.close()
+        XCTAssertEqual(ClaudeTranscripts.numbers(in: p, root: root), ["111111111111", "222222222222"])
+        try env.write(p, "{}")   // replaced by a shorter one
+        XCTAssertEqual(ClaudeTranscripts.numbers(in: p, root: root), [])
+    }
+
     func testDeclarationsAreFoundAnywhereInATranscript() throws {
         let root = "/private/tmp/claude-501"
         let text = String(repeating: "é", count: 301) + "Scratchpad directory: \(root)/s/111111111111/scratchpad — "

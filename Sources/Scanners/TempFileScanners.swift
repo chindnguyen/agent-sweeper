@@ -109,15 +109,19 @@ enum ClaudeTempFiles {
         var ids: Set<String> = []
         /// The names its working folders can have in here. Transcripts of one project share a folder with such a name.
         var projects: Set<String> = []
-        var isKnown: Bool { !ids.isEmpty }
+        /// False when a transcript could not be read far enough to tell, too.
+        var isKnown: Bool { !ids.isEmpty && !isUncertain }
+        private var isUncertain: Bool
 
-        init(_ folder: Folder, transcripts: [String], cwd: String?) {
+        /// `cwds`: every working folder its transcripts name; nil = could not tell them all.
+        init(_ folder: Folder, transcripts: [String], cwds: [String]?) {
+            isUncertain = cwds == nil
             if case .session(let id, let project) = folder { ids = [id]; projects = [ClaudeTempFiles.projectKey(project)] }
             for t in transcripts {
                 ids.insert(((t as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased())
                 projects.insert(ClaudeTempFiles.projectKey(((t as NSString).deletingLastPathComponent as NSString).lastPathComponent))
             }
-            if let cwd { projects.formUnion(ClaudeTempFiles.projectNames(cwd)) }
+            for c in cwds ?? [] { projects.formUnion(ClaudeTempFiles.projectNames(c)) }
         }
     }
 
@@ -189,7 +193,13 @@ enum ClaudeTempFiles {
         var item = CleanItem(id: path, category: .agentData, title: title, path: path,
                              repoPath: cwd.flatMap(RepoIndex.repoRoot(for:)),
                              safety: .keep, reason: "", bytes: nil, lastUsed: lastUsed, action: nil)
-        if let why = usage.reason(path: path, owner: Owner(folder, transcripts: transcripts, cwd: cwd), lastUsed: lastUsed) {
+        var cwds: [String]? = cwd.map { [$0] } ?? []
+        if !usage.sessions.isEmpty {
+            // Claude Desktop goes on with a session in a new worktree when the first one was removed.
+            for t in transcripts { cwds = SessionScanner.recentCwds(fromTranscript: t).flatMap { c in cwds.map { $0 + c } } }
+            if case .numbered = folder, !all.allRead { cwds = nil }
+        }
+        if let why = usage.reason(path: path, owner: Owner(folder, transcripts: transcripts, cwds: cwds), lastUsed: lastUsed) {
             item.reason = why
         } else if !ctx.isStale(lastUsed, days: idleDays) {
             item.reason = L("Used in the last \(idleDays) days")
@@ -261,15 +271,17 @@ final class ClaudeTranscripts {
     private let root: String
     /// A transcript last written before the oldest `s/<digits>` folder was made cannot name any of them.
     private let since: Date
-    /// Number → transcripts that declare it.
-    private lazy var declared: [String: [String]] = {
-        var out: [String: [String]] = [:]
+    /// Number → transcripts that declare it; `allRead` is false when one could not be read.
+    private lazy var declared: (transcripts: [String: [String]], allRead: Bool) = {
+        var out: [String: [String]] = [:], allRead = true
         for t in folders.flatMap(SessionScanner.transcripts) {
             guard let modified = FS.mtime(t), modified >= since else { continue }
-            for n in Self.numbers(in: t, root: root) { out[n, default: []].append(t) }
+            guard let numbers = Self.numbers(in: t, root: root) else { allRead = false; continue }
+            for n in numbers { out[n, default: []].append(t) }
         }
-        return out
+        return (out, allRead)
     }()
+    var allRead: Bool { declared.allRead }
 
     init(_ ctx: ScanContext, root: String, for paths: [String]) {
         let dir = SessionScanner.claudeProjectsDir(ctx)
@@ -287,46 +299,57 @@ final class ClaudeTranscripts {
     func of(_ folder: ClaudeTempFiles.Folder) -> [String] {
         switch folder {
         case .session(let id, _): return folders.map { $0 + "/" + id + ".jsonl" }.filter { FS.kind($0) == .file }
-        case .numbered(let n): return declared[n] ?? []
+        case .numbered(let n): return declared.transcripts[n] ?? []
         }
     }
 
     // MARK: Reading
 
-    private struct Known { var modified: Date; var size: Int64; var root: String; var numbers: Set<String> }
+    private struct Known { var modified: Date; var size: UInt64; var inode: UInt64; var root: String; var numbers: Set<String> }
     private static var known: [String: Known] = [:]
     private static let lock = NSLock()
 
     /// The scratchpads a transcript declares: Claude Code writes `Scratchpad directory: <path>` into it when a session
     /// starts and again later on, so the whole file counts. Only that line does: a session may well mention the
-    /// scratchpad of another. Remembered until the file changes, because the check before a clean asks again for
-    /// every item. A file that cannot be read declares nothing.
-    static func numbers(in path: String, root: String) -> Set<String> {
+    /// scratchpad of another. Remembered, because the check before a clean asks again for every item; of a file
+    /// that has grown only the new part is read. nil = could not read it.
+    static func numbers(in path: String, root: String) -> Set<String>? {
         var st = stat()
         guard stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return [] }
-        let size = Int64(st.st_size)
+        let size = UInt64(max(0, st.st_size)), inode = UInt64(st.st_ino)
         let modified = Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
         lock.lock()
         let earlier = known[path]
         lock.unlock()
-        if let k = earlier, k.modified == modified, k.size == size, k.root == root { return k.numbers }
-        guard let found = read(path, root: root) else { return [] }
+        var found: Set<String> = [], start: UInt64 = 0
+        if let k = earlier, k.root == root, k.inode == inode {
+            if k.modified == modified, k.size == size { return k.numbers }
+            if size > k.size {
+                found = k.numbers
+                start = k.size - min(k.size, UInt64(Self.overlap(root)))   // the last line may have been half written
+            }
+        }
+        guard let new = read(path, root: root, from: start) else { return nil }
+        found.formUnion(new)
         lock.lock()
-        known[path] = Known(modified: modified, size: size, root: root, numbers: found)
+        known[path] = Known(modified: modified, size: size, inode: inode, root: root, numbers: found)
         lock.unlock()
         return found
     }
 
+    /// Longer than any declaration, so one that is cut at the end of a part is whole in the next.
+    private static func overlap(_ root: String) -> Int { label.count + root.utf8.count + 64 }
+    private static let label = Data("Scratchpad directory: ".utf8)
+
     /// `chunk` is a parameter only for the tests.
-    static func read(_ path: String, root: String, chunk: Int = 4 * 1024 * 1024) -> Set<String>? {
+    static func read(_ path: String, root: String, from start: UInt64 = 0, chunk: Int = 4 * 1024 * 1024) -> Set<String>? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
-        let label = Data("Scratchpad directory: ".utf8)
+        if start > 0 { do { try h.seek(toOffset: start) } catch { return nil } }
         // `/tmp` is a link to `/private/tmp`: both spellings occur.
         let roots = ([root] + (root.hasPrefix("/private/") ? [String(root.dropFirst(8))] : [])).map { Data(($0 + "/s/").utf8) }
         let end = Data("/scratchpad".utf8)
-        // Longer than any declaration, so one that is cut by the end of a chunk is whole in the next.
-        let overlap = label.count + root.utf8.count + 64
+        let overlap = Self.overlap(root)
         var found: Set<String> = [], rest = Data(), atEnd = false
         while !atEnd {
             let ok: Bool = autoreleasepool {
