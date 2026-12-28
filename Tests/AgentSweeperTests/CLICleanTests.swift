@@ -111,7 +111,9 @@ final class CLICleanTests: XCTestCase {
         XCTAssertEqual(check([own, "40 1 -zsh", "41 40 claude", "42 41 /opt/bin/uv run server"], [10: "/", 42: "/w/tree"]).reason(for: ["/w/tree"]),
                        "In use by uv (Claude Code)")
         XCTAssertEqual(check([own, "40 1 -zsh", "41 40 claude"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by Claude Code")
-        XCTAssertEqual(check([own, "40 1 login", "41 40 vim x"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by vim")
+        XCTAssertEqual(check([own, "40 1 login", "41 40 vim /src/claude"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by vim")
+        XCTAssertEqual(check([own, "40 1 tmux new -s claude", "41 40 -zsh"], [10: "/", 41: "/w/tree"]).reason(for: ["/w/tree"]), "In use by zsh",
+                       "only a word on the command line")
         XCTAssertEqual(check([own, "40 1 -zsh"], [10: "/", 40: "/w/tree"]).reason(for: ["/w/tree"]), "In use by zsh")
         // A read that does not even show ourselves is worth nothing.
         XCTAssertEqual(check([], [10: "/"]).reason(for: [path]), "Could not check what is running")
