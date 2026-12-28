@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.2] - 2026-12-28
+
+Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).
+
 ### Added
 
 - Running processes: test runners left behind (vitest, jest, mocha, ava, pytest, Playwright) are listed to review on Sessions & tasks. For vitest, Jest and Playwright that includes workers that keep running after their test run ended.
@@ -150,7 +154,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...HEAD
+[1.2.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0
 [1.1.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.1...v1.1.2
