@@ -54,17 +54,18 @@ enum MCPCommand {
     /// other word stays whole: `/a/index.js` and `/b/index.js`, or two folders given to one package, are
     /// two servers.
     static func words(_ args: String) -> [String] {
-        let (rest, afterFlag) = stripped(args)
+        let (rest, afterFlag, startsWithFolder) = stripped(args)
         return rest.enumerated().map { i, w in
             if w.hasPrefix("-") || isScript(w) { return w }
             if w.contains("/node_modules/") { return RunningClassifier.displayName(w) }
-            if i > 0 || (afterFlag && (w.hasPrefix("/") || w.hasPrefix("${"))) || (w.hasPrefix("${") && w.hasSuffix("}")) { return w }
+            if i > 0 || startsWithFolder || (afterFlag && (w.hasPrefix("/") || w.hasPrefix("${"))) || (w.hasPrefix("${") && w.hasSuffix("}")) { return w }
             return RunningClassifier.displayName(w)
         }
     }
 
     /// Without launchers and their flags; `afterFlag`: the first word left follows a flag and may be its value.
-    static func stripped(_ args: String) -> (words: [String], afterFlag: Bool) {
+    /// `startsWithFolder`: that word is the value of a folder option, whatever its name (`/a/python`).
+    static func stripped(_ args: String) -> (words: [String], afterFlag: Bool, startsWithFolder: Bool) {
         // `--directory=/a` reads like `--directory /a`: the folder tells two servers apart.
         var words = RunningClassifier.commandWords(SecretMasker.mask(args)).flatMap { word -> [String] in
             guard let option = folderOptions.first(where: { word.hasPrefix($0 + "=") }) else { return [word] }
@@ -75,8 +76,9 @@ enum MCPCommand {
               RunningClassifier.launchers.contains(RunningClassifier.displayName(first).lowercased()) || first.hasPrefix("-") {
             afterFlag = first.hasPrefix("-")
             words.removeFirst()
+            if folderOptions.contains(first), let value = words.first, !value.hasPrefix("-") { return (words, true, true) }
         }
-        return (words, afterFlag)
+        return (words, afterFlag, false)
     }
 
     /// `key` shared by the copies of one server. A script given by a relative path, or run by a package
@@ -84,7 +86,12 @@ enum MCPCommand {
     static func key(_ args: String, cwd: String?) -> String {
         let w = words(args)
         guard let cwd else { return w.joined(separator: " ") }
-        let key = w.map { isScript($0) && !$0.hasPrefix("/") && !$0.hasPrefix("-") ? cwd + "/" + $0 : $0 }.joined(separator: " ")
+        let startsWithFolder = stripped(args).startsWithFolder
+        let key = w.enumerated().map { i, word -> String in
+            let isPath = isScript(word) || (i == 0 && startsWithFolder)
+            guard isPath, !word.hasPrefix("/"), !word.hasPrefix("-") else { return word }
+            return ((cwd + "/" + word) as NSString).standardizingPath
+        }.joined(separator: " ")
         return runsProjectScript(args) ? key + " in " + cwd : key
     }
 

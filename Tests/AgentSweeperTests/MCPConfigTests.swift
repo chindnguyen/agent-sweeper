@@ -165,6 +165,11 @@ final class MCPConfigTests: XCTestCase {
             XCTAssertEqual(key(args, "/a"), key(args, "/b"), args)
         }
         XCTAssertNotEqual(key("uv --directory=/a run main.py", "/x"), key("uv --directory=/b run main.py", "/x"))
+        // The folder counts whatever it is called, and a relative one belongs to the working folder.
+        XCTAssertNotEqual(key("uv --directory /a/python run main.py"), key("uv --directory /b/python run main.py"))
+        XCTAssertNotEqual(key("uv --directory ./a/server run srv", "/x"), key("uv --directory ./b/server run srv", "/x"))
+        XCTAssertNotEqual(key("uv --directory . run srv", "/x"), key("uv --directory . run srv", "/y"))
+        XCTAssertNotEqual(MCPCommand.words("uv --directory /a/python run main.py"), MCPCommand.words("uv --directory /b/python run main.py"))
         XCTAssertNotEqual(key("npx ssh-mcp me@one"), key("npx ssh-mcp me@two"))
         XCTAssertNotEqual(key("docker run -i --rm a/time"), key("docker run -i --rm b/time"))
         XCTAssertNotEqual(key("uv --directory /a/server run main.py"), key("uv --directory /b/server run main.py"))
