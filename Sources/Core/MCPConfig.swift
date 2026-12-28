@@ -43,6 +43,8 @@ struct MCPDeclaration: Hashable {
 enum MCPCommand {
     static let scriptExtensions: Set<String> = RunningClassifier.scriptFileExtensions.union(["py"])
 
+    static let folderOptions = ["--directory", "--project", "--prefix", "--dir", "--cwd"]
+
     private static func isScript(_ word: String) -> Bool {
         !word.contains("://") && !word.contains("/node_modules/")
             && scriptExtensions.contains((word as NSString).pathExtension.lowercased())
@@ -63,7 +65,11 @@ enum MCPCommand {
 
     /// Without launchers and their flags; `afterFlag`: the first word left follows a flag and may be its value.
     static func stripped(_ args: String) -> (words: [String], afterFlag: Bool) {
-        var words = RunningClassifier.commandWords(SecretMasker.mask(args))
+        // `--directory=/a` reads like `--directory /a`: the folder tells two servers apart.
+        var words = RunningClassifier.commandWords(SecretMasker.mask(args)).flatMap { word -> [String] in
+            guard let option = folderOptions.first(where: { word.hasPrefix($0 + "=") }) else { return [word] }
+            return [option, String(word.dropFirst(option.count + 1))]
+        }
         var afterFlag = false
         while let first = words.first,
               RunningClassifier.launchers.contains(RunningClassifier.displayName(first).lowercased()) || first.hasPrefix("-") {

@@ -164,6 +164,7 @@ final class MCPConfigTests: XCTestCase {
                      "bun run /srv/index.ts", "npm --prefix /srv run mcp", "yarn --cwd /srv mcp", "bun run --cwd /srv start"] {
             XCTAssertEqual(key(args, "/a"), key(args, "/b"), args)
         }
+        XCTAssertNotEqual(key("uv --directory=/a run main.py", "/x"), key("uv --directory=/b run main.py", "/x"))
         XCTAssertNotEqual(key("npx ssh-mcp me@one"), key("npx ssh-mcp me@two"))
         XCTAssertNotEqual(key("docker run -i --rm a/time"), key("docker run -i --rm b/time"))
         XCTAssertNotEqual(key("uv --directory /a/server run main.py"), key("uv --directory /b/server run main.py"))
