@@ -189,7 +189,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
             try env.write(dd + f, "downloaded")
         }
         try age(dd, days: 40)
-        XCTAssertEqual(try item(await found(context()), "app/build/dd").action, .delete([dd]))
+        let whole = try item(await found(context()), "app/build/dd")
+        XCTAssertEqual(whole.action, .delete([dd]))
         // Same name, other contents: not a copy.
         try env.write(dd + "/Build/Products/Debug/Other.dSYM/x", "mine")
         try age(dd, days: 40)
