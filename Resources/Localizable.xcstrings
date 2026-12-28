@@ -17946,6 +17946,17 @@
           }
         }
       }
+    },
+    "%@ needs it; get it back with playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng playwright install"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

@@ -399,6 +399,8 @@ final class CacheScannerTests: ScannerTestCase {
         let npx = env.home + "/.npm/_npx/abc"
         try env.write(npx + "/package.json", #"{"dependencies":{"@playwright/mcp":"1"}}"#)
         XCTAssertEqual(PlaywrightLinks.ownerName(npx + "/node_modules/playwright-core"), "npx @playwright/mcp")
+        XCTAssertEqual(PlaywrightLinks.ownerName("/a/crawler/.venv/lib/python3.12/site-packages/playwright/driver/package"), "crawler")
+        XCTAssertFalse(PlaywrightLinks.isPython(npx + "/node_modules/playwright-core"))
     }
 
     func testPuppeteerBrowsersAreReviewed() async throws {

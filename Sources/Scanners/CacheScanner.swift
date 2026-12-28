@@ -169,7 +169,10 @@ struct CacheScanner: Scanner {
                 let links = PlaywrightLinks(cache: dir)
                 if let user = links.user(of: browser, rev) {
                     safety = .review
-                    reason = L("\(PlaywrightLinks.ownerName(user.package)) needs it; get it back with npx playwright install")
+                    let owner = PlaywrightLinks.ownerName(user.package)
+                    reason = PlaywrightLinks.isPython(user.package)
+                        ? L("\(owner) needs it; get it back with playwright install")
+                        : L("\(owner) needs it; get it back with npx playwright install")
                 } else if links.unreadable {
                     safety = .review; reason = L("Could not check which projects need this browser")
                 } else {
