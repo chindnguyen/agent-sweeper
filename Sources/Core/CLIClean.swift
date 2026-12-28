@@ -78,10 +78,22 @@ struct ProcessInUseChecker: InUseChecking {
         let others = entries.values.filter { $0.pid == selfPID || !table.isDescendant($0.pid, of: [selfPID]) }
         return Snapshot(rows: others.sorted { $0.pid < $1.pid }.map { e in
             // Our own command line holds no paths; our working folder counts: the caller's shell is in it.
-            Row(name: ProcessTable.executableName(e.args), args: e.pid == selfPID ? "" : e.args.lowercased(),
+            Row(name: Self.name(table.chain(from: e.pid)), args: e.pid == selfPID ? "" : e.args.lowercased(),
                 folders: [details.workingDirectory(e.pid), details.executablePath(e.pid)].compactMap { $0 }
                     .flatMap { [$0, FS.resolvedOrSelf($0)] }.map { $0.lowercased() })
         })
+    }
+
+    /// What to call a process (first of `chain`, then its ancestors) in "In use by …": an agent by its own
+    /// name, also through the helper it is wrapped in (Claude Desktop's `disclaimer`); anything an agent
+    /// started with that agent, "uv (Claude Code)"; the rest by its program.
+    static func name(_ chain: [ProcessEntry]) -> String {
+        func agent(_ e: ProcessEntry) -> String? { ToolRecognizer.match(e.args).flatMap { $0.1 == .agent ? $0.0 : nil } }
+        guard let own = chain.first else { return "?" }
+        if let a = agent(own) { return a }
+        // A login shell calls itself "-zsh".
+        let program = String(ProcessTable.executableName(own.args).drop { $0 == "-" })
+        return chain.dropFirst().lazy.compactMap(agent).first.map { "\(program) (\($0))" } ?? program
     }
 
     /// `folders`: its working folder and its program file. Paths and command line in lowercase.
