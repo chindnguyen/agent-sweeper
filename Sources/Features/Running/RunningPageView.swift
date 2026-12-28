@@ -242,7 +242,26 @@ struct RunningGroupSection: View {
                 }
             }
             Text(RunningCopy.detail(item)).font(Typo.small).foregroundColor(p.secondary).lineLimit(1).truncationMode(.tail)
+            if let origin = item.process.flatMap({ MCPOrigin.of($0, home: store.provider.displayHome) }) { originView(origin) }
         }
+    }
+
+    /// Where an MCP server is declared and how to get rid of it (SPEC §15.2 c).
+    private func originView(_ o: MCPOrigin) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(o.text + " " + o.advice).font(Typo.small).foregroundColor(p.body)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                if !o.paths.isEmpty {
+                    LinkButton(title: L("Show in Finder")) { store.revealInFinder(o.paths) }
+                }
+                if let command = o.command {
+                    LinkButton(title: L("Copy the removal command")) { store.copyPath(command) }
+                        .help(command)
+                }
+            }
+        }
+        .padding(.top, 2)
     }
 }
 

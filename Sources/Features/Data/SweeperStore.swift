@@ -816,7 +816,9 @@ final class SweeperStore: ObservableObject {
 
     var runningEnabled: Bool { provider.processesEnabled }
 
-    func runningItems(_ page: RunningPage) -> [CleanItem] { running?.items(on: page) ?? [] }
+    func runningItems(_ page: RunningPage) -> [CleanItem] {
+        running?.items(on: page, groupBy: runningPages[page]?.groupBy ?? .session) ?? []
+    }
 
     /// The Overview card and the menu bar line; nil while the group is off or nothing was read yet.
     var runningOverview: RunningOverview? {

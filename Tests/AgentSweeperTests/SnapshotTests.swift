@@ -203,6 +203,15 @@ final class SnapshotTests: XCTestCase {
                 _ = try render(SnapshotFrame(store: s).environment(\.palette, palette), to: url)
                 written.append(url.path)
             }
+            // MCP servers declared for every project: one row for the copies of each.
+            do {
+                let s = store()
+                s.applyRunning(SampleScanProvider.sampleMCPCopies(now: Date()))
+                s.route = .running(.mcp)
+                let url = outputDir.appendingPathComponent("22b-running-mcp-copies-\(theme)-\(lang).png")
+                _ = try render(SnapshotFrame(store: s).environment(\.palette, palette), to: url)
+                written.append(url.path)
+            }
             for (name, page, force) in [("23-stop-sessions", RunningPage.sessions, false), ("23b-stop-docker", .docker, false),
                                         ("23c-force-stop", .mcp, true)] {
                 let s = store()

@@ -16,6 +16,35 @@ extension SampleScanProvider {
         return state
     }
 
+    /// Two servers declared for every project, with a copy in each of a dozen sessions.
+    static func sampleMCPCopies(now: Date) -> RunningState {
+        var state = sampleRunning(now: now)
+        guard let live = state.items.first(where: { $0.process?.reason == .usedByLiveSession }), let base = live.process else { return state }
+        let config = sampleHome + "/.claude.json"
+        let desktop = sampleHome + "/Library/Application Support/Claude/claude_desktop_config.json"
+        state.items.removeAll { $0.process?.group == .mcpServer && $0.safety == .keep }
+        for (title, count, bytes, sources) in [
+            ("cloud-proxy-mcp", 12, Int64(248_000_000), [MCPSource(name: "cloud", scope: .user, path: config),
+                                                         MCPSource(name: "cloud", scope: .desktop, path: desktop)]),
+            ("docs-mcp", 8, Int64(21_000_000), [MCPSource(name: "docs", scope: .user, path: config)]),
+        ] {
+            for n in 0..<count {
+                var p = base
+                p.id = "\(title)-\(n)"
+                p.title = title
+                p.groupKey = title
+                p.sessionID = "sample-session-\(n)"
+                p.sessionPlace = ["demo-app", "web-app", "pixel-lab"][n % 3]
+                p.sessionHolders = ["Claude"]
+                p.rssBytes = bytes
+                p.copies = count
+                p.mcpSources = sources
+                state.items.append(RunningScanner.item(p, repoRoot: { _ in nil }))
+            }
+        }
+        return state
+    }
+
     static func sampleRunning(now: Date) -> RunningState {
         let h: TimeInterval = 3600
         let mb: Int64 = 1_000_000

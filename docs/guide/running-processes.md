@@ -12,7 +12,7 @@ Agent Sweeper can also look for what agents leave **running**: agent sessions no
 The sidebar group **Free up RAM & energy** shows the memory held by what agents left running (rows that are safe or to review), and has four pages. Next to each page is how many sessions, MCP servers, dev servers or Docker stacks it lists, kept ones included.
 
 - **Sessions & tasks**: agent sessions and the commands they started, grouped by session.
-- **MCP servers**: tool servers agents started, often one copy per session.
+- **MCP servers**: tool servers agents started, one row per server however many sessions run a copy.
 - **Dev servers**: servers an agent left listening on a port. A server you left running yourself inside tmux, screen or pm2 is not listed.
 - **Docker**: Compose and Supabase stacks tied to your projects. Docker is asked only when you open this page or click Refresh on it, never in the background, so the app does not keep a resting Docker awake.
 
@@ -24,7 +24,24 @@ A command-line tool that keeps using a full CPU core for 30 minutes or more afte
 
 Test runners left behind are listed to review on Sessions & tasks too: vitest, jest, mocha, ava, pytest and Playwright tests. This covers a whole run whose parent process has exited, once it is 30 minutes old, and, for vitest, Jest and Playwright, worker processes whose run has ended (for example when only the main process was stopped), once they are 5 minutes old. Each process has its own row, and the Overview shows them as one. They are never marked safe, because a run started in the background on purpose, by you or by an agent, looks the same. A test run still attached to its agent or terminal is not listed this way.
 
-An MCP server a session started says which session uses it (its folder), and is kept while that session is.
+An MCP server a session started says which session uses it (its folder), and is kept while that session is. When several sessions each run a copy of the same server, the copies are one row, with how many sessions use it and the RAM they hold together. Grouped by **Repo**, there is one row per repo.
+
+### Where an MCP server comes from
+
+A server declared for every project is started by each Claude Code session, whether the session uses it or not, so many open sessions mean many copies. For servers of Claude Code and Claude Desktop, the row says which config declares it:
+
+| Config | What it covers | How to remove a server |
+|---|---|---|
+| `~/.claude.json` (every project) | All your Claude Code sessions | `claude mcp remove <name> --scope user` in a terminal; **Copy the removal command** copies it |
+| `~/.claude.json` (only one project) | Sessions in that project | `claude mcp remove <name> --scope local`, in that project |
+| `.mcp.json` | Sessions in that project, for everyone who works on it | Remove its entry from the file |
+| `claude_desktop_config.json` | Claude Desktop, and the Claude Code sessions it runs | Remove its entry from the file |
+| A plugin | Claude Code sessions | Turn the plugin off or uninstall it, with `/plugin` |
+| `managed-mcp.json` | Every session on the Mac, set by your organization | Ask your administrator |
+
+When it is declared in several places, remove it from each. Copies already running stay until their sessions restart: quit and reopen Claude (a task in progress is interrupted), or close and start again the sessions in a terminal. **Show in Finder** shows the file. Agent Sweeper never changes these files itself.
+
+`.mcp.json` is looked for only inside your project folders. A config file that is a symbolic link is not read. A server the app cannot match to an entry says so when several sessions run it: it may come from somewhere else, or have been removed since. Servers of other agents, such as Codex, show no config.
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then has a **Quit and reopen** button: after you confirm, the app quits as with ⌘Q and opens again. Its chats and sessions come back, but a task a session is doing at that moment is interrupted. If the app does not quit within 30 seconds (for example it asks you first and you cancel), it is not reopened. The button is offered for Claude, Cursor and Windsurf; for another app, quit and reopen it yourself.
 
@@ -72,7 +89,7 @@ In **Settings › Running**:
 | Tell me what is still running on battery | On | |
 | Check again while on battery every | 30 minutes | 10 to 120 minutes |
 
-- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read for these pages (a scan still checks that what it offers to clean is not [in use](./privacy)), the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
+- **Find what agents left running** reads the command line of your own processes, the ports they listen on, the config files that declare MCP servers and, on the Docker page, its list of containers. Turn it off and none of this is read for these pages (a scan still checks that what it offers to clean is not [in use](./privacy)), the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
 - **Session idle after**: a session with no activity for longer is listed to review. A more recent session is kept.
 - **Task stuck after no progress for**: a command whose CPU time has not moved for this long is listed as making no progress. Watch mode and dev servers are not counted.
 - **Tell me when agent processes hold too much RAM**: posts the notification described above. Turn it off and the warning still shows on Sessions & tasks.

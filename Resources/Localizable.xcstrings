@@ -1071,6 +1071,249 @@
         }
       }
     },
+    "Used by %@ live sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang được %@ session dùng"
+          }
+        }
+      }
+    },
+    "Stops with its %@ sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dừng cùng %@ session của nó"
+          }
+        }
+      }
+    },
+    "sessions::in %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ở %@"
+          }
+        }
+      }
+    },
+    "sessions::in %@ folders: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@ folders: %@"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ở %@ thư mục: %@"
+          }
+        }
+      }
+    },
+    "Most copies: %@ · %@ copies · %@ RAM": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiều bản nhất: %@ · %@ bản · %@ RAM"
+          }
+        }
+      }
+    },
+    "Not found in the config files Agent Sweeper could read: it may come from somewhere else, or was removed since.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không thấy trong các file config mà Agent Sweeper đọc được: có thể nó đến từ nơi khác, hoặc đã được gỡ."
+          }
+        }
+      }
+    },
+    "Some copies match no config found: they may come from somewhere else.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số bản không khớp config nào tìm thấy: có thể chúng đến từ nơi khác."
+          }
+        }
+      }
+    },
+    "If you removed it:": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nếu bạn đã gỡ nó:"
+          }
+        }
+      }
+    },
+    "%@ more": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ nơi khác"
+          }
+        }
+      }
+    },
+    "Declared as %@ in %@.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Khai báo với tên %@ trong %@."
+          }
+        }
+      }
+    },
+    "Your organization set it: only your administrator can remove it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tổ chức của bạn đặt server này: chỉ quản trị viên gỡ được."
+          }
+        }
+      }
+    },
+    "Not using it? Remove it from each of them.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dùng? Hãy gỡ nó ở từng nơi đó."
+          }
+        }
+      }
+    },
+    "Not using it? Turn that plugin off or uninstall it.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dùng? Hãy tắt hoặc gỡ plugin đó."
+          }
+        }
+      }
+    },
+    "Not using it? Remove it there.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không dùng? Hãy gỡ nó ở đó."
+          }
+        }
+      }
+    },
+    "%@ (every project)": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (mọi project)"
+          }
+        }
+      }
+    },
+    "%@ (only %@)": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (chỉ %@)"
+          }
+        }
+      }
+    },
+    "the plugin %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "plugin %@"
+          }
+        }
+      }
+    },
+    "Copies already running stay until their sessions end: close and start those again.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bản đang chạy còn đó đến khi session của chúng kết thúc: đóng rồi mở lại các session đó."
+          }
+        }
+      }
+    },
+    "Copies already running stay until you quit and reopen %@ and restart the sessions in a terminal. That interrupts tasks in progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bản đang chạy còn đó đến khi bạn thoát, mở lại %@ và chạy lại các session trong terminal. Việc này ngắt các task đang làm dở."
+          }
+        }
+      }
+    },
+    "Copies already running stay until you quit and reopen %@. That interrupts tasks in progress.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Các bản đang chạy còn đó đến khi bạn thoát và mở lại %@. Việc này ngắt các task đang làm dở."
+          }
+        }
+      }
+    },
+    "Copy the removal command": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chép lệnh gỡ"
+          }
+        }
+      }
+    },
     "Used by a live session": {
       "extractionState": "manual",
       "localizations": {

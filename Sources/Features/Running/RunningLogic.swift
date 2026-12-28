@@ -131,7 +131,12 @@ struct RunningState: Equatable {
             && a.dockerAt == b.dockerAt && a.heavy == b.heavy
     }
 
-    func items(on page: RunningPage) -> [CleanItem] { items.filter(page.contains) }
+    /// The rows of a page. On the MCP page the copies of one server that sessions keep are one row
+    /// (per repo when grouped by repo).
+    func items(on page: RunningPage, groupBy: RunningGroupBy = .session) -> [CleanItem] {
+        let rows = items.filter(page.contains)
+        return page == .mcp ? MCPCopies.merged(rows, byRepo: groupBy == .repo) : rows
+    }
 
     /// RAM held by `safe` and `review` rows: the sidebar figure (sessions already hold their children).
     var reclaimableBytes: Int64 {
@@ -165,6 +170,134 @@ struct RunningState: Equatable {
     }
 
     var dockerStacks: Int { items.filter { $0.docker != nil }.count }
+}
+
+// MARK: - Copies of one MCP server (SPEC §15.2 c)
+
+/// A server declared for every project runs once per session. Those copies say the same thing and none
+/// can be stopped here, so they show as one row with their number and memory. Copies left with no agent
+/// keep their own rows (each can be stopped), and copies an app holds are already one row.
+enum MCPCopies {
+    static func merged(_ rows: [CleanItem], byRepo: Bool) -> [CleanItem] {
+        func key(_ i: CleanItem) -> String? {
+            guard let p = i.process, p.group == .mcpServer, i.safety == .keep, i.action == nil, p.sessionID != nil,
+                  let k = p.groupKey, let agent = p.agent else { return nil }
+            return [agent, k, byRepo ? i.repoPath ?? "" : ""].joined(separator: "\u{0}")
+        }
+        let members = Dictionary(grouping: rows.filter { key($0) != nil }, by: { key($0)! })
+        var done = Set<String>()
+        return rows.compactMap { i in
+            guard let k = key(i), let copies = members[k], copies.count > 1 else { return i }
+            return done.insert(k).inserted ? merge(copies, key: k) : nil
+        }
+    }
+
+    private static func merge(_ copies: [CleanItem], key: String) -> CleanItem {
+        var item = copies[0]
+        let all = copies.compactMap(\.process)
+        guard var p = item.process else { return item }
+        func unique<T: Hashable>(_ values: [T]) -> [T] { var seen = Set<T>(); return values.filter { seen.insert($0).inserted } }
+        let sessions = Set(all.compactMap(\.sessionID)).count
+        p.id = "mcp:" + key
+        p.rssBytes = all.reduce(0) { $0 + $1.rssBytes }
+        p.cpuTime = all.reduce(0) { $0 + $1.cpuTime }
+        p.processCount = all.reduce(0) { $0 + $1.processCount }
+        p.cpuLastHour = all.contains { $0.cpuLastHour == nil } ? nil : all.reduce(0) { $0 + ($1.cpuLastHour ?? 0) }
+        p.ports = Set(all.flatMap(\.ports)).sorted()
+        p.copies = all.count
+        p.mergedRows = all.count
+        p.reach = nil
+        p.sessionPlaces = unique(all.compactMap(\.sessionPlace))
+        p.sessionPlace = nil
+        p.sessionHolders = unique(all.flatMap { $0.sessionHolders ?? [] })
+        let sources = all.compactMap(\.mcpSources)
+        p.mcpSources = sources.isEmpty ? nil : unique(sources.flatMap { $0 })
+        p.someUndeclared = sources.contains { $0.isEmpty } && sources.contains { !$0.isEmpty }
+        if sessions > 1 {
+            let follows = all.allSatisfy { $0.reason == .followsSession }
+            p.reason = follows ? .followsSessions(count: sessions) : .usedByLiveSessions(count: sessions)
+        }
+        item.id = "process:" + p.id
+        item.reason = p.reason.text
+        item.bytes = p.rssBytes
+        if Set(copies.map(\.repoPath)).count > 1 { item.repoPath = nil }
+        if Set(copies.map(\.path)).count > 1 { item.path = ""; p.cwd = nil }
+        item.process = p
+        return item
+    }
+}
+
+/// Where a running MCP server comes from and how to get rid of it. The app only says it: it never edits
+/// a config file.
+struct MCPOrigin: Equatable {
+    var text: String
+    var advice: String
+    /// Files to show in Finder.
+    var paths: [String] = []
+    /// Terminal command that removes the entry Claude Code has for every project.
+    var command: String? = nil
+
+    static let maxPlaces = 3
+
+    /// nil for a server left with no agent (it can just be stopped), or when nothing useful is known.
+    static func of(_ p: RunningItem, home: String) -> MCPOrigin? {
+        guard p.group == .mcpServer, p.agent != nil, let sources = p.mcpSources else { return nil }
+        guard !sources.isEmpty else {
+            guard (p.mergedRows ?? 1) > 1 else { return nil }
+            return MCPOrigin(text: L("Not found in the config files Agent Sweeper could read: it may come from somewhere else, or was removed since."),
+                             advice: L("If you removed it:") + " " + restart(p))
+        }
+        var names: [String] = [], places: [String] = [], paths: [String] = []
+        for s in sources {
+            let name = "“\(s.name)”", place = place(s, home: home)
+            if !names.contains(name) { names.append(name) }
+            if !places.contains(place) { places.append(place) }
+            if !paths.contains(s.path) { paths.append(s.path) }
+        }
+        let more = places.count - maxPlaces
+        let shown = places.prefix(maxPlaces).joined(separator: ", ") + (more > 0 ? ", " + L("\(String(more)) more") : "")
+        let text = L("Declared as \(names.joined(separator: ", ")) in \(shown).")
+            + (p.someUndeclared == true ? " " + L("Some copies match no config found: they may come from somewhere else.") : "")
+        let removable = sources.filter { $0.scope != .managed }
+        guard !removable.isEmpty else {
+            return MCPOrigin(text: text, advice: L("Your organization set it: only your administrator can remove it."), paths: paths)
+        }
+        let onlyPlugins = removable.allSatisfy { if case .plugin = $0.scope { return true } else { return false } }
+        let remove = places.count > 1 ? L("Not using it? Remove it from each of them.")
+            : (onlyPlugins ? L("Not using it? Turn that plugin off or uninstall it.") : L("Not using it? Remove it there."))
+        // Every entry of that scope, or no command at all.
+        let user = sources.filter { $0.scope == .user }.map(\.name)
+        let command = user.isEmpty || !user.allSatisfy(isPlainName) ? nil
+            : user.map { "claude mcp remove \($0) --scope user" }.joined(separator: " && ")
+        return MCPOrigin(text: text, advice: remove + " " + restart(p), paths: paths,
+                         command: command)
+    }
+
+    /// Names `claude mcp` takes; any other is never put in a command to paste.
+    static func isPlainName(_ name: String) -> Bool {
+        name.range(of: "^[A-Za-z0-9_][A-Za-z0-9_-]*$", options: .regularExpression) != nil
+    }
+
+    private static func place(_ s: MCPSource, home: String) -> String {
+        let file = Fmt.abbreviate(s.path, home: home)
+        switch s.scope {
+        case .user: return L("\(file) (every project)")
+        case .local(let folder): return L("\(file) (only \((folder as NSString).lastPathComponent))")
+        case .desktop: return (s.path as NSString).lastPathComponent + " (Claude Desktop)"
+        case .plugin(let name): return L("the plugin \(name)")
+        case .project, .managed: return file
+        }
+    }
+
+    private static func restart(_ p: RunningItem) -> String {
+        let holders = p.sessionHolders ?? [p.agent ?? ""]
+        let apps = holders.filter { !$0.isEmpty }.joined(separator: ", ")
+        if apps.isEmpty { return L("Copies already running stay until their sessions end: close and start those again.") }
+        if holders.contains("") {
+            return L("Copies already running stay until you quit and reopen \(apps) and restart the sessions in a terminal. That interrupts tasks in progress.")
+        }
+        return L("Copies already running stay until you quit and reopen \(apps). That interrupts tasks in progress.")
+    }
 }
 
 // MARK: - Groups
@@ -342,8 +475,18 @@ enum RunningCopy {
         var parts = [item.reason]
         if let p = item.process {
             if let place = p.sessionPlace, p.group == .mcpServer { parts.append(L("session in \(place)")) }
-            // An app's copies already say how many in their reason.
-            if p.copies > 1, p.group == .mcpServer, p.reason.kind != "extraCopies" { parts.append(L("\(p.copies) copies")) }
+            if let places = p.sessionPlaces, !places.isEmpty {
+                let list = places.prefix(3).joined(separator: ", ") + (places.count > 3 ? ", …" : "")
+                parts.append(places.count == 1 ? L("in \(list)", context: "sessions") : L("in \(String(places.count)) folders: \(list)", context: "sessions"))
+            }
+            // An app's copies already say how many in their reason, and so does a row with one copy per session.
+            let counted: Bool
+            switch p.reason {
+            case .extraCopies: counted = true
+            case .usedByLiveSessions(let n), .followsSessions(let n): counted = n == p.copies
+            default: counted = false
+            }
+            if p.copies > 1, p.group == .mcpServer, !counted { parts.append(L("\(p.copies) copies")) }
             if !p.ports.isEmpty, p.group != .devServer {
                 parts.append(p.ports.count == 1 ? L("port \(String(p.ports[0]))") : L("ports \(p.ports.map(String.init).joined(separator: ", "))"))
             }
@@ -356,8 +499,10 @@ enum RunningCopy {
 
     /// The safety badge of a row: "With session" for a row that stops with its session.
     static func badge(_ item: CleanItem) -> String? {
-        if case .followsSession? = item.process?.reason { return L("With session") }
-        return nil
+        switch item.process?.reason {
+        case .followsSession?, .followsSessions?: return L("With session")
+        default: return nil
+        }
     }
 
     /// CPU time ("0 s", "12 s", "4 min", "2.5 h"); "—" when unknown.

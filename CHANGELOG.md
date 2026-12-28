@@ -6,11 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- MCP servers: each server says which config file declares it (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop it from starting: remove it there, then quit and reopen the app or restart the sessions. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
+
 ### Changed
 
+- MCP servers: the copies of one server that live sessions keep are now one row, with the number of sessions and the memory they hold together, instead of one row per session. This applies to every MCP server. Copies left with no agent still have their own rows, so each can be stopped.
 - Xcode build cache: nothing in it is cleaned while Xcode is open. Before, that only held for Xcode's shared caches and export leftovers.
 - Xcode build cache: dSYMs are no longer deleted with old DerivedData, so crash logs of a build you shipped stay readable. Only copies of the dSYMs that come with a binary package are.
 - Xcode build cache: in DerivedData inside a repo or a worktree, the `Logs` folder now stays when it holds any file that is not one of Xcode's build logs, and so does anything in `Build` that Xcode did not put there.
+
+### Fixed
+
+- MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
 
 ## [1.2.2] - 2026-12-28
 

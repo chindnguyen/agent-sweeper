@@ -16,6 +16,8 @@ struct RunningScanner {
     var transcripts: TranscriptActivityReading = NoTranscriptActivity()
     /// Claude Desktop's list of Claude Code sessions, for a link that opens a session (nil: not read).
     var desktopSessions: DesktopSessionReading? = nil
+    /// The config files that declare MCP servers, to say where one comes from (nil: not read).
+    var mcpConfig: MCPConfigReading? = nil
     var settings = RunningSettings()
     var context = RunningContext()
     /// The repo a working directory belongs to (for grouping by repo).
@@ -48,6 +50,7 @@ struct RunningScanner {
         return RunningScanner(snapshot: { ProcessSnapshotReader().read() }, docker: docker,
                               transcripts: ClaudeTranscriptMatcher(projectsDir: home + "/.claude/projects"),
                               desktopSessions: ClaudeDesktopSessionIndex.shared(home: home),
+                              mcpConfig: MCPConfigReader.shared(home: home),
                               settings: settings, context: context)
     }
 
@@ -58,7 +61,9 @@ struct RunningScanner {
         let recorded = ledger.recording(snap)
         let rows = RunningClassifier.classify(snap, ledger: recorded, transcripts: transcripts, settings: settings,
                                               context: context, now: now)
-        var items = SessionLinks.annotate(rows, desktop: desktopSessions).map { Self.item($0, repoRoot: repoRoot) }
+        let named = MCPSources.annotate(SessionLinks.annotate(rows, desktop: desktopSessions), config: mcpConfig,
+                                        projectFolders: context.agentFolders)
+        var items = named.map { Self.item($0, repoRoot: repoRoot) }
         let state = docker?()
         var problem: String?
         switch state {
