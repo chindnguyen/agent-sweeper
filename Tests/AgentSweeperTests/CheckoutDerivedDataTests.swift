@@ -335,6 +335,16 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe, "the worktree stays")
     }
 
+    /// A worktree to review may well stay: its build data must not stay with it unseen.
+    func testWorktreeToReviewDoesNotHideItsBuildData() async throws {
+        try derived(wt, "build/dd", days: 40)
+        try env.write(repo + "/.git/info/exclude", "build/\n.env\n")
+        try env.write(wt + "/.env", "KEY=1")
+        var c = context()
+        c.idleDays = 0
+        XCTAssertEqual(try item(await found(c), "feature/build/dd").safety, .safe)
+    }
+
     /// `xcodebuild -derivedDataPath build/dd` names no full path: its working folder tells.
     func testBuildStartedAfterTheScanStopsTheDeletion() async throws {
         let dd = try derived(repo, "build/dd", days: 40)

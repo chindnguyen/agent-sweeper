@@ -242,6 +242,15 @@ struct ConfirmModel {
         return parts.joined(separator: " ")
     }
 
+    /// Worktrees with files found nowhere else: which ones, before they are deleted for good.
+    var localFilesWarning: String? {
+        let risky = items.filter { $0.action?.kind == .gitWorktreeRemove && $0.safety == .review }
+        guard !risky.isEmpty else { return nil }
+        var lines = risky.prefix(6).map { "\($0.title): \($0.reason)" }
+        if risky.count > 6 { lines.append(L("+\(risky.count - 6) more")) }
+        return ([L("Check these worktrees first: what git ignores in them is deleted for good.")] + lines).joined(separator: "\n")
+    }
+
     /// Screenshots synced by iCloud: trashing them removes them on every device (SPEC §5.8).
     var cloudWarning: String? {
         let n = UserFileCopy.cloudSynced(items)

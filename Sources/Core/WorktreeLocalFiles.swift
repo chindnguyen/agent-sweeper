@@ -34,6 +34,8 @@ extension WorktreeInspector {
     /// Those that may also hold what someone built to ship.
     static let outputFolders: Set<String> = ["build", "dist", "out", "DerivedData", ".build", "target", "bin"]
     static let shippedExtensions: Set<String> = ["xcarchive", "ipa", "dmg", "pkg"]
+    /// Every build and test run writes these too: they count only outside build output.
+    static let keptExtensions: Set<String> = ["dsym", "xcresult"]
     /// Projects and bundles a generator or a build writes.
     static let rebuiltFolderExtensions: Set<String> = ["xcodeproj", "xcworkspace", "egg-info", "app", "framework", "xcframework", "dsym"]
     static let rebuiltFiles: Set<String> = [".DS_Store", "Thumbs.db", ".eslintcache", ".stylelintcache", "next-env.d.ts", ".coverage"]
@@ -67,30 +69,37 @@ extension WorktreeInspector {
 
     private static func localFiles(inFolder top: String, of wt: String, repo: String, limit: Int) -> [String] {
         var out: [String] = []
-        var seen = 0
-        // `built`: inside build output, where only what is meant to be shipped counts.
-        var queue = [(rel: top, built: false)]
-        // Nearest first: an archive lies near the top of a build folder.
-        while !queue.isEmpty {
-            let (rel, inside) = queue.removeFirst()
+        // Build output waits, with its own limit: it must never use up the look at everything else. In it, only
+        // what is meant to be shipped counts. Nearest first: an archive lies near the top of a build folder.
+        var queue = [top], output: [String] = []
+        var seen = 0, seenOutput = 0
+        while let rel = queue.first ?? output.first {
+            var built = queue.isEmpty
+            if built { output.removeFirst() } else { queue.removeFirst() }
             let path = wt + "/" + rel, name = (rel as NSString).lastPathComponent
             guard FS.isDirectory(path) else { continue }   // a link: what it points to stays
             if shippedExtensions.contains(ext(name)) { out.append(rel + "/"); continue }
-            var built = inside
+            // Kept somewhere on purpose: the symbols of a build someone shipped, the results of a test run.
+            if !built, keptExtensions.contains(ext(name)) { out.append(rel + "/"); continue }
             if !built, isRebuilt(folder: path, name: name) {
                 guard outputFolders.contains(name) || FS.isDirectory(path + "/Build") else { continue }
                 built = true
             }
             for n in (try? FileManager.default.contentsOfDirectory(atPath: path)) ?? [] {
                 let child = rel + "/" + n
-                seen += 1
                 // Too much to look at. Build output is what it is; anything else is named as a whole.
-                if seen > (built ? limit * 10 : limit) { return built ? out : out.filter { !$0.hasPrefix(top + "/") } + [top + "/"] }
+                if built {
+                    seenOutput += 1
+                    if seenOutput > limit * 10 { output = []; break }
+                } else {
+                    seen += 1
+                    if seen > limit { return out.filter { !$0.hasPrefix(top + "/") } + [top + "/"] }
+                }
                 switch FS.kind(wt + "/" + child) {
                 case .directory:
                     // Products and dependencies: their own files are never the user's.
                     if built, rebuiltFolderExtensions.contains(ext(n)) || ["node_modules", "SourcePackages", "checkouts"].contains(n) { continue }
-                    queue.append((child, built))
+                    if built { output.append(child) } else { queue.append(child) }
                 case .file:
                     if built ? shippedExtensions.contains(ext(n)) : isLocal(child, in: wt, repo: repo) { out.append(child) }
                 default: break
