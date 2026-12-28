@@ -119,7 +119,7 @@ Artboards are drawn in English only; the app's Vietnamese copy lives in `Resourc
 | 20 | `Screenshots.dc.html` | Screenshots grouped by month, the first row's detail open with a QuickLook thumbnail; the iCloud variant is described in a comment |
 | 21 | `FilesOff.dc.html` | A "Your files" category that is off: the sidebar says OFF, the page explains and offers to turn it on |
 | 22 | `SettingsFiles.dc.html` | Settings › Your files |
-| 22b | `ConfirmScreenshotsAuto.dc.html` | Dialog to turn on "Move to Trash automatically" for screenshots (accent, not danger; confirmation checkbox) |
+| 22b | `ConfirmScreenshotsAuto.dc.html` | Dialog to turn on "Also move old screenshots to the Trash" (accent, not danger; confirmation checkbox) |
 | 23 | `Growth.dc.html` | Growth watching: the "Fast growth" card on the Overview (right column next to the free space chart; the Cleanup history card moves to the bottom of the page, full width), the growth line in the menu bar, the "+X / 24 h" label on category pages, the item detail (30-day chart, largest subfolders, files ≥ 2 GB), 4 notifications (fast growth, disk drop, big file, weekly summary), the "Growth watching" group in Settings › Automatic. Growth label: mono 11 semibold, `review` on `reviewBg` past the threshold, `body` on `control` when it is only a top grower. The artboard also shows a "Most growth (7 days)" sort, which is not built yet |
 | 24 | `ShareCard.dc.html` | Sharing after a cleanup (SPEC §9.3): a progress card while a manual clean runs (A0: `accentBg` + `accentBorder`, mono "Cleaning… · N of M" in `accent` with a spinner, "Cleaned X of Y" 24 bold, accent bar of items finished, the item being cleaned in mono), then a "Reclaimed X GB" result panel in place of the result banner at the top of the Overview (A: `infoBannerBg` + `infoBannerBorder` so it never reads as part of the neutral hero below, mono "Cleanup done · HH:MM" in `safe`, "Reclaimed" 30 bold with the number in `safe`, a 6pt bar per category like the hero, mono chips on `control`, a footer under an `infoBannerBorder` rule with "Show your teammates?", the total since the app was first used + "Don't suggest sharing again", and Copy / Save Image… / Share… (primary)); a 1200×630 image, always dark (logo, "I just reclaimed", number 136 bold, bar + 3 largest categories, sweeper.chind.app); copied text EN/VI; the settings row; a `safe` line on `safeBg` in the menu bar |
 
@@ -150,7 +150,7 @@ Main window 1232×752 by default, at least 960×560. **Settings is a popup over 
 
 ## 8. Your files (Installers, Screenshots)
 
-Two categories outside the agent scope that clean **the user's own files**: always to the Trash, **off by default**. Installers are never cleaned automatically; screenshots only with their own switch "Move to Trash automatically" (off by default). Behavior: SPEC §5.7, §5.8.
+Two categories outside the agent scope that clean **the user's own files**: always to the Trash, **off by default**. Installers are never cleaned automatically; screenshots only with their own switch "Also move old screenshots to the Trash" in Settings › Automatic (off by default). Behavior: SPEC §5.7, §5.8.
 
 | | Installers | Screenshots |
 |---|---|---|

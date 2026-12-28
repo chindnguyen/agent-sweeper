@@ -455,7 +455,7 @@ struct FilesSettingsPage: View {
                     // Status only: the switch is in Settings › Automatic, under the main one.
                     SettingsRow(L("Move to Trash automatically"),
                                 subtitle: model.screenshotsAutoTrashStatus,
-                                subtitleColor: model.screenshotsAutoTrashHint == nil ? nil : p.review, last: true) {
+                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review, last: true) {
                         LinkButton(title: L("Change in Automatic")) { model.tab = .automatic }
                     }
                 }
@@ -568,7 +568,7 @@ struct AutomaticSettingsPage: View {
                     SettingsRow(L("Also move old screenshots to the Trash"),
                                 subtitle: model.screenshotsAutoTrashHint
                                     ?? L("Safe screenshots only, never deleted outright · asks for confirmation when turned on"),
-                                subtitleColor: model.screenshotsAutoTrashHint == nil ? nil : p.review) {
+                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review) {
                         PillToggle(isOn: model.screenshotsAutoTrash, locked: model.autoCleanLocked,
                                    label: L("Also move old screenshots to the Trash")) { model.setScreenshotsAutoTrash($0) }
                     }

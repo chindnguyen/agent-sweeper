@@ -24,7 +24,7 @@ A macOS app, with a main window and a menu bar item, that finds what AI coding a
 | Category | What it finds | How it cleans |
 |---|---|---|
 | Installers | `.dmg` and `.pkg` files directly in `~/Downloads`; a disk image whose app is installed at the same or a newer version and that you have not opened for 7 days is safe, every `.pkg` is to review | Moved to the Trash, never automatically |
-| Screenshots | Screenshots and screen recordings directly on the Desktop and in the folder macOS saves them to, older than 14 days; those you never opened again are safe | Moved to the Trash; automatically only if you turn on "Move to Trash automatically" |
+| Screenshots | Screenshots and screen recordings directly on the Desktop and in the folder macOS saves them to, older than 14 days; those you never opened again are safe | Moved to the Trash; automatically only if you turn on "Also move old screenshots to the Trash" in Settings › Automatic |
 
 Items are grouped by repo (or folder), and every row says why it is listed.
 
@@ -65,7 +65,7 @@ Before every action the app checks the item again and skips it if anything chang
 
 1. announces the run 60 seconds ahead in a notification with **Cancel this time** and **Preview**;
 2. scans again and cleans only items that were in the announcement and are still valid;
-3. touches only **safe** items that are **deleted** (caches, build cache) in the categories you enabled. Git worktrees and simulators can be added, each behind its own confirmation. The one exception: with "Move to Trash automatically" on (off by default, with its own confirmation), safe screenshots are moved to the Trash, never deleted. Session history, agent data and installers are never cleaned automatically, and running simulators are never shut down.
+3. touches only **safe** items that are **deleted** (caches, build cache) in the categories you enabled. Git worktrees and simulators can be added, each behind its own confirmation. The one exception: with "Also move old screenshots to the Trash" on (off by default, with its own confirmation), safe screenshots are moved to the Trash, never deleted. Session history, agent data and installers are never cleaned automatically, and running simulators are never shut down.
 
 **Disk alerts** (on by default) check the watched volumes every 15 minutes and on wake: the menu bar icon turns orange below 30 GB and red below 10 GB, with a notification when a threshold is crossed.
 
