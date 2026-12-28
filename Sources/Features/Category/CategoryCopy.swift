@@ -62,7 +62,7 @@ enum CategoryCopy {
         case .worktrees:
             return L("removed with git worktree remove")
         case .sessions:
-            return L("Claude Code transcripts") + " · ~/.claude/projects"
+            return L("Claude Code transcripts") + " · ~/.claude/projects · " + L("old Codex sessions")
         case .caches:
             return L("rebuilt when needed · caches of open apps are kept")
         case .build:

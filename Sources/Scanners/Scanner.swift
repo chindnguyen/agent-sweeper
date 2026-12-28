@@ -212,7 +212,7 @@ struct ScanEngine: Sendable {
         }
     }
 
-    /// `du` of `item.path` (or of every folder a multi-path `delete` removes) for every item without a size, a few at a time.
+    /// `du` of `item.path` (or of every path a multi-path action removes) for every item without a size, a few at a time.
     func measure(_ items: [CleanItem], category: Category? = nil) async -> [String: Int64] {
         var todo = items.filter { $0.bytes == nil && FS.exists($0.path) }
         var out: [String: Int64] = [:]
@@ -273,10 +273,12 @@ struct ScanEngine: Sendable {
         return out
     }
 
-    /// The folders a size walk covers: an item that deletes several folders (Cargo) is the sum of them.
+    /// What a size walk covers: an item that removes several paths (Cargo, Codex sessions) is the sum of them.
     static func walkPaths(_ item: CleanItem) -> [String] {
-        if case .delete(let p)? = item.action, p.count > 1 { return p }
-        return [item.path]
+        switch item.action {
+        case .delete(let p)?, .trash(let p)?: return p.count > 1 ? p : [item.path]
+        default: return [item.path]
+        }
     }
 
     /// Registers each scanner's precise re-check on the Executor's rechecker (replaces the generic one).
