@@ -1126,13 +1126,24 @@
         }
       }
     },
-    "Not found in the config files Agent Sweeper reads: it may come from somewhere else, or was removed since.": {
+    "Not found in the config files Agent Sweeper could read: it may come from somewhere else, or was removed since.": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không thấy trong các file config mà Agent Sweeper đọc: có thể nó đến từ nơi khác, hoặc đã được gỡ."
+            "value": "Không thấy trong các file config mà Agent Sweeper đọc được: có thể nó đến từ nơi khác, hoặc đã được gỡ."
+          }
+        }
+      }
+    },
+    "Some copies match no config found: they may come from somewhere else.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số bản không khớp config nào tìm thấy: có thể chúng đến từ nơi khác."
           }
         }
       }

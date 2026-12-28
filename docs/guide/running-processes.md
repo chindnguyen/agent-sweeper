@@ -41,7 +41,7 @@ A server declared for every project is started by each Claude Code session, whet
 
 When it is declared in several places, remove it from each. Copies already running stay until their sessions restart: quit and reopen Claude (a task in progress is interrupted), or close and start again the sessions in a terminal. **Show in Finder** shows the file. Agent Sweeper never changes these files itself.
 
-`.mcp.json` is looked for only inside your project folders. A server the app cannot match to an entry says so when several sessions run it: it may come from somewhere else, or have been removed since. Servers of other agents, such as Codex, show no config.
+`.mcp.json` is looked for only inside your project folders. A config file that is a symbolic link is not read. A server the app cannot match to an entry says so when several sessions run it: it may come from somewhere else, or have been removed since. Servers of other agents, such as Codex, show no config.
 
 When an agent app such as Claude Desktop holds several copies of the same MCP server itself, often after it reconnected a connector, all of those copies are one row to review, with how many there are and the RAM they hold together. They cannot be stopped from here, because one of them may still serve a chat that is open: quit and reopen the app to clear the extra copies. The page summary then has a **Quit and reopen** button: after you confirm, the app quits as with ⌘Q and opens again. Its chats and sessions come back, but a task a session is doing at that moment is interrupted. If the app does not quit within 30 seconds (for example it asks you first and you cancel), it is not reopened. The button is offered for Claude, Cursor and Windsurf; for another app, quit and reopen it yourself.
 

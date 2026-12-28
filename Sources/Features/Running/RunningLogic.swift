@@ -212,6 +212,7 @@ enum MCPCopies {
         p.sessionHolders = unique(all.flatMap { $0.sessionHolders ?? [] })
         let sources = all.compactMap(\.mcpSources)
         p.mcpSources = sources.isEmpty ? nil : unique(sources.flatMap { $0 })
+        p.someUndeclared = sources.contains { $0.isEmpty } && sources.contains { !$0.isEmpty }
         if sessions > 1 {
             let follows = all.allSatisfy { $0.reason == .followsSession }
             p.reason = follows ? .followsSessions(count: sessions) : .usedByLiveSessions(count: sessions)
@@ -243,7 +244,7 @@ struct MCPOrigin: Equatable {
         guard p.group == .mcpServer, p.agent != nil, let sources = p.mcpSources else { return nil }
         guard !sources.isEmpty else {
             guard (p.mergedRows ?? 1) > 1 else { return nil }
-            return MCPOrigin(text: L("Not found in the config files Agent Sweeper reads: it may come from somewhere else, or was removed since."),
+            return MCPOrigin(text: L("Not found in the config files Agent Sweeper could read: it may come from somewhere else, or was removed since."),
                              advice: L("If you removed it:") + " " + restart(p))
         }
         var names: [String] = [], places: [String] = [], paths: [String] = []
@@ -256,6 +257,7 @@ struct MCPOrigin: Equatable {
         let more = places.count - maxPlaces
         let shown = places.prefix(maxPlaces).joined(separator: ", ") + (more > 0 ? ", " + L("\(String(more)) more") : "")
         let text = L("Declared as \(names.joined(separator: ", ")) in \(shown).")
+            + (p.someUndeclared == true ? " " + L("Some copies match no config found: they may come from somewhere else.") : "")
         let removable = sources.filter { $0.scope != .managed }
         guard !removable.isEmpty else {
             return MCPOrigin(text: text, advice: L("Your organization set it: only your administrator can remove it."), paths: paths)
@@ -263,9 +265,12 @@ struct MCPOrigin: Equatable {
         let onlyPlugins = removable.allSatisfy { if case .plugin = $0.scope { return true } else { return false } }
         let remove = places.count > 1 ? L("Not using it? Remove it from each of them.")
             : (onlyPlugins ? L("Not using it? Turn that plugin off or uninstall it.") : L("Not using it? Remove it there."))
-        let user = sources.first { $0.scope == .user && isPlainName($0.name) }
+        // Every entry of that scope, or no command at all.
+        let user = sources.filter { $0.scope == .user }.map(\.name)
+        let command = user.isEmpty || !user.allSatisfy(isPlainName) ? nil
+            : user.map { "claude mcp remove \($0) --scope user" }.joined(separator: " && ")
         return MCPOrigin(text: text, advice: remove + " " + restart(p), paths: paths,
-                         command: user.map { "claude mcp remove \($0.name) --scope user" })
+                         command: command)
     }
 
     /// Names `claude mcp` takes; any other is never put in a command to paste.

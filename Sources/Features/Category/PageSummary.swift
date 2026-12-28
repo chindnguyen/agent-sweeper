@@ -177,10 +177,11 @@ enum PageSummaryBuilder {
             if items.allSatisfy({ $0.docker != nil }) {
                 title = n == 1 ? L("1 Docker stack left running") : L("\(n) Docker stacks left running")
             } else if items.allSatisfy({ $0.safety == .keep }) {
-                // Everything is in use: nothing was left behind. A row of several copies counts each.
-                let n = items.reduce(0) { $0 + ($1.process?.mergedRows ?? 1) }
+                // Everything is in use: nothing was left behind.
                 let largest = items.filter { $0.process?.mergedRows != nil }.max { ($0.bytes ?? 0) < ($1.bytes ?? 0) }
                 if let r = largest, let copies = r.process?.mergedRows {
+                    // As the header counts them: every process of every copy.
+                    let n = items.reduce(0) { $0 + max(1, $1.process?.processCount ?? 1) }
                     return .init(title: L("\(n) processes running, all in use"),
                                  detail: L("Most copies: \(r.title) · \(String(copies)) copies · \(Fmt.bytes(r.bytes)) RAM"))
                 }

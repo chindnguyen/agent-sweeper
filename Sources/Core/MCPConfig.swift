@@ -37,9 +37,6 @@ struct MCPDeclaration: Hashable {
     var source: MCPSource
     /// `MCPCommand.words` of the command (masked).
     var words: [String]
-    /// The first word names the server itself (a package, a server program), so it may be enough to
-    /// recognize it when the arguments differ.
-    var namesServer: Bool
 }
 
 /// Command lines of MCP servers, reduced to words that two copies of one server share.
@@ -51,14 +48,15 @@ enum MCPCommand {
             && scriptExtensions.contains((word as NSString).pathExtension.lowercased())
     }
 
-    /// The words after the launchers and their flags, masked. Packages and programs go by name; script
-    /// files and other paths stay whole: `/a/index.js` and `/b/index.js` are two servers.
+    /// The words after the launchers and their flags, masked. The package or program goes by name; every
+    /// other word stays whole: `/a/index.js` and `/b/index.js`, or two folders given to one package, are
+    /// two servers.
     static func words(_ args: String) -> [String] {
         let (rest, afterFlag) = stripped(args)
         return rest.enumerated().map { i, w in
-            if w.hasPrefix("-") { return w }
-            if isScript(w) { return w }
-            if w.hasPrefix("/"), !w.contains("/node_modules/"), i > 0 || afterFlag { return w }
+            if w.hasPrefix("-") || isScript(w) { return w }
+            if w.contains("/node_modules/") { return RunningClassifier.displayName(w) }
+            if i > 0 || (afterFlag && (w.hasPrefix("/") || w.hasPrefix("${"))) || (w.hasPrefix("${") && w.hasSuffix("}")) { return w }
             return RunningClassifier.displayName(w)
         }
     }
@@ -75,11 +73,22 @@ enum MCPCommand {
         return (words, afterFlag)
     }
 
-    /// `key` shared by the copies of one server. A script given by a relative path belongs to `cwd`.
+    /// `key` shared by the copies of one server. A script given by a relative path, or run by a package
+    /// manager from the project's package.json (`pnpm mcp`), belongs to `cwd`.
     static func key(_ args: String, cwd: String?) -> String {
-        var w = words(args)
-        if let first = w.first, let cwd, isScript(first), !first.hasPrefix("/") { w[0] = cwd + "/" + first }
-        return w.joined(separator: " ")
+        let w = words(args)
+        guard let cwd else { return w.joined(separator: " ") }
+        let key = w.map { isScript($0) && !$0.hasPrefix("/") && !$0.hasPrefix("-") ? cwd + "/" + $0 : $0 }.joined(separator: " ")
+        return runsProjectScript(args) ? key + " in " + cwd : key
+    }
+
+    /// `npm run mcp`, `pnpm mcp`, `yarn mcp`, `bun run mcp`; not a package they fetch (`npm exec`, `pnpm dlx`).
+    static func runsProjectScript(_ args: String) -> Bool {
+        let words = RunningClassifier.commandWords(args)
+        guard let first = words.first,
+              ["npm", "pnpm", "yarn", "bun"].contains(RunningClassifier.displayName(first).lowercased()) else { return false }
+        let verb = words.dropFirst().first { !$0.hasPrefix("-") }
+        return verb.map { !["exec", "dlx", "x"].contains($0) && !isScript($0) } ?? false
     }
 
     /// The same command, where `${VAR}` in a config stands for any text.
@@ -109,17 +118,12 @@ enum MCPCommand {
         return true
     }
 
-    static func hosts(_ words: [String]) -> Set<String> {
-        Set(words.compactMap { $0.contains("://") ? URL(string: $0)?.host : nil })
-    }
-
-    /// Whether the first word left of `args` names the server, not a script file or a general tool
-    /// (`docker run …`, `bash -c …`).
-    static func namesServer(_ args: String) -> Bool {
-        let (rest, afterFlag) = stripped(args)
-        guard let first = rest.first, !isScript(first), !first.contains("${"), !(afterFlag && first.hasPrefix("/")) else { return false }
-        let program = RunningClassifier.commandWords(args).first.map { RunningClassifier.displayName($0).lowercased() }
-        return RunningClassifier.launchers.contains(program ?? "") || RunningClassifier.looksLikeMCP(args)
+    /// The same command but for some options one side leaves out. Any other word that differs (a folder, a
+    /// URL, a script) makes it another server.
+    static func nearlyMatches(_ config: [String], _ process: [String]) -> Bool {
+        func isFlag(_ w: String) -> Bool { w.hasPrefix("-") }
+        let a = Set(config.filter(isFlag)), b = Set(process.filter(isFlag))
+        return config.filter { !isFlag($0) } == process.filter { !isFlag($0) } && (a.isSubset(of: b) || b.isSubset(of: a))
     }
 }
 
@@ -251,7 +255,7 @@ final class MCPConfigReader: MCPConfigReading {
             // Nothing but variables and flags would match any server.
             guard words.contains(where: { !$0.hasPrefix("-") && !$0.contains("${") }) else { return nil }
             return MCPDeclaration(source: MCPSource(name: String(SecretMasker.mask(name).prefix(80)), scope: scope, path: path),
-                                  words: words, namesServer: MCPCommand.namesServer(line))
+                                  words: words)
         }
     }
 }
@@ -290,16 +294,14 @@ enum MCPSources {
         }
     }
 
-    /// The entries that start `command`: those with the same command, else those of the same package or
-    /// program and hosts, when they all have one name.
+    /// The entries that start `command`: those with the same command, else those that differ
+    /// only by options left out, when they all have one name.
     static func sources(of command: String, in declarations: [MCPDeclaration]) -> [MCPSource] {
         let words = MCPCommand.words(command)
-        guard let first = words.first else { return [] }
+        guard !words.isEmpty else { return [] }
         var found = declarations.filter { MCPCommand.matches($0.words, words) }
         if found.isEmpty {
-            let near = declarations.filter {
-                $0.namesServer && $0.words.first == first && MCPCommand.hosts($0.words) == MCPCommand.hosts(words)
-            }
+            let near = declarations.filter { MCPCommand.nearlyMatches($0.words, words) }
             if Set(near.map(\.source.name)).count == 1 { found = near }
         }
         var out: [MCPSource] = []

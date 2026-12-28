@@ -112,10 +112,32 @@ final class MCPConfigTests: XCTestCase {
         XCTAssertEqual(names("npm exec mcp-remote https://three.example.com/sse", all), [], "another host is another server")
         XCTAssertEqual(names("node /Users/me/a/index.js", all), ["files"])
         XCTAssertEqual(names("node /Users/me/b/index.js", all), [], "same file name, another server")
+        XCTAssertEqual(names("npm exec mcp-remote https://two.example.com/other", all), [], "another path of one host")
         XCTAssertEqual(names("/opt/homebrew/bin/uv tool uvx cloud-proxy@1.2.3 https://eu.example.com/mcp --region eu", all), ["cloud"])
         XCTAssertEqual(names("docker run -i --rm example/box", all), ["box"])
         XCTAssertEqual(names("docker run -i --rm example/other", all), [], "docker alone names no server")
         XCTAssertEqual(names("npx other-tool", all), [])
+    }
+
+    func testAnotherFolderOrScriptIsNeverTakenForTheEntryLeft() {
+        let all = [declaration("fs-a", "npx fs-tool /a"), declaration("dev", "npx tsx src/index.ts"),
+                   declaration("img", "docker run -i --rm acme/time")]
+        XCTAssertEqual(names("npm exec fs-tool /a", all), ["fs-a"])
+        XCTAssertEqual(names("npm exec fs-tool /b", all), [])
+        XCTAssertEqual(names("npm exec tsx other/server.ts", all), [])
+        XCTAssertEqual(names("docker run -i --rm other/time", all), [])
+    }
+
+    func testVariablesInPaths() {
+        let all = [declaration("srv", "uv --directory ${HOME}/srv run main.py"), declaration("data", "npx fs-tool ${HOME}/data"),
+                   declaration("bin", "${HOME}/bin/foo-mcp"), declaration("js", "node ${ROOT}/x/index.js"),
+                   declaration("def", "npx def-tool ${DIR:-/x/y}")]
+        XCTAssertEqual(names("uv --directory /Users/me/srv run main.py", all), ["srv"])
+        XCTAssertEqual(names("npm exec fs-tool /Users/me/data", all), ["data"])
+        XCTAssertEqual(names("/Users/me/bin/foo-mcp", all), ["bin"])
+        XCTAssertEqual(names("node /r/x/index.js", all), ["js"])
+        XCTAssertEqual(names("npm exec def-tool /z", all), ["def"])
+        XCTAssertEqual(names("npm exec fs-tool /Users/me/other", all), [])
     }
 
     func testTwoNamesForOnePackageAreNotGuessed() {
@@ -129,6 +151,14 @@ final class MCPConfigTests: XCTestCase {
         XCTAssertNotEqual(key("node /a/index.js"), key("node /b/index.js"))
         XCTAssertNotEqual(key("node server.js", "/a"), key("node server.js", "/b"))
         XCTAssertEqual(key("node server.js", "/a"), key("node /a/server.js"))
+        for args in ["npx tsx src/index.ts", "node --import tsx server.ts", "uv run --with mcp server.py", "npm run mcp", "pnpm mcp"] {
+            XCTAssertNotEqual(key(args, "/a"), key(args, "/b"), args)
+        }
+        for args in ["npx docs-tool", "npm exec docs-tool --stdio", "pnpm dlx docs-tool", "bun x docs-tool", "python3 -m docs_mcp"] {
+            XCTAssertEqual(key(args, "/a"), key(args, "/b"), args)
+        }
+        XCTAssertNotEqual(key("npx ssh-mcp me@one"), key("npx ssh-mcp me@two"))
+        XCTAssertNotEqual(key("docker run -i --rm a/time"), key("docker run -i --rm b/time"))
         XCTAssertNotEqual(key("uv --directory /a/server run main.py"), key("uv --directory /b/server run main.py"))
         XCTAssertEqual(RunningClassifier.mcpKey("node /a/index.js").title, "index.js")
     }
@@ -215,6 +245,12 @@ final class MCPConfigTests: XCTestCase {
         known.mcpSources = [MCPSource(name: "docs", scope: .plugin(name: "helper"), path: home + "/p.json")]
         XCTAssertEqual(MCPOrigin.of(known, home: home)?.text, "Declared as “docs” in the plugin helper.")
         XCTAssertEqual(MCPOrigin.of(known, home: home)?.advice, "Not using it? Turn that plugin off or uninstall it. Copies already running stay until you quit and reopen Claude and restart the sessions in a terminal. That interrupts tasks in progress.")
+        known.mcpSources = [MCPSource(name: "a", scope: .user, path: home + "/.claude.json"),
+                            MCPSource(name: "b", scope: .user, path: home + "/.claude.json")]
+        known.someUndeclared = true
+        XCTAssertEqual(MCPOrigin.of(known, home: home)?.command, "claude mcp remove a --scope user && claude mcp remove b --scope user")
+        XCTAssertTrue(MCPOrigin.of(known, home: home)?.text.contains("Some copies match no config") ?? false)
+        known.someUndeclared = nil
         known.mcpSources = [MCPSource(name: "docs", scope: .managed, path: "/managed-mcp.json")]
         XCTAssertEqual(MCPOrigin.of(known, home: home)?.advice, "Your organization set it: only your administrator can remove it.")
     }

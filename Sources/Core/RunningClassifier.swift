@@ -169,6 +169,8 @@ struct RunningItem: Hashable, Codable, Identifiable {
     /// and the folders of their sessions. It is only shown, never acted on.
     var mergedRows: Int? = nil
     var sessionPlaces: [String]? = nil
+    /// Such a row: some of its copies match no config entry.
+    var someUndeclared: Bool? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
