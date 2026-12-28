@@ -17837,6 +17837,83 @@
         }
       }
     },
+    "%@ needs it; get it back with npx playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng npx playwright install"
+          }
+        }
+      }
+    },
+    "Could not check which projects need this browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được dự án nào đang cần trình duyệt này"
+          }
+        }
+      }
+    },
+    "Not downloaded again by itself; get it back with npx puppeteer browsers install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tự tải lại; tải lại bằng npx puppeteer browsers install"
+          }
+        }
+      }
+    },
+    "Automatic cleaning cannot run: notifications are off for Agent Sweeper. It only cleans after a notice you can cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn tự động không chạy được vì thông báo của Agent Sweeper đang tắt. App chỉ dọn sau một thông báo mà bạn có thể hủy."
+          }
+        }
+      }
+    },
+    "Automatic cleaning cannot run: notifications are off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn tự động không chạy được vì thông báo đang tắt."
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "%@ needs it; get it back with playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng playwright install"
+          }
+        }
+      }
+    },
     "Check these worktrees first: what git ignores in them is deleted for good.": {
       "extractionState": "manual",
       "localizations": {

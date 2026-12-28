@@ -69,6 +69,16 @@ final class UserNotifier: NSObject, Notifying {
         return s.alertSetting != .disabled || s.notificationCenterSetting == .enabled
     }
 
+    /// Whether macOS blocks what the app posts. Never asks for permission: not asked yet is not blocked.
+    func isBlocked() async -> Bool {
+        let s = await center.notificationSettings()
+        switch s.authorizationStatus {
+        case .notDetermined: return false
+        case .denied: return true
+        default: return s.alertSetting == .disabled && s.notificationCenterSetting != .enabled   // as in canAlert()
+        }
+    }
+
     func withdraw(id: String) {
         center.removePendingNotificationRequests(withIdentifiers: [id])
         center.removeDeliveredNotifications(withIdentifiers: [id])

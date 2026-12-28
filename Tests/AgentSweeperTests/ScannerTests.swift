@@ -369,6 +369,46 @@ final class CacheScannerTests: ScannerTestCase {
         guard case .current(let pw) = CacheScanner().recheck(try item(items, "/chromium-1248"), ctx()) else { return XCTFail() }
         XCTAssertEqual(pw.safety, .safe)
     }
+
+    func testPlaywrightBrowserAProjectNeedsIsReviewed() async throws {
+        let cache = env.home + "/Library/Caches/ms-playwright"
+        for n in ["chromium-1100", "chromium-1155", "chromium-1208", "chromium_headless_shell-1155", "chromium_headless_shell-1208",
+                  "firefox-1400", "firefox-1471"] { try env.write(cache + "/\(n)/x") }
+        let core = env.home + "/projects/shop/node_modules/playwright-core"
+        try env.write(core + "/browsers.json", #"{"browsers":[{"name":"chromium","revision":"1155"},{"name":"firefox","revision":"1471"}]}"#)
+        try env.write(cache + "/.links/aaa", core)
+        try env.write(cache + "/.links/bbb", env.home + "/projects/gone/node_modules/playwright-core")
+
+        var items = await scan(CacheScanner(), ctx())
+        let needed = try item(items, "/chromium-1155")
+        XCTAssertEqual(needed.safety, .review)
+        XCTAssertTrue(needed.reason.contains("shop"), needed.reason)
+        XCTAssertEqual(try item(items, "/chromium_headless_shell-1155").safety, .review)
+        XCTAssertEqual(try item(items, "/chromium-1100").safety, .safe)
+        XCTAssertEqual(try item(items, "/firefox-1400").safety, .safe)
+        XCTAssertEqual(try item(items, "/chromium-1208").safety, .keep)
+
+        // A project on a drive that is not mounted may need any of them.
+        try env.write(cache + "/.links/ccc", "/Volumes/no-such-drive-\(UUID().uuidString)/app/node_modules/playwright-core")
+        items = await scan(CacheScanner(), ctx())
+        XCTAssertEqual(try item(items, "/chromium-1100").safety, .review)
+    }
+
+    func testPlaywrightOwnerName() throws {
+        XCTAssertEqual(PlaywrightLinks.ownerName("/a/shop/node_modules/.pnpm/playwright-core@1/node_modules/playwright-core"), "shop")
+        let npx = env.home + "/.npm/_npx/abc"
+        try env.write(npx + "/package.json", #"{"dependencies":{"@playwright/mcp":"1"}}"#)
+        XCTAssertEqual(PlaywrightLinks.ownerName(npx + "/node_modules/playwright-core"), "npx @playwright/mcp")
+        XCTAssertEqual(PlaywrightLinks.ownerName("/a/crawler/.venv/lib/python3.12/site-packages/playwright/driver/package"), "crawler")
+        XCTAssertFalse(PlaywrightLinks.isPython(npx + "/node_modules/playwright-core"))
+    }
+
+    func testPuppeteerBrowsersAreReviewed() async throws {
+        try env.write(env.home + "/.cache/puppeteer/chrome/mac_arm-1/x")
+        let one = try item(await scan(CacheScanner(), ctx()), "/.cache/puppeteer")
+        XCTAssertEqual(one.safety, .review, "nothing downloads them again until it is asked to")
+        XCTAssertEqual(one.action?.kind, .delete)
+    }
 }
 
 // MARK: - Package-manager caches
@@ -604,6 +644,17 @@ final class DerivedDataScannerTests: ScannerTestCase {
         try env.write(stale + "/Build/new")
         guard case .current(let cur) = DerivedDataScanner().recheck(old, ctx()) else { return XCTFail() }
         XCTAssertEqual(cur.safety, .keep)
+    }
+
+    func testProjectOnAnUnmountedDriveIsNotGone() async throws {
+        let ws = "/Volumes/no-such-drive-\(UUID().uuidString)/App/App.xcodeproj"
+        try dd("App-new", workspace: ws)
+        try age(try dd("App-old", workspace: ws), days: 40)
+        let items = await scan(DerivedDataScanner(), ctx())
+        XCTAssertEqual(try item(items, "App-new").safety, .keep)
+        let old = try item(items, "App-old")
+        XCTAssertEqual(old.safety, .safe)
+        XCTAssertNotEqual(old.reason, L("Project no longer exists"))
     }
 
     func testProjectsAreKeptWhileXcodeIsOpen() async throws {

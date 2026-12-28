@@ -40,15 +40,16 @@ Linked worktrees of the repos in your project folders (the folder itself when it
 Deleted, because they are rebuilt or downloaded again when needed:
 
 - npm cache and `npx` packages (one item per package, such as an MCP server).
-- Old Playwright browsers (the newest of each browser is kept), uv, pip, puppeteer.
+- uv and pip caches.
+- Old Playwright browsers. The newest of each browser is kept, and one that a project on this Mac still needs is **To review**.
 - Package manager caches: Yarn v1, pnpm cache, SwiftPM, Cargo, Homebrew, Go module and build caches.
 - Caches of Claude Desktop, Cursor, VS Code and Windsurf, while the app is closed.
 
-Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**, and so is one a process runs from, such as the `npx` folder of an MCP server ("In use by node"). This is checked again right before a cache is deleted.
+Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install), browsers of Puppeteer and Playwright that projects may need (they do not come back by themselves: run `npx puppeteer browsers install` or `npx playwright install` in the project) and Claude's simulator builds. Any cache whose tool is running is **Kept**, and so is one a process runs from, such as the `npx` folder of an MCP server ("In use by node"). This is checked again right before a cache is deleted.
 
 ## Xcode build cache
 
-DerivedData folders of projects that no longer exist (**Safe**) or were not built for **30 days** (**Safe**), plus Xcode's shared module caches.
+DerivedData folders of projects that no longer exist (**Safe**; a project on a drive that is not connected still counts as existing) or were not built for **30 days** (**Safe**), plus Xcode's shared module caches.
 
 - Everything here is **Kept** while Xcode is open. Quit Xcode and rescan to clean it.
 - dSYMs in a `Build` folder stay: you need them to read the crash logs of a build you shipped. Only copies of the ones that come with a binary package are deleted, since they are downloaded again. What is left of a folder in Xcode's own DerivedData folder is then listed as **Kept** ("Unknown build folder"); delete it yourself when you no longer need it.
