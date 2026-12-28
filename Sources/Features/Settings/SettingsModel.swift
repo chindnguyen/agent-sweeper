@@ -212,7 +212,7 @@ final class SettingsModel: ObservableObject {
     /// Which categories a changed key needs rescanned (their items are classified with it).
     static func categoriesAffected(by key: String) -> Set<Category> {
         switch key {
-        case SettingsKey.worktreeIdleDays, SettingsKey.worktreeMergedIdleDays: return [.worktrees]
+        case SettingsKey.worktreeIdleDays, SettingsKey.worktreeMergedIdleDays: return [.worktrees, .build]
         case SettingsKey.staleDays: return [.simulators, .sessions, .build, .agentData]
         case SettingsKey.installersStaleDays, SettingsKey.installersIncludePkg: return [.installers]
         case SettingsKey.screenshotsMinAgeDays, SettingsKey.screenshotsIncludeRecordings: return [.screenshots]

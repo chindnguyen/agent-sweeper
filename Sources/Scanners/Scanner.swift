@@ -22,6 +22,12 @@ struct ScanContext: @unchecked Sendable {
     /// Worktrees in use are listed as kept. False where the caller checks them itself and says so
     /// (`agent-sweeper clean` names what it left out).
     var keepsWorktreesInUse = true
+    /// Git worktrees are listed too (in the app: the category is on; from the command line: it is part of
+    /// the run). Build data of a worktree that can be removed is then left to that category.
+    var listsWorktrees = true
+    /// Set by the engine when one scan covers worktrees and build data: they read the worktrees once.
+    var sharesWorktrees = false
+    let worktreeInfos = SharedWorktreeInfos()
     var repoIndex: RepoIndex
     /// Settings of the "Your files" categories (SPEC §5.7, §5.8).
     var files = UserFileOptions()
@@ -157,7 +163,9 @@ struct ScanEngine: Sendable {
     /// Streams results as each category (then its sizes) completes.
     func events(_ ctx: ScanContext) -> AsyncStream<ScanEvent> {
         AsyncStream { continuation in
-            let task = Task.detached(priority: .utility) {
+            var ctx = ctx
+            ctx.sharesWorktrees = scanner(for: .worktrees) != nil && scanner(for: .build) != nil
+            let task = Task.detached(priority: .utility) { [ctx] in
                 await withTaskGroup(of: Void.self) { group in
                     for s in scanners {
                         group.addTask {

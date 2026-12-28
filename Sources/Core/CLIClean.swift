@@ -44,12 +44,16 @@ enum CLICleanSelector {
 protocol InUseChecking {
     /// Why the paths must be left alone, or nil when nothing uses them. Not knowing counts as in use.
     func reason(for paths: [String]) -> String?
+    /// The same, not counting what only uses the folders in `except`, which lie inside the paths.
+    func reason(for paths: [String], except: [String]) -> String?
     /// The same answers from one read, for a long list.
     func snapshot() -> InUseChecking
 }
 
 extension InUseChecking {
     func snapshot() -> InUseChecking { self }
+    /// Without a way to tell them apart, everything counts.
+    func reason(for paths: [String], except: [String]) -> String? { reason(for: paths) }
 }
 
 /// Reads every process: a command line that names the path (an MCP server started by `npx` runs from
@@ -61,7 +65,8 @@ struct ProcessInUseChecker: InUseChecking {
     var details: ProcessDetailsReading = DarwinProcessDetails()
     var selfPID: Int32 = getpid()
 
-    func reason(for paths: [String]) -> String? { snapshot().reason(for: paths) }
+    func reason(for paths: [String]) -> String? { reason(for: paths, except: []) }
+    func reason(for paths: [String], except: [String]) -> String? { snapshot().reason(for: paths, except: except) }
 
     func snapshot() -> InUseChecking {
         let table = ProcessTable.read(runner: runner)
@@ -104,24 +109,37 @@ struct ProcessInUseChecker: InUseChecking {
         var rows: [Row]?
         var table: ProcessTable
 
-        func reason(for paths: [String]) -> String? {
+        func reason(for paths: [String]) -> String? { reason(for: paths, except: []) }
+
+        func reason(for paths: [String], except: [String]) -> String? {
             guard let rows else { return L("Could not check what is running") }
-            let wanted = Set(paths.flatMap { [$0, FS.resolvedOrSelf($0)] }).map { WalkCache.normalize($0).lowercased() }
+            func spellings(_ list: [String]) -> [String] {
+                Set(list.flatMap { [$0, FS.resolvedOrSelf($0)] }).map { WalkCache.normalize($0).lowercased() }
+            }
+            let wanted = spellings(paths), other = spellings(except)
             let user = rows.first { r in
-                wanted.contains { p in ProcessInUseChecker.names(p, in: r.args) || r.folders.contains { WalkCache.within($0, p) } }
+                wanted.contains { p in ProcessInUseChecker.names(p, in: r.args, except: other)
+                    || r.folders.contains { f in WalkCache.within(f, p) && !other.contains { WalkCache.within(f, $0) } } }
             }
             return user.map { L("In use by \(ProcessInUseChecker.name(table.chain(from: $0.pid)))") }
         }
     }
 
     /// The command line contains the path itself or something below it, not just a longer name
-    /// (`/a/app` is not in `/a/app-2/x`).
-    static func names(_ path: String, in args: String) -> Bool {
+    /// (`/a/app` is not in `/a/app-2/x`), and not something in `except`.
+    static func names(_ path: String, in args: String, except: [String] = []) -> Bool {
         var from = args.startIndex
         while let r = args.range(of: path, options: .literal, range: from..<args.endIndex) {
-            guard r.upperBound < args.endIndex else { return true }
-            let next = args[r.upperBound]
-            if !(next.isLetter || next.isNumber || "-_.+@".contains(next)) { return true }
+            func ends(_ i: String.Index) -> Bool {
+                guard i < args.endIndex else { return true }
+                let next = args[i]
+                return !(next.isLetter || next.isNumber || "-_.+@".contains(next))
+            }
+            let excepted = except.contains { e in
+                guard let m = args.range(of: e, options: [.literal, .anchored], range: r.lowerBound..<args.endIndex) else { return false }
+                return ends(m.upperBound)
+            }
+            if ends(r.upperBound), !excepted { return true }
             from = r.upperBound
         }
         return false

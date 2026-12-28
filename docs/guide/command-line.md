@@ -125,7 +125,7 @@ Each item has its category, tier, reason, size and the action that would clean i
 | Option | What it does |
 |---|---|
 | `--folder PATH` | A project folder to scan. Repeat it for several. |
-| `--idle-days N` | Days a worktree must be unused before it can be cleaned. A merged, clean worktree waits the shorter time set in Settings (3 days by default), or N if that is less. |
+| `--idle-days N` | Days a worktree must be unused before it, or the DerivedData in it, can be cleaned. A merged, clean worktree waits the shorter time set in Settings (3 days by default), or N if that is less. |
 | `--stale-days N` | Days before simulators, sessions, build folders and agent data count as old. |
 | `--categories LIST` | Only these categories, comma separated: `worktrees`, `simulators`, `caches`, `build`, `sessions`, `agentData`, `installers`, `screenshots`, `processes`. Installers, screenshots and processes are only read when named here. |
 | `--no-sizes` | Skip measuring sizes; much faster. |

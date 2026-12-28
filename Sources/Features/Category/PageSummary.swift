@@ -319,7 +319,7 @@ enum PageSummaryBuilder {
         case .worktrees: return L("Worktrees with changes are never removed for you.")
         case .simulators: return L("Deleting cannot be undone. Running simulators are always kept.")
         case .caches: return L("Caches of apps that are open right now are kept.")
-        case .build: return L("Projects built in the last \(AppSettings().staleDays) days are kept.")
+        case .build: return L("Build data that is recent or in use is kept.")
         case .sessions: return L("Folders with auto-memory always wait for your review.")
         case .agentData: return L("Agent folders can hold settings, models and sign-ins. They only go to the Trash.")
         case .installers: return L("Mounted images and new downloads are kept; every .pkg waits for your review.")
