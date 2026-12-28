@@ -85,17 +85,38 @@ enum ClaudeTempFiles {
 
     private static func isDigits<S: StringProtocol>(_ s: S) -> Bool { !s.isEmpty && s.utf8.allSatisfy { (48...57).contains($0) } }
 
+    /// Any process that may be a Claude Code session, more widely than `RunningClassifier.agentCLI`: the native
+    /// install runs `~/.local/share/claude/versions/<version>`, and the Agent SDK brings its own copy. One too many
+    /// only keeps files longer.
+    static func isClaudeCode(args: String, program: String?) -> Bool {
+        if RunningClassifier.agentCLI(args) == "Claude Code" { return true }
+        let text = (args + " " + (program ?? "")).lowercased()
+        return ["/claude/versions/", "claude-agent-sdk", "claude-code/"].contains { text.contains($0) }
+    }
+
+    /// Claude Code cuts long folder names at 200 characters and adds a hash: only the first 200 are compared.
+    static func projectKey(_ name: String) -> String { String(name.lowercased().prefix(200)) }
+
+    /// An accent can be one character or two on disk, and then gives one dash or a letter and a dash.
+    static func projectNames(_ folder: String) -> Set<String> {
+        Set([folder, folder.precomposedStringWithCanonicalMapping, folder.decomposedStringWithCanonicalMapping]
+            .map { projectKey(DesktopSessionList.folderName($0)) })
+    }
+
     /// What is running now, from one read.
     struct Usage {
-        struct Session { var id: String?; var start: Date?; var project: String? }
+        /// `projects`: the names its working folder can have in here; nil when that folder is unknown.
+        struct Session { var id: String?; var start: Date?; var projects: Set<String>? }
         var sessions: [Session]
         var use: TempFolderUse
 
         init(_ ctx: ScanContext, root: String) {
             use = TempFolderUse(ctx, root: root)
-            sessions = use.table.entries.values.filter { RunningClassifier.agentCLI($0.args) == "Claude Code" }.map { e in
+            sessions = use.table.entries.values.filter {
+                ClaudeTempFiles.isClaudeCode(args: $0.args, program: ctx.processDetails.executablePath($0.pid))
+            }.map { e in
                 Session(id: RunningClassifier.resumeID(e.args), start: ctx.processDetails.startTime(e.pid),
-                        project: ctx.processDetails.workingDirectory(e.pid).map(DesktopSessionList.folderName))
+                        projects: ctx.processDetails.workingDirectory(e.pid).map(ClaudeTempFiles.projectNames))
             }
         }
 
@@ -107,9 +128,10 @@ enum ClaudeTempFiles {
                 // Written to since that process started: it may be its session, also when the command line names
                 // another (`/clear` starts a new one).
                 guard let start = s.start, let lastUsed, lastUsed < start else { return true }
-                // Nothing written since: a session reopened a moment ago, if it can be told.
+                // Nothing written since: a session reopened a moment ago, if it can be told. Its command line may
+                // still name the one it started with (`/resume`), so any session of the project counts.
                 guard case .session(let id, let project) = folder else { return false }
-                return s.id == id || (s.id == nil && (s.project == nil || s.project == project))
+                return s.id == id || s.projects?.contains(ClaudeTempFiles.projectKey(project)) ?? true
             }
             return mayUse ? L("A running Claude Code session may be using it") : nil
         }
@@ -140,7 +162,7 @@ enum ClaudeTempFiles {
               TempFolders.isOwnFolder(root), TempFolders.isOwnFolder((path as NSString).deletingLastPathComponent),
               TempFolders.isOwnFolder(path), !ScanUtil.isNearlyEmpty(path, limit: minBytes) else { return nil }
         let name = (path as NSString).lastPathComponent
-        var title = "Scratchpad " + name, transcripts: [String] = []
+        var title = L("Scratchpad \(name)"), transcripts: [String] = []
         // The transcript may be in another project's folder: a session can move to another worktree.
         if case .session = folder { transcripts = transcriptFolders.map { $0 + "/" + name + ".jsonl" }.filter { FS.kind($0) == .file } }
         let lastUsed = ([FS.newestMtimeInTree(path)] + transcripts.map(FS.mtime)).compactMap { $0 }.max()
@@ -229,9 +251,13 @@ enum XcodeExportFiles {
     static let idleDays = 1
 
     static func isExportFolder(_ path: String, in temp: String) -> Bool {
+        hasExportName(path, in: temp) && TempFolders.isOwnFolder(path)
+    }
+
+    static func hasExportName(_ path: String, in temp: String) -> Bool {
         let name = (path as NSString).lastPathComponent, end = name.dropFirst(folderPrefix.count)
         return (path as NSString).deletingLastPathComponent == temp && name.hasPrefix(folderPrefix)
-            && end.count == 6 && end.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) } && TempFolders.isOwnFolder(path)
+            && end.count == 6 && end.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber) }
     }
 
     static func lastUsed(_ path: String) -> Date? { FS.newestMtimeInTree(path) }
@@ -270,7 +296,24 @@ enum XcodeExportFiles {
         return CleanItem(id: itemID, category: .build, title: L("Xcode export leftovers") + " (\(paths.count))", path: first,
                          repoPath: nil, safety: why == nil ? .review : .keep,
                          reason: why ?? L("Working copies of finished app exports; archives and exported apps are not in here"),
-                         bytes: nil, lastUsed: paths.compactMap(lastUsed).max(),
+                         // The engine adds up the folders of an action; without one it would size only the first.
+                         bytes: why == nil ? nil : paths.reduce(Int64(0)) { $0 + FS.allocatedSize($1) },
+                         lastUsed: paths.compactMap(lastUsed).max(),
                          action: why == nil ? .delete(paths) : nil, ownerBundleIDs: [KnownApp.xcode.bundleID])
+    }
+}
+
+// MARK: - Growth watching
+
+extension LedgerData {
+    /// Categories that got temporary files in this version. Their first measurement since then must not report
+    /// old files as growth: the items are not new, and the category is taken to have held them all along.
+    static func isTempItem(_ id: String) -> Bool { id == XcodeExportFiles.itemID || ClaudeTempFiles.folder(id) != nil }
+
+    /// Bytes to add to the earlier totals of `c`, once per category; nil when it was done before.
+    mutating func takeTempBaseline(_ c: Category, sizes: [String: Int64]) -> Int64? {
+        guard c == .build || c == .agentData, tempBaselines?.contains(c.rawValue) != true else { return nil }
+        tempBaselines = (tempBaselines ?? []) + [c.rawValue]
+        return sizes.filter { Self.isTempItem($0.key) }.values.reduce(0, +)
     }
 }

@@ -333,7 +333,10 @@ struct PathAllowlist {
         if fileFolders.contains((c as NSString).deletingLastPathComponent), FS.kind(c) == .file {
             return .allowed(c)
         }
-        if let userTemp, XcodeExportFiles.isExportFolder(c, in: userTemp) { return .allowed(c) }
+        // One that is gone passes too: the re-check drops it, and the others are still cleaned.
+        if let userTemp, XcodeExportFiles.hasExportName(c, in: userTemp), !FS.exists(c) || TempFolders.isOwnFolder(c) {
+            return .allowed(c)
+        }
         guard roots.contains(where: { c.hasPrefix($0 + "/") }) else {
             return .denied(L("Outside the allowed folders"))
         }

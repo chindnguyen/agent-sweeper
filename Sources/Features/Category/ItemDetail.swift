@@ -75,6 +75,8 @@ struct ItemDetail: Equatable {
         switch action {
         case .trash:
             return (L("Moved to the Trash. You can put it back from there."), false)
+        case .delete where item.id == XcodeExportFiles.itemID:
+            return (L("Deleted outright, not moved to the Trash. Xcode makes new working copies at the next export."), true)
         case .delete:
             return (L("Deleted outright. It is a cache that is rebuilt when needed."), false)
         case .gitWorktreeRemove(_, _, let branch):

@@ -1,6 +1,28 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Scratchpad %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Scratchpad %@"
+          }
+        }
+      }
+    },
+    "Deleted outright, not moved to the Trash. Xcode makes new working copies at the next export.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Xoá hẳn, không chuyển vào Thùng rác. Xcode tạo bản sao tạm mới ở lần export sau."
+          }
+        }
+      }
+    },
     "Claude Code temporary files": {
       "extractionState": "manual",
       "localizations": {

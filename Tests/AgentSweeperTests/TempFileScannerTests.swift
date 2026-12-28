@@ -7,6 +7,8 @@ final class TempFileScannerTests: ScannerTestCase {
         var folders: [Int32: String] = [:]
         var starts: [Int32: Date] = [:]
         var open: [Int32: [String]] = [:]
+        var programs: [Int32: String] = [:]
+        func executablePath(_ pid: Int32) -> String? { programs[pid] }
         func openFiles(_ pid: Int32) -> [String] { open[pid] ?? [] }
         func startTime(_ pid: Int32) -> Date? { starts[pid] }
         func workingDirectory(_ pid: Int32) -> String? { folders[pid] ?? (pid == getpid() ? "/" : nil) }
@@ -19,7 +21,7 @@ final class TempFileScannerTests: ScannerTestCase {
 
     /// `ps` rows besides the test's own; nil = `ps` fails.
     private func tmpCtx(_ rows: [String]? = [], folders: [Int32: String] = [:], starts: [Int32: Date] = [:],
-                     open: [Int32: [String]] = [:], running: Set<String> = []) -> ScanContext {
+                     open: [Int32: [String]] = [:], programs: [Int32: String] = [:], running: Set<String> = []) -> ScanContext {
         let runner = RecordingRunner()
         runner.fake = { args in
             guard args.contains("pid=,ppid=,args=") else { return nil }
@@ -29,7 +31,7 @@ final class TempFileScannerTests: ScannerTestCase {
         var c = ctx(running: running, runner: runner)
         c.claudeTempDir = root
         c.userTempDir = temp
-        c.processDetails = FakeDetails(folders: folders, starts: starts, open: open)
+        c.processDetails = FakeDetails(folders: folders, starts: starts, open: open, programs: programs)
         return c
     }
 
@@ -109,9 +111,29 @@ final class TempFileScannerTests: ScannerTestCase {
         let unreadable = try await safety(nil)
         XCTAssertEqual(unreadable, .keep, "processes unknown")
 
+        let resumedInside = try await safety(["20 1 claude --resume 9b0e5a52-1111-4222-8333-444455556666"], folders: [20: "/w/app"], starts: [20: old])
+        XCTAssertEqual(resumedInside, .keep, "it may have switched to this one with /resume")
+
         let elsewhere = try await safety(["20 1 claude", "21 1 claude --resume 9b0e5a52-1111-4222-8333-444455556666"],
-                                         folders: [20: "/w/x", 21: "/w/app"], starts: [20: old, 21: old])
+                                         folders: [20: "/w/x", 21: "/w/y"], starts: [20: old, 21: old])
         XCTAssertEqual(elsewhere, .review, "neither can be this session")
+    }
+
+    func testClaudeCodeIsRecognizedHoweverItWasStarted() async throws {
+        let sdk = "node --max-old-space-size=4096 /w/node_modules/@anthropic-ai/claude-agent-sdk/cli.js"
+        for args in ["claude", "/Users/me/.local/share/claude/versions/2.1.0 --resume", sdk,
+                     "node --no-warnings /opt/lib/node_modules/@anthropic-ai/claude-code/cli.js"] {
+            XCTAssertTrue(ClaudeTempFiles.isClaudeCode(args: args, program: nil), args)
+        }
+        XCTAssertFalse(ClaudeTempFiles.isClaudeCode(args: "node /w/claude-notes/server.js", program: "/usr/local/bin/node"))
+        // Only the program file tells.
+        try session()
+        let it = try await only(tmpCtx(["20 1 2.1.0"], folders: [20: "/w/x"], starts: [20: daysAgo(6)],
+                                       programs: [20: "/Users/me/.local/share/claude/versions/2.1.0"]))
+        XCTAssertEqual(it.safety, .keep)
+
+        XCTAssertTrue(ClaudeTempFiles.projectNames("/w/cafe\u{301}").isSuperset(of: ["-w-caf-", "-w-cafe-"]))
+        XCTAssertEqual(ClaudeTempFiles.projectKey(String(repeating: "a", count: 230)).count, 200)
     }
 
     func testNumberedScratchpads() async throws {
@@ -228,6 +250,7 @@ final class TempFileScannerTests: ScannerTestCase {
             let kept = await scan(DerivedDataScanner(), busy)
             XCTAssertEqual(kept.first?.safety, .keep)
             XCTAssertNil(kept.first?.action)
+            XCTAssertEqual(kept.first?.bytes, FS.allocatedSize(a) + FS.allocatedSize(b), "the size of all of them")
         }
 
         // Written to since the scan: the whole item is skipped.
@@ -250,17 +273,37 @@ final class TempFileScannerTests: ScannerTestCase {
     }
 
     func testExecutorDeletesOnlyTheListedExports() async throws {
-        let a = try export("aaaaaa", days: 3), fresh = try export("cccccc", days: 0)
+        let a = try export("aaaaaa", days: 3), gone = try export("bbbbbb", days: 3), fresh = try export("cccccc", days: 0)
         let c = tmpCtx()
         let found = await scan(DerivedDataScanner(), c)
         let rechecker = DefaultRechecker(idleDays: 0)
         rechecker.custom[.build] = { DerivedDataScanner().recheck($0, c) }
         let ex = Executor(policy: ExecutorPolicy(home: env.home, userTempDir: temp), rechecker: rechecker, runningApps: FakeRunningApps(),
                           history: env.history, isRoot: { false })
+        // macOS or Xcode removed one since the scan: the rest is still cleaned.
+        try FileManager.default.removeItem(atPath: gone)
         let out = ex.execute(found, trigger: .manual)
         XCTAssertEqual(out.map(\.result), [.done], out.first?.reason ?? "")
         XCTAssertFalse(FS.exists(a))
         XCTAssertTrue(FS.exists(fresh))
+    }
+
+    /// The first measurement that includes temporary files does not report them as growth; later ones do.
+    func testOldLeftoversAreNotReportedAsGrowth() {
+        let gb = GrowthDetector.gb, t0 = Date(timeIntervalSince1970: 1_800_000_000), id = XcodeExportFiles.itemID
+        func findings(_ d: LedgerData, _ t: Date) -> [GrowthFinding] { GrowthDetector.afterMeasure(.build, data: d, now: t, th: GrowthThresholds()) }
+        var d = LedgerData()
+        d.categories["build"] = [SizePoint(t: t0, b: gb / 2)]   // written by an earlier version
+        d.record(.build, sizes: ["a": gb / 2, id: 18 * gb], titles: [:], profiles: [:], at: t0 + 3600)
+        XCTAssertEqual(findings(d, t0 + 3600), [])
+        XCTAssertEqual(GrowthDetector.topGrowers(d, window: 7 * 86_400, now: t0 + 3600, limit: 5), [])
+        d.record(.build, sizes: ["a": gb / 2, id: 30 * gb], titles: [:], profiles: [:], at: t0 + 7200)
+        XCTAssertEqual(Set(findings(d, t0 + 7200).map(\.kind)), [.fastGrowth, .categoryGrowth])
+
+        var later = LedgerData()
+        later.record(.build, sizes: ["a": gb / 2], titles: [:], profiles: [:], at: t0)
+        later.record(.build, sizes: ["a": gb / 2, id: 6 * gb], titles: [:], profiles: [:], at: t0 + 3600)
+        XCTAssertEqual(findings(later, t0 + 3600).map(\.kind), [.newLarge])
     }
 
     /// A fake HOME never shows this Mac's own temporary files.
