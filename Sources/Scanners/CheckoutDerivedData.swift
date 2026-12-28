@@ -210,7 +210,8 @@ enum CheckoutDerivedData {
                 || ["app", "framework", "xcframework", "bundle", "xctest", "appex", "dsym"].contains(ext(name))
         }
         if extensions.contains(ext(path)) { return true }
-        guard FS.isDirectory(path), !isSkipped((path as NSString).lastPathComponent) else { return false }
+        // The whole folder may have any name (`-derivedDataPath build/Index`).
+        guard FS.isDirectory(path), FS.isDirectory(path + "/Build") || !isSkipped((path as NSString).lastPathComponent) else { return false }
         var queue = [(path: path, left: levels)]
         while let (dir, left) = queue.popLast() {
             for name in ScanUtil.list(dir) {
