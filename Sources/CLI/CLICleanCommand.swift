@@ -492,7 +492,7 @@ extension CLI {
         let latest = deadline.map { $0.addingTimeInterval(15) }
         let checked = Parallel.map(CLICleanSelector.select(scan.items, categories: Set(cats))) { i -> (CleanItem, CLILooseFiles?, String?) in
             guard let action = i.action else { return (i, nil, "No action") }
-            if let why = using.reason(for: CLICleanSelector.touched(action)) { return (i, nil, why) }
+            if let why = using.reason(for: CLICleanSelector.mustBeUnused(i, action)) { return (i, nil, why) }
             guard case .gitWorktreeRemove(_, let path, _) = action else { return (i, nil, nil) }
             if let latest, Date() > latest { return (i, nil, "Not checked in time") }
             let loose = CLILooseFiles.read(path, runner: runner)

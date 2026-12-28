@@ -303,7 +303,7 @@ final class Executor {
         // Last, on processes read now: a session may have started in the worktree since the scan.
         if trigger == .cli || action.kind == .gitWorktreeRemove {
             guard let inUse else { return skip(item, L("Could not check what is running")) }
-            if let why = inUse.reason(for: CLICleanSelector.touched(action)) { return skip(item, why) }
+            if let why = inUse.reason(for: CLICleanSelector.mustBeUnused(item, action)) { return skip(item, why) }
         }
         if trigger == .cli, let why = lastCheck?(item) { return skip(item, why) }
 
