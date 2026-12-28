@@ -55,6 +55,8 @@ DerivedData inside your repos and their linked worktrees is listed too, whatever
 - **Kept** while a process runs in that checkout or names it ("In use by xcodebuild"), when the worktree is locked, or when an `.xcarchive`, `.ipa`, `.dmg`, `.pkg` or `.xcresult` is among what would be deleted (dependencies aside). Before deleting, the app checks again, and also skips it when it holds a git clone with changes of yours.
 - A worktree that can be removed takes its build data with it, so that data is not listed here a second time. The command line lists it when worktrees are not part of the run.
 
+**Xcode export leftovers** are the working copies Xcode makes in the Mac's temporary folder (`XcodeDistPipeline.*`) each time an app is exported, and does not always remove. Those untouched for a day are listed as one item, **To review**, and deleted. They are kept while Xcode or `xcodebuild` is running. Your archives and exported apps are stored elsewhere and are not touched.
+
 ## Session history
 
 Moved to the Trash:
@@ -67,6 +69,11 @@ Moved to the Trash:
 ## Unused agent data
 
 Folders of agents you no longer use, such as `~/.codeium`, `~/.windsurf` or `~/.agent-browser*`, unused for **30 days**. Always **To review**, and moved to the Trash. Folders such as `.claude`, `.cursor`, `.codex`, `.gemini`, `.config` and `.ssh` are never listed. Browser profiles get a warning: they may hold cookies, sign-ins and saved passwords.
+
+**Claude Code temporary files**: the scratchpad and task output Claude Code sessions leave in `/private/tmp`, one item per folder of 1 MB or more.
+
+- **To review** once nothing in the folder changed for **3 days**: look first, because it may hold results you still need. It is moved to the Trash.
+- **Kept** while a program works in it or a running Claude Code session may be using it (also when the app cannot tell which session it belongs to), and when it holds a git worktree of a repo elsewhere. Remove that worktree from the Git worktrees page first.
 
 ## Your files
 

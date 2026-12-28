@@ -117,6 +117,8 @@ struct ExecutorPolicy {
     /// SPEC §4.8: folders of the enabled "Your files" categories (~/Downloads; the screenshot location
     /// and ~/Desktop). Only regular files directly inside them can be trashed for those categories.
     var fileFolders: [Category: [String]] = [:]
+    /// SPEC §4.2: the user's temporary folder; only Xcode's export folders directly in it can be deleted.
+    var userTempDir: String?
 }
 
 /// The only place that changes anything on disk. Enforces SPEC §4:
@@ -176,13 +178,15 @@ final class Executor {
             // Real actions in the dev build: only inside the fake HOME, no project folders or /tmp.
             policy.home = home
             policy.projectFolders = []
+            policy.userTempDir = nil
             let root = FS.resolvedOrSelf(home)
             policy.fileFolders = policy.fileFolders.mapValues { $0.filter { FS.resolvedOrSelf($0).hasPrefix(root + "/") } }
         }
         self.policy = policy
         self.allowlist = PathAllowlist(home: policy.home, projectFolders: policy.projectFolders,
                                        allowTmp: !gate.isConfined,
-                                       fileFolders: policy.fileFolders.values.flatMap { $0 })
+                                       fileFolders: policy.fileFolders.values.flatMap { $0 },
+                                       userTemp: policy.userTempDir)
         self.rechecker = rechecker
         self.runningApps = runningApps
         self.history = history

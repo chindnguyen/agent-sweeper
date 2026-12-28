@@ -1,6 +1,6 @@
 import Foundation
 
-/// SPEC §5.6. Folders that agents leave in `$HOME`. Every listed item is `review` (or `keep` while in
+/// SPEC §5.6. Folders that agents leave in `$HOME`, and Claude Code's temporary files (`ClaudeTempFiles`). Every listed item is `review` (or `keep` while in
 /// use) and uses `trash`; never `safe`, never auto-cleaned.
 struct AgentDataScanner: Scanner {
     let category = Category.agentData
@@ -31,7 +31,7 @@ struct AgentDataScanner: Scanner {
                 if item.id == Self.emptyGroupID { empty.append(item) } else { items.append(item) }
             }
             if let group = Self.emptyGroup(empty, ctx) { items.append(group) }
-            return items
+            return items + ClaudeTempFiles.scan(ctx)
         }
     }
 
@@ -47,6 +47,7 @@ struct AgentDataScanner: Scanner {
             guard let g = Self.emptyGroup(still, ctx) else { return .gone }
             return .current(g)
         }
+        if ClaudeTempFiles.folder(item.path) != nil { return ClaudeTempFiles.recheck(item, ctx) }
         return ScanUtil.recheckPath(item) { Self.item($0, ctx) }
     }
 

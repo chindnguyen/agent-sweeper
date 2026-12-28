@@ -34,12 +34,19 @@ struct ScanContext: @unchecked Sendable {
     /// Where tools keep their caches (`CARGO_HOME`, `GOPATH`…). A clean from the command line leaves it
     /// empty: whoever runs the command sets its environment, and must not choose what is a cache.
     var environment: [String: String] = ProcessInfo.processInfo.environment
+    /// `TempFolders`: nil with a fake HOME, and then their leftovers are not looked for.
+    var claudeTempDir: String?
+    var userTempDir: String?
+    /// Start times and working folders of running processes.
+    var processDetails: ProcessDetailsReading = DarwinProcessDetails()
 
     init(home: String, projectFolders: [String], idleDays: Int = 7, staleDays: Int = 30, now: Date = Date(),
          runner: CommandRunning = ProcessRunner(), runningApps: RunningAppsChecking = SystemRunningApps(),
          repoIndex: RepoIndex? = nil, files: UserFileOptions = UserFileOptions()) {
         self.files = files
         self.home = home
+        self.claudeTempDir = TempFolders.claude(home: home)
+        self.userTempDir = TempFolders.user(home: home)
         self.projectFolders = projectFolders
         self.idleDays = idleDays
         self.staleDays = staleDays

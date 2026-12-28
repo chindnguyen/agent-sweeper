@@ -89,6 +89,9 @@ struct LedgerData: Codable, Equatable {
     var lastWeeklySafeBytes: Int64?
     /// The last re-measure after a fast drop (at most once an hour).
     var lastDropRescan: Date?
+    /// Categories measured since they list more kinds of files (`takeBaseline`). Optional: ledgers
+    /// written before have none.
+    var baselines: [String]?
 
     static let keepDays: Double = 30
 
@@ -123,6 +126,10 @@ struct LedgerData: Codable, Equatable {
     mutating func record(_ c: Category, sizes: [String: Int64], titles: [String: String],
                          paths: [String: String] = [:], profiles: [String: ItemProfile], at now: Date) {
         let measuredBefore = !(categories[c.rawValue] ?? []).isEmpty
+        let baseline = takeBaseline(c, sizes: sizes)
+        if let baseline, baseline > 0 {
+            categories[c.rawValue] = categories[c.rawValue]?.map { SizePoint(t: $0.t, b: $0.b + baseline) }
+        }
         for (id, b) in sizes {
             if var e = items[id] {
                 e.points.append(SizePoint(t: now, b: b))
@@ -135,7 +142,8 @@ struct LedgerData: Codable, Equatable {
                 items[id] = e
             } else {
                 items[id] = LedgerEntry(category: c.rawValue, title: titles[id] ?? (id as NSString).lastPathComponent,
-                                        points: [SizePoint(t: now, b: b)], isNew: measuredBefore, profile: profiles[id],
+                                        points: [SizePoint(t: now, b: b)],
+                                        isNew: measuredBefore && !(baseline != nil && Self.isNewlyListed(id, c)), profile: profiles[id],
                                         path: paths[id])
             }
         }

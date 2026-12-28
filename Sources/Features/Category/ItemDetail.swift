@@ -55,7 +55,8 @@ struct ItemDetail: Equatable {
             let extra = a.paths.filter { $0 != item.path && $0 != item.repoPath }
             if !extra.isEmpty {
                 facts.append(Fact(label: L("Also touches"),
-                                  value: extra.map { Fmt.abbreviate($0, home: home) }.joined(separator: "\n"), mono: true))
+                                  value: (extra.prefix(5).map { Fmt.abbreviate($0, home: home) }
+                                            + (extra.count > 5 ? [L("+\(extra.count - 5) more")] : [])).joined(separator: "\n"), mono: true))
             }
         }
 
@@ -74,6 +75,8 @@ struct ItemDetail: Equatable {
         switch action {
         case .trash:
             return (L("Moved to the Trash. You can put it back from there."), false)
+        case .delete where item.id == XcodeExportFiles.itemID:
+            return (L("Deleted outright, not moved to the Trash. Xcode makes new working copies at the next export."), true)
         case .delete:
             return (L("Deleted outright. It is a cache that is rebuilt when needed."), false)
         case .gitWorktreeRemove(_, _, let branch):

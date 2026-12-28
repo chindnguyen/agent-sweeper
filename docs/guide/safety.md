@@ -39,7 +39,7 @@ Space taken by items in the Trash is only freed when you empty the Trash.
 ## Checks before every action
 
 - **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, a process started in the worktree or in the checkout whose build data it is, the tier changed), the item is skipped.
-- **Only allowed places.** The app acts only on paths inside your home folder, your project folders or `/tmp`, and never on shared configuration folders such as `.ssh`, `.config` or `.gnupg`.
+- **Only allowed places.** The app acts only on paths inside your home folder, your project folders or `/tmp` (plus Xcode's `XcodeDistPipeline.*` export folders in the Mac's temporary folder), and never on shared configuration folders such as `.ssh`, `.config` or `.gnupg`.
 - **No shortcuts.** It never follows symlinks, never runs as root, never uses `rm -rf`, `git worktree remove --force` or `git branch -D`.
 - **Everything is recorded.** Every action, including skipped and failed ones, is written to the cleaning history.
 
@@ -51,5 +51,5 @@ In the app, Cancel is always the default button, and there is no "Don't ask agai
 
 - Deleting simulators: "I understand this simulator will be deleted permanently".
 - Erasing a simulator's data: "I understand the apps and data in this simulator are deleted permanently".
-- Browser profiles and other sensitive agent data, which may hold cookies, sign-ins and saved passwords: "I understand the agent will have to sign in again".
+- Agent folders, including browser profiles, which may hold cookies, sign-ins and saved passwords: "I understand the agent will have to sign in again".
 - Turning on automatic cleaning, or adding Git worktrees, simulators or merged-branch deletion to it, each has its own confirmation.

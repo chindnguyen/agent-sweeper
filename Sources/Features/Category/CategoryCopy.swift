@@ -70,6 +70,7 @@ enum CategoryCopy {
         case .agentData:
             let days = AppSettings().staleDays
             return L("Coding agent folders in ~") + " · " + L("unused for \(days) days")
+                + " · " + L("Claude Code temporary files")
         case .installers:
             return L(".dmg/.pkg files in ~/Downloads") + " · " + L("Trash only")
         case .screenshots:

@@ -175,7 +175,8 @@ final class LiveScanProvider: ScanProvider {
                                                projectFolders: s.projectFolders.map(\.path),
                                                autoCleanCategories: s.effectiveAutoCleanCategories,
                                                deleteMergedBranches: s.deleteMergedBranches,
-                                               fileFolders: fileFolders()),
+                                               fileFolders: fileFolders(),
+                                               userTempDir: TempFolders.user(home: env.home)),
                         rechecker: rechecker, runningApps: env.runningApps, history: env.history,
                         runner: env.runner, fileOps: env.fileOps,
                         // Stops (SPEC §15.3): a fresh snapshot classified with the live ledger, and

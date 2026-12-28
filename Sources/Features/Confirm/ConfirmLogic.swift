@@ -37,7 +37,8 @@ struct ConfirmModel {
         self.items = ok
         var req = Set<Acknowledgement>()
         if ok.contains(where: { $0.action?.kind == .simctlDelete }) { req.insert(.permanentSimulatorDelete) }
-        if ok.contains(where: { $0.category == .agentData }) { req.insert(.agentRelogin) }
+        // Claude Code's temporary files hold no sign-ins.
+        if ok.contains(where: { $0.category == .agentData && ClaudeTempFiles.folder($0.path) == nil }) { req.insert(.agentRelogin) }
         required = req
         if req.contains(.permanentSimulatorDelete) { kind = .simulators }
         else if req.contains(.agentRelogin) { kind = .agentData }

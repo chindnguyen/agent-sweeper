@@ -1,7 +1,7 @@
 import Foundation
 
-/// SPEC §5.4. `~/Library/Developer/Xcode/DerivedData/*`, and DerivedData inside checkouts
-/// (`CheckoutDerivedData`); every item uses `delete`.
+/// SPEC §5.4. `~/Library/Developer/Xcode/DerivedData/*`, DerivedData inside checkouts (`CheckoutDerivedData`)
+/// and what exports leave in the temporary folder (`XcodeExportFiles`); every item uses `delete`.
 struct DerivedDataScanner: Scanner {
     let category = Category.build
 
@@ -15,10 +15,12 @@ struct DerivedDataScanner: Scanner {
         await offMain {
             let root = Self.root(ctx)
             return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) } + CheckoutDerivedData.scan(ctx)
+                + [XcodeExportFiles.scan(ctx)].compactMap { $0 }
         }
     }
 
     func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
+        if item.id == XcodeExportFiles.itemID { return XcodeExportFiles.recheck(item, ctx) }
         guard item.path.hasPrefix(Self.root(ctx) + "/") else { return CheckoutDerivedData.recheck(item, ctx) }
         return ScanUtil.recheckPath(item) { Self.item($0, ctx) }
     }

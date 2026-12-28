@@ -88,6 +88,14 @@ enum FolderGrouping {
     /// `~/.codeium` + `~/.windsurf` → Codeium / Windsurf, other `~/.<name>` → Name.
     static func defaultHint(for item: CleanItem, home: String) -> FolderHint {
         let path = item.path
+        if item.id == XcodeExportFiles.itemID {
+            let dir = (path as NSString).deletingLastPathComponent
+            return FolderHint(id: "dir:" + dir, title: L("Xcode export leftovers"), subtitle: dir)
+        }
+        if item.category == .agentData, ClaudeTempFiles.folder(path) != nil {
+            let root = ((path as NSString).deletingLastPathComponent as NSString).deletingLastPathComponent
+            return FolderHint(id: "dir:" + root, title: L("Claude Code temporary files"), subtitle: root)
+        }
         guard path.hasPrefix(home + "/") else {
             let parent = (path as NSString).deletingLastPathComponent
             return FolderHint(id: "dir:" + parent, title: (parent as NSString).lastPathComponent, subtitle: parent)

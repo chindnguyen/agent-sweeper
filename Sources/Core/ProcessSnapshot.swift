@@ -136,11 +136,14 @@ protocol ProcessDetailsReading {
     func executablePath(_ pid: Int32) -> String?
     /// Physical footprint in bytes: the "Memory" column of Activity Monitor.
     func memoryFootprint(_ pid: Int32) -> Int64?
+    /// Paths of the files and folders it holds open; [] when they cannot be read.
+    func openFiles(_ pid: Int32) -> [String]
 }
 
 extension ProcessDetailsReading {
     func memoryFootprint(_ pid: Int32) -> Int64? { nil }
     func executablePath(_ pid: Int32) -> String? { nil }
+    func openFiles(_ pid: Int32) -> [String] { [] }
 }
 
 /// `proc_pidinfo` (no subprocess, no signal). Only works for the current user's processes, which are
@@ -168,6 +171,27 @@ struct DarwinProcessDetails: ProcessDetailsReading {
         var buffer = [CChar](repeating: 0, count: 4 * Int(MAXPATHLEN))
         guard proc_pidpath(pid, &buffer, UInt32(buffer.count)) > 0 else { return nil }
         return String(cString: buffer)
+    }
+
+    func openFiles(_ pid: Int32) -> [String] {
+        let stride = MemoryLayout<proc_fdinfo>.stride
+        let needed = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, nil, 0)
+        guard needed > 0 else { return [] }
+        // Room for a few more: it may open files between the two calls.
+        var fds = [proc_fdinfo](repeating: proc_fdinfo(), count: Int(needed) / stride + 32)
+        let filled = proc_pidinfo(pid, PROC_PIDLISTFDS, 0, &fds, Int32(fds.count * stride))
+        guard filled > 0 else { return [] }
+        return fds.prefix(Int(filled) / stride).compactMap { fd in
+            guard fd.proc_fdtype == UInt32(PROX_FDTYPE_VNODE) else { return nil }
+            var info = vnode_fdinfowithpath()
+            let size = Int32(MemoryLayout<vnode_fdinfowithpath>.stride)
+            guard proc_pidfdinfo(pid, fd.proc_fd, PROC_PIDFDVNODEPATHINFO, &info, size) == size else { return nil }
+            let path = withUnsafeBytes(of: &info.pvip.vip_path) { raw -> String in
+                guard let base = raw.bindMemory(to: CChar.self).baseAddress else { return "" }
+                return String(cString: base)
+            }
+            return path.isEmpty ? nil : path
+        }
     }
 
     func memoryFootprint(_ pid: Int32) -> Int64? {
