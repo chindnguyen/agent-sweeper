@@ -129,6 +129,8 @@ final class RecordingRunner: CommandRunning {
 /// the user's global config switched off, so hooks or signing settings cannot interfere.
 struct GitFixture {
     let env: TestEnv
+    /// When its commits and checkouts say they were made; nil = now.
+    var daysAgo: Double? = nil
 
     static var gitEnv: [String: String] {
         var e = ProcessInfo.processInfo.environment
@@ -142,7 +144,12 @@ struct GitFixture {
 
     @discardableResult
     func git(_ dir: String, _ args: String...) throws -> String {
-        let r = ProcessRunner().run(Shell.gitPath, ["-C", dir] + args, environment: Self.gitEnv)
+        var vars = Self.gitEnv
+        if let daysAgo {
+            let date = "@\(Int(Date().timeIntervalSince1970 - daysAgo * 86_400)) +0000"
+            vars["GIT_AUTHOR_DATE"] = date; vars["GIT_COMMITTER_DATE"] = date
+        }
+        let r = ProcessRunner().run(Shell.gitPath, ["-C", dir] + args, environment: vars)
         guard r.code == 0 else { throw NSError(domain: "git", code: Int(r.code), userInfo: [NSLocalizedDescriptionKey: "git \(args): \(r.err)"]) }
         return r.out
     }
