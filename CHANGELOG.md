@@ -6,17 +6,6 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
-### Added
-
-- Unused agent data: the temporary files Claude Code sessions leave in `/private/tmp` (scratchpad and task output) are listed to review once nothing in them changed for 3 days. They go to the Trash, and are kept while a running session may be using them.
-- Xcode build cache: folders Xcode leaves in the temporary folder when it exports an app are listed to review as one item.
-- Xcode build cache: DerivedData that builds leave inside a repo or a worktree (`xcodebuild -derivedDataPath build/dd`) is now found, when git ignores it. In a worktree it is safe after the worktree idle days (7), in a main checkout after the "not used" days (30); from 3 days on it can be picked by hand. Only what Xcode wrote is deleted: archives, exports, logs and test results next to it stay. It is kept while a process uses that checkout, and checked again right before it is deleted. If automatic cleaning is on for Xcode build cache, the safe ones are cleaned automatically too.
-
-### Fixed
-
-- A merged, clean worktree was offered as safe while a process was running in it, such as a Claude Code session or a shell, and cleaning in the app or automatically removed it. It is now kept, with the reason "In use by …", and running processes are checked again right before a worktree is removed. Only `agent-sweeper clean` checked this before.
-- Running processes: a dev server an agent started with `pnpm dev` (or `bun run dev`, `npx vite`, `flask run`…) was listed as an MCP server when the port was held by a child process. It is now on the Dev servers page.
-
 ## [1.2.2] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).
@@ -25,15 +14,20 @@ Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).
 
 - Running processes: test runners left behind (vitest, jest, mocha, ava, pytest, Playwright) are listed to review on Sessions & tasks. For vitest, Jest and Playwright that includes workers that keep running after their test run ended.
 - A warning, and one notification, when the processes of one agent session or of a test runner left behind hold a quarter of the Mac's memory or more (at least 4 GB). It never stops anything; turn the notification off in Settings › Running.
+- Unused agent data: the temporary files Claude Code sessions leave in `/private/tmp` (scratchpad and task output) are listed to review once nothing in them changed for 3 days. They go to the Trash, and are kept while a running session may be using them.
+- Xcode build cache: folders Xcode leaves in the temporary folder when it exports an app are listed to review as one item once untouched for a day. They are deleted outright, and kept while Xcode runs.
+- Xcode build cache: DerivedData that builds leave inside a repo or a worktree (`xcodebuild -derivedDataPath build/dd`) is now found, when git ignores it. In a worktree it is safe after the worktree idle days (7), in a main checkout after the "not used" days (30); from 3 days on it can be picked by hand. Only what Xcode wrote is deleted: archives, exports, logs and test results next to it stay. It is kept while a process uses that checkout, and checked again right before it is deleted. Automatic cleaning, when it is on with Xcode build cache (its default), deletes the safe ones too, and so does `agent-sweeper clean`.
 
 ### Changed
 
-- RAM of running processes is now measured like Activity Monitor does: compressed and swapped memory counts too, so figures can be much higher than before.
+- RAM of running processes is now measured like Activity Monitor does: compressed and swapped memory counts too, so figures can be much higher than before, and the battery reminder can come more often.
 - The switch that moves old screenshots to the Trash automatically is now in Settings › Automatic, right under the main switch it depends on. Settings › Your files shows whether it is on and links there. Your choice is kept.
 - While automatic cleaning is off, the settings that depend on it (when it runs, the categories it cleans, old screenshots) are dimmed and locked in Settings › Automatic, all in one card. What you chose is kept.
 
 ### Fixed
 
+- A merged, clean worktree was offered as safe while a process was running in it, such as a Claude Code session or a shell, and cleaning in the app or automatically removed it. It is now kept, with the reason "In use by …", and running processes are checked again right before a worktree is removed. Only `agent-sweeper clean` checked this before.
+- Running processes: a dev server an agent started with `pnpm dev` (or `bun run dev`, `npx vite`, `flask run`…) was listed as an MCP server when the port was held by a child process. It is now on the Dev servers page.
 - Screenshots on the Desktop waited for review, and were never moved to the Trash automatically, when iCloud Drive held a folder named Desktop although Desktop & Documents was off. The app now checks whether the Desktop itself, or the screenshot, belongs to iCloud.
 
 ## [1.2.1] - 2026-12-24
