@@ -79,7 +79,7 @@ final class CLICleanTests: XCTestCase {
         XCTAssertEqual(executor([.caches], ops: ops, inUse: nil).execute([env.pathItem(p)], trigger: .manual).map(\.result), [.skipped],
                        "the app checks caches too")
         for trigger in [Trigger.manual, .auto] {
-            let out = env.executor(fileOps: ops, inUse: FakeInUse([p])).execute([env.pathItem(p)], trigger: trigger)
+            let out = env.executor(fileOps: ops, inUse: FakeInUse(why: "In use by claude")).execute([env.pathItem(p)], trigger: trigger)
             XCTAssertEqual(out.first?.reason, "In use by claude", "\(trigger)")
         }
         XCTAssertTrue(ops.touched.isEmpty)
