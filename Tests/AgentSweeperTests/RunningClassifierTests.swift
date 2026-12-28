@@ -331,6 +331,58 @@ final class RunningClassifierTests: XCTestCase {
         XCTAssertNil(items.first { $0.identity.pid == 12 })
     }
 
+    func testDevServerListeningInAChildIsNotAnMCPServer() throws {
+        for command in ["pnpm dev", "node /opt/tools/bin/pnpm run dev", "npx vite", "python3 manage.py runserver"] {
+            let child = command.hasPrefix("python3") ? command : "node /Users/me/code/demo-app/node_modules/vite/bin/vite.js"
+            let rows = [
+                proc(10, 1, "/Users/me/.local/bin/claude", age: 0.5 * h, cwd: repo),
+                proc(11, 10, command, cwd: repo),
+                proc(12, 11, "sh -c vite", cwd: repo),
+                proc(13, command.hasPrefix("python3") ? 11 : 12, child, cwd: repo),
+            ]
+            let items = RunningClassifier.classify(ProcessSnapshot(takenAt: now, uid: uid, processes: rows, listeningPorts: [13: [5173]]),
+                                                   context: RunningContext(selfPID: 99, folderExists: { _ in true }))
+            XCTAssertFalse(items.contains { $0.group == .mcpServer }, command)
+            let server = try XCTUnwrap(items.first { $0.group == .devServer }, command)
+            XCTAssertEqual(server.identity.pid, 13, command)
+            XCTAssertEqual(server.ports, [5173], command)
+            XCTAssertEqual(server.reason, .usedByLiveSession, command)
+        }
+    }
+
+    func testHelpersOfADevServerAreNotStuckTasks() {
+        let rows = [
+            proc(10, 1, "/Users/me/.local/bin/claude", age: h, cwd: repo),
+            proc(11, 10, "pnpm dev", cwd: repo),
+            proc(12, 11, "node /Users/me/code/demo-app/node_modules/.bin/vite", cwd: repo),
+            proc(13, 11, "node worker.js", cwd: repo),
+            proc(20, 10, "/bin/zsh -c node build.js", cwd: repo),
+            proc(21, 20, "node build.js", cwd: repo),
+        ]
+        func snap(_ at: TimeInterval) -> ProcessSnapshot {
+            ProcessSnapshot(takenAt: now.addingTimeInterval(at), uid: uid, processes: rows, listeningPorts: [12: [5173]])
+        }
+        let items = RunningClassifier.classify(snap(0), ledger: ActivityLedger().recording(snap(-2400)).recording(snap(0)),
+                                               context: RunningContext(selfPID: 99, folderExists: { _ in true }))
+        XCTAssertEqual(items.filter { $0.group == .devServer }.map(\.identity.pid), [12])
+        XCTAssertEqual(items.filter { $0.group == .task }.map(\.identity.pid), [21], "only the build, not the dev server's helper")
+    }
+
+    func testMCPServerWithAListeningChildStaysAnMCPServer() {
+        for command in ["npm exec @scope/notes-server", "node /Users/me/servers/notes/index.js", "uv run server.py",
+                        "pnpm dlx notes-server", "pnpm run mcp:dev", "npx -y example-mcp", "bun run /Users/me/servers/notes/index.ts"] {
+            let rows = [
+                proc(10, 1, "/Users/me/.local/bin/claude", age: 0.5 * h, cwd: repo),
+                proc(11, 10, command),
+                proc(12, 11, "node /Users/me/servers/bridge.js"),
+            ]
+            let items = RunningClassifier.classify(ProcessSnapshot(takenAt: now, uid: uid, processes: rows, listeningPorts: [12: [9100]]),
+                                                   context: RunningContext(selfPID: 99))
+            XCTAssertEqual(items.first { $0.identity.pid == 11 }?.group, .mcpServer, command)
+            XCTAssertFalse(items.contains { $0.group == .devServer }, command)
+        }
+    }
+
     func testStoppedProcessIsWaitingForInput() {
         let rows = [
             proc(10, 1, "/Users/me/.local/bin/claude", age: h),
@@ -768,6 +820,23 @@ final class RunningRecognizerTests: XCTestCase {
                   "node /Users/me/servers/x/index.js --name example-mcp"]
         for a in yes { XCTAssertTrue(RunningClassifier.looksLikeMCP(a), a) }
         for a in no { XCTAssertFalse(RunningClassifier.looksLikeMCP(a), a) }
+    }
+
+    func testStartsDevServer() {
+        for args in ["pnpm dev", "pnpm run start", "pnpm --filter web dev", "pnpm -C /Users/me/code/demo-app dev", "pnpm exec vite",
+                     "node /Users/me/.cache/pnpm/9.0.0/bin/pnpm.cjs dev", "bun run dev", "deno task dev", "npx next@15 dev",
+                     "node /Users/me/code/demo-app/node_modules/next/dist/bin/next dev", "uv run uvicorn app:app --reload",
+                     "uv run python manage.py runserver", "uv --directory /Users/me/code/demo-app run uvicorn app:app",
+                     "node /opt/tools/bin/yarn workspace web dev"] {
+            XCTAssertTrue(RunningClassifier.startsDevServer(args), args)
+        }
+        for args in ["pnpm", "pnpm dlx notes-server", "pnpm exec notes-server", "pnpm run mcp:dev", "pnpm --filter=notes-mcp start",
+                     "pnpm --filter @acme/mcp-tools dev", "node /opt/tools/bin/yarn workspace notes-mcp start", "npx notes-server", "npx tsx src/index.ts",
+                     "bunx notes-server", "bun x notes-server", "bun run index.ts", "bun /Users/me/servers/notes/index.ts",
+                     "deno run server.ts", "uvx notes-server", "uv run server.py", "node server.js", "docker run -i --rm example/notes",
+                     "python3 -m notes_server"] {
+            XCTAssertFalse(RunningClassifier.startsDevServer(args), args)
+        }
     }
 
     func testMCPKeyCollapsesCopies() {
