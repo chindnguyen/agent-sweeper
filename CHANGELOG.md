@@ -13,6 +13,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Fixed
 
 - A merged, clean worktree was offered as safe while a process was running in it, such as a Claude Code session or a shell, and cleaning in the app or automatically removed it. It is now kept, with the reason "In use by …", and running processes are checked again right before a worktree is removed. Only `agent-sweeper clean` checked this before.
+- Running processes: a dev server an agent started with `pnpm dev` (or `bun run dev`, `npx vite`, `flask run`…) was listed as an MCP server when the port was held by a child process. It is now on the Dev servers page.
 
 ## [1.2.2] - 2026-12-28
 
