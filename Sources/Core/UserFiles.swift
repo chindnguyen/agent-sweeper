@@ -28,7 +28,7 @@ struct UserFileInfo: Codable, Hashable {
     var installedVersion: String? = nil
     var installedPath: String? = nil
     // Screenshots
-    /// In a folder synced by iCloud Desktop & Documents: trashing removes it on every device.
+    /// Synced by iCloud, by its folder or on its own: trashing removes it on every device.
     var cloudSynced: Bool = false
 }
 
@@ -102,18 +102,29 @@ protocol FileMetadataProviding {
     func isCloudItem(_ path: String) -> Bool
 }
 
+/// The parts of iCloud Desktop & Documents that show on disk.
+enum ICloudFolders {
+    /// macOS puts this attribute on `~/Desktop` and `~/Documents` while Desktop & Documents is on.
+    static let syncAttribute = "com.apple.icloud.desktop"
+
+    static func hasSyncAttribute(_ path: String) -> Bool { getxattr(path, syncAttribute, nil, 0, 0, 0) >= 0 }
+}
+
 extension FileMetadataProviding {
-    /// The folder is synced by iCloud: it belongs to iCloud Drive itself, lies inside it, or iCloud
-    /// Drive links to it. With Desktop & Documents on, `CloudDocs/Desktop` is a symlink to `~/Desktop`;
-    /// a real folder with that name (left behind, or from another Mac) says nothing about this Desktop.
+    /// The folder is synced by iCloud: it belongs to iCloud Drive or lies inside it, or Desktop &
+    /// Documents is on and covers it. That shows as an attribute on the two folders, or as symlinks to
+    /// them in iCloud Drive. A real folder named Desktop in iCloud Drive (left behind, or from another
+    /// Mac) says nothing about this Desktop.
     func isCloudSynced(folder: String, home: String) -> Bool {
         if isCloudItem(folder) { return true }
         let resolved = FS.resolvedOrSelf(folder)
         let cloud = FS.resolvedOrSelf(home + "/Library/Mobile Documents/com~apple~CloudDocs")
-        func isInside(_ root: String) -> Bool { resolved == root || resolved.hasPrefix(root + "/") }
-        if isInside(cloud) { return true }
-        return ["Desktop", "Documents"].map { cloud + "/" + $0 }
-            .contains { FS.isSymlink($0) && isInside(FS.resolvedOrSelf($0)) }
+        let own = [home + "/Desktop", home + "/Documents"].map(FS.resolvedOrSelf)
+        let links = [cloud + "/Desktop", cloud + "/Documents"].filter(FS.isSymlink).map(FS.resolvedOrSelf)
+        var synced = [cloud] + links
+        // One switch covers both folders, and macOS may link or mark only one of them.
+        if own.contains(where: { links.contains($0) || ICloudFolders.hasSyncAttribute($0) }) { synced += own }
+        return synced.contains { resolved == $0 || resolved.hasPrefix($0 + "/") }
     }
 }
 

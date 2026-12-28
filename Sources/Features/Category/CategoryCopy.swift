@@ -93,8 +93,8 @@ enum CategoryCopy {
     }
 
     /// Warnings above the groups, for what must not be missed in a column of small text: permanent
-    /// deletion (simulators), files deleted with a worktree, possible sign-ins in agent folders, and a
-    /// Desktop synced by iCloud. The info banners the page summary replaced are gone.
+    /// deletion (simulators), files deleted with a worktree, possible sign-ins in agent folders, and
+    /// screenshots synced by iCloud. The info banners the page summary replaced are gone.
     static func banner(_ c: Category, items: [CleanItem]) -> (BannerKind, String)? {
         switch c {
         case .simulators:
@@ -104,7 +104,7 @@ enum CategoryCopy {
         case .agentData:
             return (.warning, L("Agent folders can hold settings, models and sign-ins. Everything here needs your review and only goes to the Trash."))
         case .screenshots where UserFileCopy.cloudSynced(items) > 0:
-            return (.warning, L("Your Desktop is synced by iCloud (Desktop & Documents). Moving a screenshot to the Trash removes it on every device with the same Apple ID, so screenshots there need your review."))
+            return (.warning, L("Some screenshots are synced by iCloud. Moving one to the Trash removes it on every device with the same Apple ID, so they need your review."))
         default:
             return nil
         }

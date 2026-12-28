@@ -522,6 +522,16 @@
         }
       }
     },
+    "Some screenshots are synced by iCloud. Moving one to the Trash removes it on every device with the same Apple ID, so they need your review.": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số ảnh đang đồng bộ iCloud. Chuyển ảnh vào Thùng rác sẽ xoá nó trên mọi thiết bị dùng cùng Apple ID, vì vậy những ảnh này cần bạn xem."
+          }
+        }
+      }
+    },
     "Still running on battery": {
       "extractionState": "manual",
       "localizations": {
@@ -5473,16 +5483,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Không rõ ngày"
-          }
-        }
-      }
-    },
-    "Your Desktop is synced by iCloud (Desktop & Documents). Moving a screenshot to the Trash removes it on every device with the same Apple ID, so screenshots there need your review.": {
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Desktop đang đồng bộ iCloud (Desktop & Documents). Chuyển ảnh vào Thùng rác sẽ xoá nó trên mọi thiết bị dùng cùng Apple ID, vì vậy ảnh ở đó cần bạn xem."
           }
         }
       }

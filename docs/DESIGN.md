@@ -161,7 +161,7 @@ Two categories outside the agent scope that clean **the user's own files**: alwa
 | Group by menu | App / No grouping (the menu's "Folder" item, relabelled) | Month / No grouping |
 | Columns | File · Size · Last opened · Safety | as Installers |
 | Reason line | "Figma 124.3 installed (DMG has 124.1)" | "Taken 45 days ago, not opened since" / "Last opened 30 days ago" |
-| Page summary | "Trash installers of installed apps"; mounted images, new downloads and every .pkg wait for review | "Trash the ones you never opened"; recent, tagged and renamed ones are kept. **Warning** banner (yellow) when the Desktop is synced by iCloud: removed on every device |
+| Page summary | "Trash installers of installed apps"; mounted images, new downloads and every .pkg wait for review | "Trash the ones you never opened"; recent, tagged and renamed ones are kept. **Warning** banner (yellow) when screenshots are synced by iCloud: removed on every device |
 | Action button | "Move N items to Trash…" (accent) | as Installers |
 
 - **Sidebar**: the subgroup "Your own files · not from agents" inside "Free up disk", after the 6 agent categories (§4). A category that is off: icon and name in `muted`/`secondary`, and on the right a mono 10.5 label "OFF" in `muted`; clicking still opens the page (screen 21).

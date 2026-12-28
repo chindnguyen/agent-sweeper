@@ -338,7 +338,21 @@ final class UserFilesTests: XCTestCase {
         let path = try shot("Screenshot 2026-10-02 at 10.00.00.png", takenDaysAgo: 70)
         XCTAssertEqual(screenshotScanner.items(ctx()).first { $0.path == path }?.safety, .review)
 
-        // A save location that is itself a link into iCloud Drive.
+        // One link is enough: macOS may leave out the one to the Desktop.
+        try fm.removeItem(atPath: cloudDocs + "/Desktop")
+        XCTAssertTrue(meta.isCloudSynced(folder: desktop, home: env.home))
+        try fm.removeItem(atPath: cloudDocs + "/Documents")
+        XCTAssertFalse(meta.isCloudSynced(folder: desktop, home: env.home))
+
+        // No link at all, only the attribute macOS puts on the folders.
+        XCTAssertEqual(setxattr(desktop, ICloudFolders.syncAttribute, "1", 1, 0, 0), 0)
+        XCTAssertTrue(meta.isCloudSynced(folder: desktop, home: env.home))
+        XCTAssertTrue(SystemFileMetadata().isCloudSynced(folder: desktop, home: env.home))
+        XCTAssertTrue(meta.isCloudSynced(folder: env.home + "/Documents/Shots", home: env.home))
+        XCTAssertFalse(meta.isCloudSynced(folder: env.home + "/Pictures/Shots", home: env.home))
+        XCTAssertEqual(removexattr(desktop, ICloudFolders.syncAttribute, 0), 0)
+
+        // A folder that is itself a link into iCloud Drive.
         try env.mkdir(cloudDocs + "/Shots")
         try fm.createSymbolicLink(atPath: env.home + "/Shots", withDestinationPath: cloudDocs + "/Shots")
         XCTAssertTrue(meta.isCloudSynced(folder: env.home + "/Shots", home: env.home))
