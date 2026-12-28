@@ -28,7 +28,7 @@ struct UserFileInfo: Codable, Hashable {
     var installedVersion: String? = nil
     var installedPath: String? = nil
     // Screenshots
-    /// In a folder synced by iCloud Desktop & Documents: trashing removes it on every device.
+    /// Synced by iCloud, by its folder or on its own: trashing removes it on every device.
     var cloudSynced: Bool = false
 }
 
@@ -98,8 +98,35 @@ protocol FileMetadataProviding {
     func finderTags(_ path: String) -> [String]
     /// iCloud file whose content is not on this Mac (`SF_DATALESS`).
     func isDataless(_ path: String) -> Bool
-    /// The folder is synced by iCloud Desktop & Documents.
-    func isCloudSynced(folder: String, home: String) -> Bool
+    /// The file or folder itself belongs to iCloud Drive (`isUbiquitousItem`).
+    func isCloudItem(_ path: String) -> Bool
+}
+
+/// The parts of iCloud Desktop & Documents that show on disk.
+enum ICloudFolders {
+    /// macOS puts this attribute on `~/Desktop` and `~/Documents` while Desktop & Documents is on, as
+    /// reported by brunerd.com (2022); Apple does not document it, so it is only one sign among others.
+    static let syncAttribute = "com.apple.icloud.desktop"
+
+    static func hasSyncAttribute(_ path: String) -> Bool { getxattr(path, syncAttribute, nil, 0, 0, 0) >= 0 }
+}
+
+extension FileMetadataProviding {
+    /// The folder is synced by iCloud: it belongs to iCloud Drive or lies inside it, or Desktop &
+    /// Documents is on and covers it. That shows as an attribute on the two folders, or as symlinks to
+    /// them in iCloud Drive. A real folder named Desktop in iCloud Drive (left behind, or from another
+    /// Mac) says nothing about this Desktop.
+    func isCloudSynced(folder: String, home: String) -> Bool {
+        if isCloudItem(folder) { return true }
+        let resolved = FS.resolvedOrSelf(folder)
+        let cloud = FS.resolvedOrSelf(home + "/Library/Mobile Documents/com~apple~CloudDocs")
+        let own = [home + "/Desktop", home + "/Documents"].map(FS.resolvedOrSelf)
+        let links = [cloud + "/Desktop", cloud + "/Documents"].filter(FS.isSymlink).map(FS.resolvedOrSelf)
+        var synced = [cloud] + links
+        // One switch covers both folders, and macOS may link or mark only one of them.
+        if own.contains(where: { links.contains($0) || ICloudFolders.hasSyncAttribute($0) }) { synced += own }
+        return synced.contains { resolved == $0 || resolved.hasPrefix($0 + "/") }
+    }
 }
 
 struct SystemFileMetadata: FileMetadataProviding {
@@ -138,14 +165,8 @@ struct SystemFileMetadata: FileMetadataProviding {
         return st.st_flags & UInt32(0x4000_0000) != 0   // SF_DATALESS
     }
 
-    func isCloudSynced(folder: String, home: String) -> Bool {
-        if values(folder, [.isUbiquitousItemKey])?.isUbiquitousItem == true { return true }
-        let resolved = FS.resolvedOrSelf(folder)
-        let cloud = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
-        if resolved.hasPrefix(cloud) { return true }
-        // Desktop & Documents in iCloud: the CloudDocs folder holds a Desktop folder.
-        if resolved == FS.resolvedOrSelf(home + "/Desktop") { return FS.isDirectory(cloud + "Desktop") }
-        return false
+    func isCloudItem(_ path: String) -> Bool {
+        values(path, [.isUbiquitousItemKey])?.isUbiquitousItem == true
     }
 }
 

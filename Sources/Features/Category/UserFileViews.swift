@@ -94,7 +94,7 @@ enum UserFileCopy {
         c == .installers ? L("Turn on and scan installers") : L("Turn on and scan screenshots")
     }
 
-    /// Screenshots in a folder synced by iCloud, among `items`.
+    /// Screenshots synced by iCloud, among `items`.
     static func cloudSynced(_ items: [CleanItem]) -> Int { items.filter { $0.file?.cloudSynced == true }.count }
 }
 

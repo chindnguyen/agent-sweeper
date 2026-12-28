@@ -241,7 +241,7 @@ struct ConfirmModel {
         return parts.joined(separator: " ")
     }
 
-    /// Screenshots in a folder synced by iCloud: trashing them removes them on every device (SPEC §5.8).
+    /// Screenshots synced by iCloud: trashing them removes them on every device (SPEC §5.8).
     var cloudWarning: String? {
         let n = UserFileCopy.cloudSynced(items)
         guard n > 0 else { return nil }

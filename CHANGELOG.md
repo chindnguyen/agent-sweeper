@@ -15,6 +15,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - RAM of running processes is now measured like Activity Monitor does: compressed and swapped memory counts too, so figures can be much higher than before.
 
+### Fixed
+
+- Screenshots on the Desktop waited for review, and were never moved to the Trash automatically, when iCloud Drive held a folder named Desktop although Desktop & Documents was off. The app now checks whether the Desktop itself, or the screenshot, belongs to iCloud.
+
 ## [1.2.1] - 2026-12-24
 
 Full release notes: [docs/release-notes/1.2.1.md](docs/release-notes/1.2.1.md).
