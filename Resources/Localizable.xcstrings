@@ -17836,6 +17836,39 @@
           }
         }
       }
+    },
+    "%@ needs it; get it back with npx playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng npx playwright install"
+          }
+        }
+      }
+    },
+    "Could not check which projects need this browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được dự án nào đang cần trình duyệt này"
+          }
+        }
+      }
+    },
+    "Not downloaded again by itself; get it back with npx puppeteer browsers install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tự tải lại; tải lại bằng npx puppeteer browsers install"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

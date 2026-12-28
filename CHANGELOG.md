@@ -25,6 +25,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Project folders: a folder that is a git repo itself is now found, as documented. A repo directly in your home folder is suggested too.
 - Git worktrees: removing a very large worktree is no longer stopped after 2 minutes, which left part of its folder behind. Such a leftover folder is now listed to review and goes to the Trash, instead of being reported as gone.
 - Git worktrees and DerivedData outside your home and project folders are now kept, instead of listed as safe and then always skipped.
+- Caches: Puppeteer's browsers, and older Playwright browsers that a project on this Mac still needs, are now to review instead of safe. They do not come back by themselves; the reason names the command that downloads them again.
+- Xcode build cache: a project on a drive that is not connected no longer counts as deleted, so its recent build data is kept.
 - An item picked as safe that needs a review by the time it is cleaned is skipped.
 - MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
 

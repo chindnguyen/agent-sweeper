@@ -51,7 +51,8 @@ struct DerivedDataScanner: Scanner {
 
         var safety: Safety
         var reason: String
-        if let ws = workspace, !FS.exists(ws) {
+        // A project on a drive that is not mounted is not gone: its age decides, as for any other.
+        if let ws = workspace, FS.presence(ws) == .gone {
             safety = .safe; reason = L("Project no longer exists")
         } else if workspace == nil {
             // No info.plist: we cannot tell what it belongs to → keep (SPEC unclear; safer).
