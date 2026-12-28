@@ -51,7 +51,7 @@ DerivedData inside your repos and their linked worktrees is listed too, whatever
 
 - **Safe** when not built for **7 days** in a linked worktree (the idle days of Git worktrees) or **30 days** in the main checkout. **To review** from **3 days** on. Deleting it means the next build starts from scratch.
 - Only folders that git ignores and that Xcode made for a project of that same checkout are listed, up to three folders below the checkout or below a `build` folder.
-- Only what Xcode wrote is deleted. Everything else in `build/`, such as archives (`.xcarchive`), exports, logs and test results, stays, also when it is in the DerivedData folder itself. Its `Logs` folder stays when it has test results (`.xcresult`).
+- Only what Xcode wrote is deleted. Everything else in `build/`, such as archives (`.xcarchive`), exports, logs and test results, stays, also when it is in the DerivedData folder itself. Its `Logs` folder stays when it has test results (`.xcresult`). Files of yours inside its `Build` or `Logs` folder are deleted with it, and so are the dSYMs in there: archive the builds you ship.
 - **Kept** while a process runs in that checkout or names it ("In use by xcodebuild"), when the worktree is locked, or when an `.xcarchive`, `.ipa`, `.dmg`, `.pkg` or `.xcresult` is among what would be deleted (dependencies aside). Before deleting, the app checks again, and also skips it when it holds a git clone with changes of yours.
 - A worktree that can be removed takes its build data with it, so that data is not listed here a second time. The command line lists it when worktrees are not part of the run.
 
