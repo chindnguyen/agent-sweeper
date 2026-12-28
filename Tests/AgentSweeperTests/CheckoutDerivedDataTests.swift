@@ -106,7 +106,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         let dd = try derived(repo, "build/dd", days: 40)
         try env.write(dd + "/Build/Products/App.xcarchive/Info.plist")
         try age(dd, days: 40)
-        XCTAssertEqual(try item(await found(context()), "app/build/dd").safety, .keep)
+        let items = await found(context())
+        XCTAssertEqual(try item(items, "app/build/dd").safety, .keep)
     }
 
     func testCheckoutInUseIsKept() async throws {
@@ -124,7 +125,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
     func testLockedWorktreeIsKept() async throws {
         try derived(wt, "build/dd", days: 40)
         try GitFixture(env: env).git(repo, "worktree", "lock", wt)
-        XCTAssertEqual(try item(await found(context()), "feature/build/dd").reason, "Locked")
+        let items = await found(context())
+        XCTAssertEqual(try item(items, "feature/build/dd").reason, "Locked")
     }
 
     /// Its build data goes with the worktree: not listed, and not counted, twice.
