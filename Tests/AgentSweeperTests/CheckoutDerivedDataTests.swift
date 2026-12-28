@@ -285,7 +285,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
     func testProcessesInANestedCheckoutDoNotCount() {
         let main = "/w/app", inner = "/w/app/.claude/worktrees/x"
         func reason(args: String = "zsh", folder: String = "/") -> String? {
-            ProcessInUseChecker.Snapshot(rows: [.init(name: "zsh", args: args, folders: [folder])]).reason(for: [main], except: [inner])
+            ProcessInUseChecker.Snapshot(rows: [.init(pid: 9, args: args, folders: [folder])], table: ProcessTable([])).reason(for: [main], except: [inner])
         }
         XCTAssertNil(reason(folder: inner + "/src"))
         XCTAssertNil(reason(args: "claude --dir \(inner)"))
@@ -293,7 +293,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertNotNil(reason(folder: inner + "-2"))
         XCTAssertNotNil(reason(args: "claude \(inner) \(main)/a"))
         XCTAssertNotNil(reason(args: "claude \(inner)-2"))
-        XCTAssertNotNil(ProcessInUseChecker.Snapshot(rows: nil).reason(for: [main], except: [inner]))
+        XCTAssertNotNil(ProcessInUseChecker.Snapshot(rows: nil, table: ProcessTable([])).reason(for: [main], except: [inner]))
     }
 
     private func run(_ items: [CleanItem], _ c: ScanContext, trigger: Trigger = .manual) -> [ExecutionOutcome] {
