@@ -305,7 +305,7 @@ struct FooterAction: Equatable {
         if category == .simulators || kinds.contains(.simctlDelete) {
             return FooterAction(title: L("Delete \(n) simulator\(n == 1 ? "" : "s")…"), style: .danger, opensSheet: true)
         }
-        if category == .worktrees {
+        if category == .worktrees, kinds != [.trash] {   // what is left of a worktree goes to the Trash
             return FooterAction(title: n == 0 ? L("Remove worktrees") : L("Remove \(n) worktree\(n == 1 ? "" : "s")…"),
                                 style: .accent, opensSheet: true)
         }

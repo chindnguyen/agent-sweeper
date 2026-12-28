@@ -577,7 +577,9 @@ final class GitWorktreeTests: XCTestCase {
         let item = try scanItem(repo: repo, wt: wt)
         XCTAssertEqual(item.safety, .review)
         XCTAssertEqual(item.action, .trash([wt]))
-        XCTAssertEqual(WorktreeInspector().scan(repos: [repo]).first?.isLeftover, true)
+        let info = try XCTUnwrap(WorktreeInspector().scan(repos: [repo]).first)
+        XCTAssertTrue(info.isLeftover)
+        XCTAssertEqual(info.threshold(idleDays: 7, mergedIdleDays: 3), 7, "nobody knows its work is done")
 
         let ops = RecordingFileOps()
         XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse([wt]))

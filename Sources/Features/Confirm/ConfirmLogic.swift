@@ -236,7 +236,7 @@ struct ConfirmModel {
             parts.append(L("No \(list) in this clean."))
         }
         // What goes to the Trash is said in `reclaimLine`, under the title.
-        if items.contains(where: { $0.category == .worktrees }) {
+        if items.contains(where: { $0.action?.kind == .gitWorktreeRemove }) {
             parts.append(L("Removing a worktree also deletes its git-ignored files (.env, node_modules)."))
         }
         return parts.joined(separator: " ")

@@ -62,8 +62,8 @@ struct WorktreeInfo: Identifiable, Hashable {
     var repoName: String { (repo as NSString).lastPathComponent }
     var name: String { (path as NSString).lastPathComponent }
 
-    /// Merged, nothing changed, untracked or unpushed, not locked: the work is done.
-    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil && inner == .none }
+    /// Merged, nothing changed, untracked or unpushed, not locked: the work is done. Nobody knows that of a leftover folder.
+    var isDone: Bool { !isLeftover && !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil && inner == .none }
 
     /// `mergedIdleDays`: the shorter wait for a worktree whose work is done (nil = `n`).
     func status(idleDays n: Int, mergedIdleDays: Int? = nil) -> WTStatus {
@@ -281,7 +281,7 @@ struct WorktreeInspector {
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: 0, changed: 0, untracked: 0,
                                 unpushed: 0, merged: false, locked: raw.locked, isMissing: false, isOffline: true)
         case .present:
-            let last = FS.newestMtime(raw.path, maxDepth: 2)?.timeIntervalSince1970 ?? 0
+            let last = FS.newestMtimeInTree(raw.path)?.timeIntervalSince1970 ?? 0   // git cannot say what changed
             let inside = nested ?? Self.checkoutInside(raw.path)
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: last > 0 ? Int((now - last) / 86400) : 9999,
                                 changed: 0, untracked: 0, unpushed: 0, merged: true, locked: raw.locked, isMissing: false,
