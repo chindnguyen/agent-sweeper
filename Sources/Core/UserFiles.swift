@@ -104,7 +104,8 @@ protocol FileMetadataProviding {
 
 /// The parts of iCloud Desktop & Documents that show on disk.
 enum ICloudFolders {
-    /// macOS puts this attribute on `~/Desktop` and `~/Documents` while Desktop & Documents is on.
+    /// macOS puts this attribute on `~/Desktop` and `~/Documents` while Desktop & Documents is on, as
+    /// reported by brunerd.com (2022); Apple does not document it, so it is only one sign among others.
     static let syncAttribute = "com.apple.icloud.desktop"
 
     static func hasSyncAttribute(_ path: String) -> Bool { getxattr(path, syncAttribute, nil, 0, 0, 0) >= 0 }
