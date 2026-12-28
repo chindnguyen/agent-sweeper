@@ -490,7 +490,7 @@ struct RunningSettingsPage: View {
             SettingsSection(L("Running processes")) {
                 SettingsGroup {
                     SettingsRow(L("Find what agents left running"),
-                                subtitle: L("Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own"),
+                                subtitle: L("Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes and the config files that declare MCP servers, stops nothing on its own"),
                                 bold: true) {
                         PillToggle(isOn: model.processesEnabled, label: L("Running processes")) { model.processesEnabled = $0 }
                     }
