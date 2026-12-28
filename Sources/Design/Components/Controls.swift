@@ -125,7 +125,6 @@ enum CheckTint { case accent, danger, review }
 /// border with no fill, slightly faded, so it reads as a box but clearly not one you can tick. It
 /// shows the "not allowed" cursor and swallows clicks.
 struct CheckBox: View {
-    @Environment(\.palette) private var p
     var state: CheckState
     var disabled: Bool = false
     var tint: CheckTint = .accent
@@ -133,7 +132,7 @@ struct CheckBox: View {
     var action: () -> Void = {}
 
     var body: some View {
-        Button(action: { if !disabled { action() } }) { box }
+        Button(action: { if !disabled { action() } }) { CheckGlyph(state: state, disabled: disabled, tint: tint) }
             .buttonStyle(.plain)
             .disabled(disabled)
             .pointer(!disabled)
@@ -141,6 +140,14 @@ struct CheckBox: View {
             .accessibilityLabel(disabled ? L("Cannot be selected") : label)
             .accessibilityValue(state == .on ? L("checked") : state == .mixed ? L("mixed") : L("unchecked"))
     }
+}
+
+/// The box of a `CheckBox`, drawing only: for a row that is one button itself (`CheckRow`).
+struct CheckGlyph: View {
+    @Environment(\.palette) private var p
+    var state: CheckState
+    var disabled: Bool = false
+    var tint: CheckTint = .accent
 
     private var fill: Color {
         switch tint {
@@ -150,7 +157,7 @@ struct CheckBox: View {
         }
     }
 
-    private var box: some View {
+    var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 3)
                 .fill(disabled ? Color.clear : state == .off ? p.surface : fill)

@@ -4317,12 +4317,12 @@
         }
       }
     },
-    "Has no effect while automatic cleaning is off. Turn on the switch above.": {
+    "Turn on automatic cleaning above first.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chưa có tác dụng khi tự động dọn đang tắt. Bật công tắc ngay bên trên."
+            "value": "Cần bật tự động dọn ở ngay bên trên trước."
           }
         }
       }

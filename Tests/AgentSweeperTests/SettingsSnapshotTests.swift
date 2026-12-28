@@ -97,6 +97,14 @@ final class SettingsSnapshotTests: XCTestCase {
                     XCTAssertEqual(size.width, 640, accuracy: 1)
                     written.append(outputDir.appendingPathComponent("\(name)-\(suffix).png").path)
                 }
+                // Automatic cleaning off (the default): its options are dimmed and locked.
+                let off = settingsModel()
+                off.setAutoClean(false)
+                let offURL = outputDir.appendingPathComponent("06-settings-auto-off-\(suffix).png")
+                _ = try render(SettingsContent(model: off, tab: .constant(.automatic))
+                    .frame(width: 640)
+                    .fixedSize(horizontal: false, vertical: true), palette: palette, to: offURL)
+                written.append(offURL.path)
                 for step in 1...3 {
                     let url = outputDir.appendingPathComponent("16-onboarding-step\(step)-\(suffix).png")
                     let view = OnboardingView(model: onboarding(step: step), home: SampleScanProvider.sampleHome)

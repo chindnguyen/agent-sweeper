@@ -455,7 +455,7 @@ struct FilesSettingsPage: View {
                     // Status only: the switch is in Settings › Automatic, under the main one.
                     SettingsRow(L("Move to Trash automatically"),
                                 subtitle: model.screenshotsAutoTrashStatus,
-                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review, last: true) {
+                                subtitleColor: model.screenshotsAutoTrashBlocked ? p.review : nil, last: true) {
                         LinkButton(title: L("Change in Automatic")) { model.tab = .automatic }
                     }
                 }
@@ -568,8 +568,9 @@ struct AutomaticSettingsPage: View {
                     SettingsRow(L("Also move old screenshots to the Trash"),
                                 subtitle: model.screenshotsAutoTrashHint
                                     ?? L("Safe screenshots only, never deleted outright · asks for confirmation when turned on"),
-                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review) {
-                        PillToggle(isOn: model.screenshotsAutoTrash, locked: model.autoCleanLocked,
+                                subtitleColor: model.screenshotsAutoTrashBlocked ? p.review : nil,
+                                titleDimmed: !model.autoCleanEnabled) {
+                        PillToggle(isOn: model.screenshotsAutoTrash, locked: !model.autoCleanEnabled,
                                    label: L("Also move old screenshots to the Trash")) { model.setScreenshotsAutoTrash($0) }
                     }
                     conditionRow(L("When free space drops below"), on: model.freeBelowGB != nil,
@@ -583,17 +584,17 @@ struct AutomaticSettingsPage: View {
                         SelectMenu(options: [(model.graceSeconds, L("\(model.graceSeconds) seconds"))],
                                    selection: .constant(model.graceSeconds))
                     }
-                }
-            }
-
-            SettingsSection(L("Categories cleaned automatically")) {
-                SettingsGroup {
+                    .settingsDimmed(!model.autoCleanEnabled)
+                    Rule(color: p.line)
+                    // In the same card: it depends on the switch at the top too.
+                    SettingsGroupHeader(L("Categories cleaned automatically"), dimmed: !model.autoCleanEnabled)
                     ForEach(Array(SettingsModel.autoCleanChoices.enumerated()), id: \.element) { i, c in
                         CheckRow(title: CategoryCopy.title(c), subtitle: autoSubtitle(c),
                                  subtitleColor: c == .worktrees ? p.review : nil,
                                  isOn: model.isAutoCleaned(c)) { model.setAutoCleaned(c, $0) }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
+                            .settingsDimmed(!model.autoCleanEnabled)
                         if i < SettingsModel.autoCleanChoices.count - 1 { Rule(color: p.line) }
                     }
                 }
@@ -696,6 +697,7 @@ struct AutomaticSettingsPage: View {
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .settingsDimmed(!model.autoCleanEnabled)   // not the rule below: all separators look the same
             Rule(color: p.line)
         }
     }
@@ -706,10 +708,11 @@ struct AutomaticSettingsPage: View {
                 CheckRow(title: L("On a schedule"), isOn: model.schedule != nil) { model.setSchedule($0 ? .weeklySunday : nil) }
                 SelectMenu(options: CleanSchedule.allCases.map { ($0, $0.title) },
                            selection: Binding(get: { model.schedule ?? .weeklySunday }, set: { model.setSchedule($0) }))
-                    .opacity(model.schedule == nil ? 0.6 : 1)
+                    .opacity(model.schedule == nil && model.autoCleanEnabled ? 0.6 : 1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
+            .settingsDimmed(!model.autoCleanEnabled)
             Rule(color: p.line)
         }
     }
