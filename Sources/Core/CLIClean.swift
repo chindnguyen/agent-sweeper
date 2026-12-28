@@ -35,6 +35,13 @@ enum CLICleanSelector {
         }
     }
 
+    /// The folders nothing may be using when an item is cleaned. For build data also the folder itself: a
+    /// build names that one, and only parts of it may be on the list.
+    static func mustBeUnused(_ item: CleanItem, _ action: CleanAction) -> [String] {
+        let paths = touched(action)
+        return item.category == .build && !paths.contains(item.path) ? paths + [item.path] : paths
+    }
+
     static func select(_ items: [CleanItem], categories: Set<Category>) -> [CleanItem] {
         items.filter { refusal($0, categories: categories) == nil }
     }

@@ -566,6 +566,61 @@ final class DerivedDataScannerTests: ScannerTestCase {
         guard case .current(let cur) = DerivedDataScanner().recheck(old, ctx()) else { return XCTFail() }
         XCTAssertEqual(cur.safety, .keep)
     }
+
+    func testProjectsAreKeptWhileXcodeIsOpen() async throws {
+        let gone = try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        let open: Set<String> = [KnownApp.xcode.bundleID]
+        let kept = try item(await scan(DerivedDataScanner(), ctx(running: open)), "Gone-aaa")
+        XCTAssertEqual(kept.safety, .keep)
+        XCTAssertEqual(kept.reason, L("Xcode is open"))
+        XCTAssertNil(kept.action)
+        let one = try item(await scan(DerivedDataScanner(), ctx()), "Gone-aaa")
+        XCTAssertEqual(one.action, .delete([gone]))
+        guard case .current(let cur) = DerivedDataScanner().recheck(one, ctx(running: open)) else { return XCTFail() }
+        XCTAssertNil(cur.action)
+    }
+
+    func testDSYMsOfProjectsStay() async throws {
+        let gone = try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        for f in ["Build/Products/Release/Old.app/x", "Build/Products/Release/Old.app.dSYM/x", "Logs/Test/Run.xcresult/x", "scm.plist"] {
+            try env.write(gone + "/" + f)
+        }
+        let one = try item(await scan(DerivedDataScanner(), ctx()), "Gone-aaa")
+        XCTAssertEqual(one.action, .delete(["Logs", "scm.plist", "Build/Products/Release/Old.app", "Build/x", "info.plist"].map { gone + "/" + $0 }))
+
+        let c = ctx()
+        let rechecker = DefaultRechecker(idleDays: c.idleDays)
+        ScanEngine(categories: [.build]).installRechecks(on: rechecker) { c }
+        try age(gone, days: 40)
+        let old = try item(await scan(DerivedDataScanner(), c), "Gone-aaa")
+        // Xcode opened after the re-check: the Executor asks once more.
+        let open = FakeRunningApps(running: [KnownApp.xcode.bundleID])
+        XCTAssertEqual(env.executor(rechecker: rechecker, runningApps: open).execute([old], trigger: .manual).first?.result, .skipped)
+        // A build that names the folder, not the parts that are deleted.
+        let cli = Executor(policy: ExecutorPolicy(home: env.home, cliCategories: [.build]), rechecker: rechecker,
+                           runningApps: FakeRunningApps(), history: env.history, isRoot: { false }, inUse: FakeInUse([gone]))
+        XCTAssertEqual(cli.execute([old], trigger: .cli).first?.reason, "In use by claude")
+        let out = env.executor(rechecker: rechecker).execute([old], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertTrue(FS.exists(gone + "/Build/Products/Release/Old.app.dSYM/x"))
+        XCTAssertFalse(FS.exists(gone + "/Build/Products/Release/Old.app"))
+        let left = try item(await scan(DerivedDataScanner(), c), "Gone-aaa")
+        XCTAssertEqual(left.safety, .keep)
+    }
+
+    /// What cannot be read may hold a dSYM.
+    func testUnreadableBuildFolderIsKept() async throws {
+        let gone = try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        try env.write(gone + "/Build/Products/Release/Old.app.dSYM/x")
+        for rel in ["Build/Products/Release", "Build"] {
+            let closed = gone + "/" + rel
+            chmod(closed, 0)
+            defer { chmod(closed, 0o755) }
+            let one = try item(await scan(DerivedDataScanner(), ctx()), "Gone-aaa")
+            XCTAssertEqual(one.safety, .keep, rel)
+            XCTAssertNil(one.action, rel)
+        }
+    }
 }
 
 // MARK: - Sessions
