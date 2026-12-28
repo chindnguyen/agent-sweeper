@@ -264,7 +264,7 @@ final class AppSettings {
         set { defaults.set(newValue, forKey: SettingsKey.screenshotsIncludeRecordings) }
     }
 
-    /// "Automatically move to Trash" (off by default; asks before turning on, SPEC §8).
+    /// "Also move old screenshots to the Trash" (off by default; asks before turning on, SPEC §8).
     // MARK: Updates (SPEC §9.1)
 
     var updatesAutoCheck: Bool {

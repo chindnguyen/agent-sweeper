@@ -173,6 +173,8 @@ final class SettingsModelTests: XCTestCase {
         L10n.override = .en
         let m = model()
         XCTAssertFalse(m.screenshotsAutoTrash, "off by default")
+        XCTAssertNil(m.screenshotsAutoTrashHint)
+        XCTAssertEqual(m.screenshotsAutoTrashStatus, "Off · old screenshots wait for you")
         m.setScreenshotsAutoTrash(true)
         XCTAssertEqual(m.pending, .screenshotsAutoTrash)
         XCTAssertFalse(m.screenshotsAutoTrash, "nothing written before the OK")
@@ -186,12 +188,15 @@ final class SettingsModelTests: XCTestCase {
         m.acknowledged = true
         m.confirmPending()
         XCTAssertTrue(m.screenshotsAutoTrash)
-        XCTAssertEqual(m.screenshotsAutoTrashHint, "Has no effect while screenshots are not scanned.")
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.")
+        XCTAssertEqual(m.screenshotsAutoTrashStatus, "On, but screenshots are not scanned: nothing moves")
         m.setEnabled(.screenshots, true)
         XCTAssertEqual(m.screenshotsAutoTrashHint,
-                       "Automatic cleaning is off: nothing moves until you turn it on in Settings › Automatic.")
+                       "Has no effect while automatic cleaning is off. Turn on the switch above.")
+        XCTAssertEqual(m.screenshotsAutoTrashStatus, "On, but automatic cleaning is off: nothing moves")
         m.setAutoClean(true); m.acknowledged = true; m.confirmPending()
         XCTAssertNil(m.screenshotsAutoTrashHint)
+        XCTAssertEqual(m.screenshotsAutoTrashStatus, "On · safe screenshots only, when automatic cleaning runs")
         XCTAssertTrue(m.settings.effectiveAutoCleanCategories.contains(.screenshots))
         XCTAssertFalse(m.isAutoCleaned(.screenshots), "not one of the category checkboxes")
 
@@ -206,6 +211,8 @@ final class SettingsModelTests: XCTestCase {
         d.setScreenshotsAutoTrash(true)
         XCTAssertNil(d.pending)
         XCTAssertFalse(d.screenshotsAutoTrash)
+        XCTAssertEqual(d.screenshotsAutoTrashHint, d.autoCleanLockReason)
+        XCTAssertEqual(d.screenshotsAutoTrashStatus, d.autoCleanLockReason)
     }
 
     func testSessionsAndAgentDataAreNeverAutoCleaned() {

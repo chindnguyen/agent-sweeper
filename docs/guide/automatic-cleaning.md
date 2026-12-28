@@ -29,7 +29,7 @@ Only **Safe** items that are deleted (rebuilt on demand), in the categories you 
 
 - **Caches & downloads** and **Xcode build cache**: on by default.
 - **Git worktrees** and **simulators**: off by default; each can be added with its own confirmation. Running simulators are never shut down, and no simulator is ever erased automatically.
-- **Screenshots**: only with **Move to Trash automatically** on (off by default, with its own confirmation). Safe screenshots are then moved to the Trash, never deleted.
+- **Screenshots**: only with **Also move old screenshots to the Trash** on, right under the main switch in **Settings › Automatic** (off by default, with its own confirmation). It has no effect unless automatic cleaning is on and screenshots are turned on in **Settings › Your files**. Safe screenshots are then moved to the Trash, never deleted.
 
 ## What it never touches
 

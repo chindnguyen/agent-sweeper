@@ -452,19 +452,18 @@ struct FilesSettingsPage: View {
                     SettingsRow(L("Include screen recordings"), subtitle: L(".mov files named \"Screen Recording …\"")) {
                         PillToggle(isOn: model.screenshotsIncludeRecordings, label: L("Include screen recordings")) { model.screenshotsIncludeRecordings = $0 }
                     }
-                    SettingsRow(L("Automatically move to Trash"),
-                                subtitle: model.screenshotsAutoTrashHint
-                                    ?? L("Safe screenshots only, when automatic cleaning runs · never deleted outright"),
+                    // Status only: the switch is in Settings › Automatic, under the main one.
+                    SettingsRow(L("Move to Trash automatically"),
+                                subtitle: model.screenshotsAutoTrashStatus,
                                 subtitleColor: model.screenshotsAutoTrashHint == nil ? nil : p.review, last: true) {
-                        PillToggle(isOn: model.screenshotsAutoTrash, label: L("Automatically move to Trash")) { model.setScreenshotsAutoTrash($0) }
-                            .disabled(model.autoCleanLocked)
+                        LinkButton(title: L("Change in Automatic")) { model.tab = .automatic }
                     }
                 }
             }
             HStack(alignment: .top, spacing: 8) {
                 Image(systemName: "shield").font(.system(size: 12)).foregroundColor(p.accent).padding(.top, 1)
                 (Text(L("Your files only go to the Trash. Installers are ")) + Text(L("never")).bold()
-                    + Text(L(" cleaned automatically; screenshots only with the switch above. Files with a Finder tag, and renamed screenshots, are always kept.")))
+                    + Text(L(" cleaned automatically; screenshots only if you turn that on in Settings › Automatic. Files with a Finder tag, and renamed screenshots, are always kept.")))
                     .font(Typo.small).foregroundColor(p.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
@@ -566,6 +565,13 @@ struct AutomaticSettingsPage: View {
                         PillToggle(isOn: model.autoCleanEnabled, locked: model.autoCleanLocked,
                                    label: L("Clean safe items automatically")) { model.setAutoClean($0) }
                     }
+                    SettingsRow(L("Also move old screenshots to the Trash"),
+                                subtitle: model.screenshotsAutoTrashHint
+                                    ?? L("Safe screenshots only, never deleted outright · asks for confirmation when turned on"),
+                                subtitleColor: model.screenshotsAutoTrashHint == nil ? nil : p.review) {
+                        PillToggle(isOn: model.screenshotsAutoTrash, locked: model.autoCleanLocked,
+                                   label: L("Also move old screenshots to the Trash")) { model.setScreenshotsAutoTrash($0) }
+                    }
                     conditionRow(L("When free space drops below"), on: model.freeBelowGB != nil,
                                  value: model.freeBelowGB ?? SettingsModel.defaultFreeBelowGB, unit: "GB",
                                  toggle: { model.setFreeBelow(enabled: $0) }, set: { model.setFreeBelow(enabled: true, gb: $0) })
@@ -594,7 +600,7 @@ struct AutomaticSettingsPage: View {
                 HStack(alignment: .top, spacing: 8) {
                     Image(systemName: "shield").font(.system(size: 12)).foregroundColor(p.accent).padding(.top, 1)
                     (Text(L("Automatic cleaning only removes items marked ")) + Text(L("Safe")).bold()
-                        + Text(L(" that rebuild themselves. Simulators, sessions, agent data and everything to review or kept always wait for you.")))
+                        + Text(L(" that rebuild themselves, and safe screenshots if you turn that on. Simulators, sessions, agent data and everything to review or kept always wait for you.")))
                         .font(Typo.small).foregroundColor(p.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }

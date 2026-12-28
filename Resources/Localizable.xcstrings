@@ -4297,42 +4297,92 @@
         }
       }
     },
-    "Has no effect while screenshots are not scanned.": {
+    "Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Không có tác dụng khi chưa bật quét ảnh chụp màn hình."
+            "value": "Chưa có tác dụng: ảnh chụp màn hình chưa được quét. Bật trong Cài đặt › Tệp của bạn."
           }
         }
       }
     },
-    "Automatic cleaning is off: nothing moves until you turn it on in Settings › Automatic.": {
+    "Has no effect while automatic cleaning is off. Turn on the switch above.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tự động dọn đang tắt: chưa có gì được chuyển cho tới khi bạn bật trong Cài đặt › Tự động."
+            "value": "Chưa có tác dụng khi tự động dọn đang tắt. Bật công tắc ngay bên trên."
           }
         }
       }
     },
-    "Automatically move to Trash": {
+    "Also move old screenshots to the Trash": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Tự động chuyển vào Thùng rác"
+            "value": "Chuyển cả ảnh chụp màn hình cũ vào Thùng rác"
           }
         }
       }
     },
-    "Safe screenshots only, when automatic cleaning runs · never deleted outright": {
+    "Change in Automatic": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chỉ ảnh an toàn, khi tự động dọn chạy · không bao giờ xoá hẳn"
+            "value": "Đổi trong Tự động"
+          }
+        }
+      }
+    },
+    "Safe screenshots only, never deleted outright · asks for confirmation when turned on": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ ảnh an toàn, không bao giờ xoá hẳn · hỏi xác nhận khi bật"
+          }
+        }
+      }
+    },
+    "Off · old screenshots wait for you": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang tắt · ảnh cũ chờ bạn tự dọn"
+          }
+        }
+      }
+    },
+    "On, but screenshots are not scanned: nothing moves": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang bật, nhưng chưa quét ảnh chụp màn hình: chưa có gì được chuyển"
+          }
+        }
+      }
+    },
+    "On, but automatic cleaning is off: nothing moves": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang bật, nhưng tự động dọn đang tắt: chưa có gì được chuyển"
+          }
+        }
+      }
+    },
+    "On · safe screenshots only, when automatic cleaning runs": {
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đang bật · chỉ ảnh an toàn, khi tự động dọn chạy"
           }
         }
       }
@@ -4347,12 +4397,12 @@
         }
       }
     },
-    " cleaned automatically; screenshots only with the switch above. Files with a Finder tag, and renamed screenshots, are always kept.": {
+    " cleaned automatically; screenshots only if you turn that on in Settings › Automatic. Files with a Finder tag, and renamed screenshots, are always kept.": {
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": " được tự động dọn; ảnh chụp màn hình chỉ khi bật công tắc bên trên. Tệp có thẻ Finder và ảnh chụp đã đổi tên luôn được giữ lại."
+            "value": " được tự động dọn; ảnh chụp màn hình chỉ khi bạn bật trong Cài đặt › Tự động. Tệp có thẻ Finder và ảnh chụp đã đổi tên luôn được giữ lại."
           }
         }
       }
@@ -6073,19 +6123,12 @@
         }
       }
     },
-    " that rebuild themselves. Simulators, sessions, agent data and everything to review or kept always wait for you.": {
-      "extractionState": "manual",
+    " that rebuild themselves, and safe screenshots if you turn that on. Simulators, sessions, agent data and everything to review or kept always wait for you.": {
       "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": " that rebuild themselves. Simulators, sessions, agent data and everything to review or kept always wait for you."
-          }
-        },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": " và xoá được hẳn vì tự sinh lại. Simulator, session, dữ liệu agent và mọi mục Cần xem, Giữ lại luôn chờ bạn duyệt."
+            "value": " và xoá được hẳn vì tự sinh lại, cùng ảnh chụp màn hình an toàn nếu bạn bật. Simulator, session, dữ liệu agent và mọi mục Cần xem, Giữ lại luôn chờ bạn duyệt."
           }
         }
       }
