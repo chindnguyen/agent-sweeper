@@ -133,7 +133,7 @@ struct BulkConfirmView: View {
             .padding(.horizontal, 12).padding(.vertical, 10)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(RoundedRectangle(cornerRadius: 3).fill(p.panel))
-            if let warning = model.cloudWarning {
+            ForEach([model.localFilesWarning, model.cloudWarning].compactMap { $0 }, id: \.self) { warning in
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: Icons.warning).font(.system(size: 13)).foregroundColor(p.review)
                     Text(warning).font(Typo.small).foregroundColor(p.review).fixedSize(horizontal: false, vertical: true)
