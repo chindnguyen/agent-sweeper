@@ -455,7 +455,7 @@ struct FilesSettingsPage: View {
                     // Status only: the switch is in Settings › Automatic, under the main one.
                     SettingsRow(L("Move to Trash automatically"),
                                 subtitle: model.screenshotsAutoTrashStatus,
-                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review, last: true) {
+                                subtitleColor: model.screenshotsAutoTrashBlocked ? p.review : nil, last: true) {
                         LinkButton(title: L("Change in Automatic")) { model.tab = .automatic }
                     }
                 }
@@ -568,8 +568,9 @@ struct AutomaticSettingsPage: View {
                     SettingsRow(L("Also move old screenshots to the Trash"),
                                 subtitle: model.screenshotsAutoTrashHint
                                     ?? L("Safe screenshots only, never deleted outright · asks for confirmation when turned on"),
-                                subtitleColor: model.screenshotsAutoTrashHint == nil || model.autoCleanLocked ? nil : p.review) {
-                        PillToggle(isOn: model.screenshotsAutoTrash, locked: model.autoCleanLocked,
+                                subtitleColor: model.screenshotsAutoTrashBlocked ? p.review : nil,
+                                titleDimmed: !model.autoCleanEnabled) {
+                        PillToggle(isOn: model.screenshotsAutoTrash, locked: !model.autoCleanEnabled,
                                    label: L("Also move old screenshots to the Trash")) { model.setScreenshotsAutoTrash($0) }
                     }
                     conditionRow(L("When free space drops below"), on: model.freeBelowGB != nil,
@@ -578,11 +579,12 @@ struct AutomaticSettingsPage: View {
                     conditionRow(L("When safe cleanup exceeds"), on: model.reclaimAboveGB != nil,
                                  value: model.reclaimAboveGB ?? SettingsModel.defaultReclaimAboveGB, unit: "GB",
                                  toggle: { model.setReclaimAbove(enabled: $0) }, set: { model.setReclaimAbove(enabled: true, gb: $0) })
-                    scheduleRow
+                    scheduleRow.settingsDimmed(!model.autoCleanEnabled)
                     SettingsRow(L("Notify before cleaning"), subtitle: L("A notification with a Cancel button, always on"), last: true) {
                         SelectMenu(options: [(model.graceSeconds, L("\(model.graceSeconds) seconds"))],
                                    selection: .constant(model.graceSeconds))
                     }
+                    .settingsDimmed(!model.autoCleanEnabled)
                 }
             }
 
@@ -594,6 +596,7 @@ struct AutomaticSettingsPage: View {
                                  isOn: model.isAutoCleaned(c)) { model.setAutoCleaned(c, $0) }
                             .padding(.horizontal, 14)
                             .padding(.vertical, 10)
+                            .settingsDimmed(!model.autoCleanEnabled)
                         if i < SettingsModel.autoCleanChoices.count - 1 { Rule(color: p.line) }
                     }
                 }
@@ -698,6 +701,7 @@ struct AutomaticSettingsPage: View {
             .padding(.vertical, 10)
             Rule(color: p.line)
         }
+        .settingsDimmed(!model.autoCleanEnabled)
     }
 
     private var scheduleRow: some View {
@@ -706,7 +710,7 @@ struct AutomaticSettingsPage: View {
                 CheckRow(title: L("On a schedule"), isOn: model.schedule != nil) { model.setSchedule($0 ? .weeklySunday : nil) }
                 SelectMenu(options: CleanSchedule.allCases.map { ($0, $0.title) },
                            selection: Binding(get: { model.schedule ?? .weeklySunday }, set: { model.setSchedule($0) }))
-                    .opacity(model.schedule == nil ? 0.6 : 1)
+                    .opacity(model.schedule == nil && model.autoCleanEnabled ? 0.6 : 1)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)

@@ -15,6 +15,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - RAM of running processes is now measured like Activity Monitor does: compressed and swapped memory counts too, so figures can be much higher than before.
 - The switch that moves old screenshots to the Trash automatically is now in Settings › Automatic, right under the main switch it depends on. Settings › Your files shows whether it is on and links there. Your choice is kept.
+- While automatic cleaning is off, the settings that depend on it (when it runs, the categories it cleans, old screenshots) are dimmed and locked in Settings › Automatic. What you chose is kept.
 
 ### Fixed
 

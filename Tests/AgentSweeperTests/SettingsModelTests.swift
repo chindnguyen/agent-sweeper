@@ -173,7 +173,8 @@ final class SettingsModelTests: XCTestCase {
         L10n.override = .en
         let m = model()
         XCTAssertFalse(m.screenshotsAutoTrash, "off by default")
-        XCTAssertNil(m.screenshotsAutoTrashHint)
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Turn on automatic cleaning above first.", "said while off too: the switch is locked")
+        XCTAssertFalse(m.screenshotsAutoTrashBlocked, "nothing is blocked while it is off")
         XCTAssertEqual(m.screenshotsAutoTrashStatus, "Off · old screenshots wait for you")
         m.setScreenshotsAutoTrash(true)
         XCTAssertEqual(m.pending, .screenshotsAutoTrash)
@@ -188,14 +189,20 @@ final class SettingsModelTests: XCTestCase {
         m.acknowledged = true
         m.confirmPending()
         XCTAssertTrue(m.screenshotsAutoTrash)
-        XCTAssertEqual(m.screenshotsAutoTrashHint, "Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.")
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Turn on automatic cleaning above first.")
+        XCTAssertTrue(m.screenshotsAutoTrashBlocked)
         XCTAssertEqual(m.screenshotsAutoTrashStatus, "On, but screenshots are not scanned: nothing moves")
         m.setEnabled(.screenshots, true)
-        XCTAssertEqual(m.screenshotsAutoTrashHint,
-                       "Has no effect while automatic cleaning is off. Turn on the switch above.")
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Turn on automatic cleaning above first.")
+        XCTAssertTrue(m.screenshotsAutoTrashBlocked)
         XCTAssertEqual(m.screenshotsAutoTrashStatus, "On, but automatic cleaning is off: nothing moves")
         m.setAutoClean(true); m.acknowledged = true; m.confirmPending()
         XCTAssertNil(m.screenshotsAutoTrashHint)
+        XCTAssertFalse(m.screenshotsAutoTrashBlocked)
+        m.setEnabled(.screenshots, false)
+        XCTAssertEqual(m.screenshotsAutoTrashHint, "Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.")
+        XCTAssertTrue(m.screenshotsAutoTrashBlocked)
+        m.setEnabled(.screenshots, true)
         XCTAssertEqual(m.screenshotsAutoTrashStatus, "On · safe screenshots only, when automatic cleaning runs")
         XCTAssertTrue(m.settings.effectiveAutoCleanCategories.contains(.screenshots))
         XCTAssertFalse(m.isAutoCleaned(.screenshots), "not one of the category checkboxes")
@@ -213,6 +220,28 @@ final class SettingsModelTests: XCTestCase {
         XCTAssertFalse(d.screenshotsAutoTrash)
         XCTAssertEqual(d.screenshotsAutoTrashHint, d.autoCleanLockReason)
         XCTAssertEqual(d.screenshotsAutoTrashStatus, d.autoCleanLockReason)
+    }
+
+    /// The options are locked while automatic cleaning is off, never reset.
+    func testTurningAutoCleanOffKeepsItsOptions() {
+        let m = model()
+        m.setAutoClean(true); m.acknowledged = true; m.confirmPending()
+        m.setFreeBelow(enabled: true, gb: 42)
+        m.setReclaimAbove(enabled: false)
+        m.setSchedule(.daily)
+        m.setAutoCleaned(.build, false)
+        m.setScreenshotsAutoTrash(true); m.acknowledged = true; m.confirmPending()
+        for on in [false, true] {
+            m.setAutoClean(on)
+            if on { m.acknowledged = true; m.confirmPending() }
+            XCTAssertEqual(m.autoCleanEnabled, on)
+            XCTAssertEqual(m.freeBelowGB, 42)
+            XCTAssertNil(m.reclaimAboveGB)
+            XCTAssertEqual(m.schedule, .daily)
+            XCTAssertTrue(m.isAutoCleaned(.caches))
+            XCTAssertFalse(m.isAutoCleaned(.build))
+            XCTAssertTrue(m.screenshotsAutoTrash)
+        }
     }
 
     func testSessionsAndAgentDataAreNeverAutoCleaned() {

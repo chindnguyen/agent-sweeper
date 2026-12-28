@@ -146,15 +146,18 @@ struct SettingsRow<Control: View>: View {
     var subtitleColor: Color? = nil
     var bold: Bool = false
     var last: Bool = false
+    /// Dims the title only: the subtitle says why the control is locked, so it stays readable.
+    var titleDimmed: Bool = false
     let control: Control
 
     init(_ title: String, subtitle: String? = nil, subtitleColor: Color? = nil, bold: Bool = false, last: Bool = false,
-         @ViewBuilder control: () -> Control) {
+         titleDimmed: Bool = false, @ViewBuilder control: () -> Control) {
         self.title = title
         self.subtitle = subtitle
         self.subtitleColor = subtitleColor
         self.bold = bold
         self.last = last
+        self.titleDimmed = titleDimmed
         self.control = control()
     }
 
@@ -163,6 +166,7 @@ struct SettingsRow<Control: View>: View {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(bold ? Typo.bodySemibold : Typo.body).foregroundColor(p.text)
+                        .opacity(titleDimmed ? SettingsDim.opacity : 1)
                     if let subtitle {
                         Text(subtitle).font(Typo.small).foregroundColor(subtitleColor ?? p.secondary)
                             .fixedSize(horizontal: false, vertical: true)
@@ -178,6 +182,24 @@ struct SettingsRow<Control: View>: View {
     }
 }
 
+/// Settings that do nothing while the switch they depend on is off: dimmed and locked, values kept.
+enum SettingsDim {
+    static let opacity: Double = 0.5
+}
+
+extension View {
+    func settingsDimmed(_ off: Bool) -> some View {
+        disabled(off).opacity(off ? SettingsDim.opacity : 1)
+    }
+}
+
+/// Like `.plain`, without the system's own dimming when disabled (a dimmed row would fade twice).
+private struct RowButtonStyle: ButtonStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.opacity(configuration.isPressed ? 0.75 : 1)
+    }
+}
+
 /// Checkbox + label, the whole row clickable.
 struct CheckRow: View {
     @Environment(\.palette) private var p
@@ -190,7 +212,7 @@ struct CheckRow: View {
     var body: some View {
         Button { action(!isOn) } label: {
             HStack(spacing: 12) {
-                CheckBox(state: isOn ? .on : .off, label: title) { action(!isOn) }
+                CheckGlyph(state: isOn ? .on : .off)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title).font(Typo.body).foregroundColor(p.text)
                     if let subtitle {
@@ -202,7 +224,9 @@ struct CheckRow: View {
             }
             .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RowButtonStyle())
+        .pointer()
+        .accessibilityValue(isOn ? L("checked") : L("unchecked"))
     }
 }
 

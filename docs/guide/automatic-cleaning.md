@@ -5,7 +5,7 @@ description: What automatic cleaning does, when it runs and what it never touche
 
 # Automatic cleaning
 
-Automatic cleaning is **off** by default. You turn it on in **Settings › Automatic**, after a confirmation.
+Automatic cleaning is **off** by default. You turn it on in **Settings › Automatic**, after a confirmation. Until then, the settings that depend on it are dimmed and can't be changed. If you turn it off later, they keep your choices.
 
 ## When it runs
 

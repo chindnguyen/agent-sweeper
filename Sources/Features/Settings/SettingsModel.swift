@@ -502,12 +502,17 @@ final class SettingsModel: ObservableObject {
         }
     }
 
-    /// Why the switch has no effect right now, or nil when it does.
+    /// On, but without effect: screenshots are not scanned or automatic cleaning is off.
+    var screenshotsAutoTrashBlocked: Bool {
+        screenshotsAutoTrash && (!isEnabled(.screenshots) || !autoCleanEnabled)
+    }
+
+    /// Why the switch is locked or has no effect right now, or nil when there is nothing to say.
     var screenshotsAutoTrashHint: String? {
         if autoCleanLocked { return autoCleanLockReason }
+        if !settings.autoCleanEnabled { return L("Turn on automatic cleaning above first.") }
         guard settings.screenshotsAutoTrash else { return nil }
         if !isEnabled(.screenshots) { return L("Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.") }
-        if !settings.autoCleanEnabled { return L("Has no effect while automatic cleaning is off. Turn on the switch above.") }
         return nil
     }
 
