@@ -82,10 +82,10 @@ struct RunningPageState: Equatable {
         groupBy = page == .docker ? .repo : .session
     }
 
-    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
-    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
-    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
-    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
+    /// The first `openByDefault` groups start open, the rest collapsed; the single group of
+    /// "No grouping" always starts open (DESIGN §4). A group's start state is fixed the first time it
+    /// shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a filter change) never opens
+    /// or closes a group by itself; what the user opens or closes is kept.
     func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
         collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
     }
@@ -312,25 +312,14 @@ struct MCPOrigin: Equatable {
 enum RunningGrouping {
     /// The group cards of a page: by agent session (rows a session started sit under it; rows of an
     /// agent app with no session under the app; orphans together), by repo, or one flat group.
-    /// Groups with no row under the filter are dropped, except kept-only groups under Safe / To
-    /// review, which stay at the end, starting collapsed, as context (as on the disk pages); only
-    /// next to groups that match: alone they read as rows of that filter that cannot be selected.
+    /// Groups with no row under the filter are dropped, as on the disk pages.
     static func groups(_ items: [CleanItem], page: RunningPage, filter: ItemFilter, groupBy: RunningGroupBy,
                        home: String) -> [DisplayGroup] {
-        let buckets = bucket(items, page: page, groupBy: groupBy, home: home)
-        var main: [DisplayGroup] = []
-        var context: [DisplayGroup] = []
-        for var g in buckets {
+        bucket(items, page: page, groupBy: groupBy, home: home).compactMap { group in
+            var g = group
             g.rows = sorted(g.allItems.filter(filter.matches))
-            if !g.rows.isEmpty {
-                main.append(g)
-            } else if filter == .safe || filter == .review, g.allItems.allSatisfy({ $0.safety == .keep }) {
-                g.rows = sorted(g.allItems)
-                g.isContext = true
-                context.append(g)
-            }
+            return g.rows.isEmpty ? nil : g
         }
-        return main.isEmpty ? [] : main + context
     }
 
     /// A session first, then its rows by RAM.
@@ -355,7 +344,7 @@ enum RunningGrouping {
         switch groupBy {
         case .none:
             return [DisplayGroup(id: "all", kind: .flat, title: page.title, repo: nil, subtitle: nil,
-                                 rows: [], allItems: items, isContext: false)]
+                                 rows: [], allItems: items)]
         case .repo:
             for i in items { add(i.repoPath.map { "repo:" + $0 } ?? "none", i) }
         case .session:
@@ -426,7 +415,7 @@ enum RunningGrouping {
             kind = .noRepo
         }
         return DisplayGroup(id: key, kind: kind, title: title, repo: nil, subtitle: subtitle,
-                            rows: [], allItems: rows, isContext: false)
+                            rows: [], allItems: rows)
     }
 }
 

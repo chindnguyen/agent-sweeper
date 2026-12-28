@@ -36,6 +36,7 @@ Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
 - Automatic cleaning: an external drive that is nearly full no longer starts a cleanup of the startup disk, unless that drive holds something to clean.
 - An item picked as safe that needs a review by the time it is cleaned is skipped.
 - MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
+- The filter above a list now hides groups with nothing in it, on every page. Before, groups where everything is kept also showed under Safe and To review, so with nothing to clean, switching the filter looked like it did nothing.
 
 ## [1.2.2] - 2026-12-28
 
