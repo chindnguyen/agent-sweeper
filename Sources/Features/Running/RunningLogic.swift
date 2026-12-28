@@ -274,8 +274,8 @@ struct MCPOrigin: Equatable {
             : (onlyPlugins ? L("Not using it? Turn that plugin off or uninstall it.") : L("Not using it? Remove it there."))
         // Entries of several names may be servers that differ only by `env`, which is never read: no command
         // then, so that none is removed by mistake.
-        let user = Set(sources.filter { $0.scope == .user }.map(\.name))
-        let command = user.count == 1 ? user.first.flatMap { isPlainName($0) ? "claude mcp remove \($0) --scope user" : nil } : nil
+        let user = sources.first { $0.scope == .user }?.name
+        let command = Set(sources.map(\.name)).count == 1 ? user.flatMap { isPlainName($0) ? "claude mcp remove \($0) --scope user" : nil } : nil
         return MCPOrigin(text: text, advice: remove + " " + restart(p), paths: paths,
                          command: command)
     }

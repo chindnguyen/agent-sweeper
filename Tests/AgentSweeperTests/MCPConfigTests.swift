@@ -299,6 +299,12 @@ final class MCPConfigTests: XCTestCase {
         XCTAssertEqual(MCPOrigin.of(known, home: home)?.advice, "Not using it? Turn that plugin off or uninstall it. Copies already running stay until you quit and reopen Claude and restart the sessions in a terminal. That interrupts tasks in progress.")
         known.mcpSources = [MCPSource(name: "a", scope: .user, path: home + "/.claude.json"),
                             MCPSource(name: "b", scope: .user, path: home + "/.claude.json")]
+        XCTAssertNil(MCPOrigin.of(known, home: home)?.command)
+        known.mcpSources?[1].scope = .desktop
+        XCTAssertNil(MCPOrigin.of(known, home: home)?.command, "the other name in another file")
+        known.mcpSources?[1].name = "a"
+        XCTAssertEqual(MCPOrigin.of(known, home: home)?.command, "claude mcp remove a --scope user")
+        known.mcpSources?[1] = MCPSource(name: "b", scope: .user, path: home + "/.claude.json")
         known.someUndeclared = true
         XCTAssertNil(MCPOrigin.of(known, home: home)?.command, "two names may be two servers that differ by env")
         XCTAssertTrue(MCPOrigin.of(known, home: home)?.text.contains("Some copies match no config") ?? false)

@@ -28,11 +28,11 @@ An MCP server a session started says which session uses it (its folder), and is 
 
 ### Where an MCP server comes from
 
-A server declared for every project is started by each Claude Code session, whether the session uses it or not, so many open sessions mean many copies. For servers of Claude Code and Claude Desktop, the row carries the name you gave the server in the config, with the process name below it, and says which config declares it. When the copies match no config or several names, the row keeps the process name.
+A server declared for every project is started by each Claude Code session, whether the session uses it or not, so many open sessions mean many copies. For servers of Claude Code and Claude Desktop, the row carries the name you gave the server in the config, with the process name below it, and says which config declares it. When the copies match several names, or some of them match no config, the row keeps the process name.
 
 | Config | What it covers | How to remove a server |
 |---|---|---|
-| `~/.claude.json` (every project) | All your Claude Code sessions | `claude mcp remove <name> --scope user` in a terminal; **Copy the removal command** copies it, when the row names only one such server |
+| `~/.claude.json` (every project) | All your Claude Code sessions | `claude mcp remove <name> --scope user` in a terminal; **Copy the removal command** copies it, when the row names only one server |
 | `~/.claude.json` (only one project) | Sessions in that project | `claude mcp remove <name> --scope local`, in that project |
 | `.mcp.json` | Sessions in that project, for everyone who works on it | Remove its entry from the file |
 | `claude_desktop_config.json` | Claude Desktop, and the Claude Code sessions it runs | Remove its entry from the file |
