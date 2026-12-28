@@ -114,13 +114,6 @@ enum CheckoutDerivedData {
 
     // MARK: Classifying
 
-    /// What Xcode writes at the top of a DerivedData folder. Anything else there is someone's (`-resultBundlePath`,
-    /// a log, an archive) and stays. `Build` and `info.plist` last: until the rest is gone, the folder is still
-    /// recognized.
-    static let xcodeEntries = ["Index", "Index.noindex", "TextIndex", "Logs", "SourcePackages",
-                               "ModuleCache", "ModuleCache.noindex", "SDKStatCaches.noindex",
-                               "SDKExplicitPrecompiledModules", "CompilationCache.noindex", "Build", "info.plist"]
-
     /// The item as it is now; nil when it is not DerivedData of this checkout that git ignores.
     static func item(_ path: String, in c: Checkout, _ ctx: ScanContext, _ using: InUseChecking) -> CleanItem? {
         let real = FS.resolvedOrSelf(path)
@@ -136,12 +129,6 @@ enum CheckoutDerivedData {
         var lastUsed = FS.newestMtime(path, maxDepth: 2)
         if let opened = info["LastAccessedDate"] as? Date, opened > (lastUsed ?? .distantPast) { lastUsed = opened }
 
-        let entries = ScanUtil.list(path).filter { $0 != ".DS_Store" }
-        // Test results can't be made again: `Logs` stays whole when it has some.
-        let keepsLogs = holds(["xcresult"], path + "/Logs", levels: .max)
-        let paths = !keepsLogs && entries.allSatisfy(xcodeEntries.contains) ? [path]
-            : xcodeEntries.filter { entries.contains($0) && !(keepsLogs && $0 == "Logs") }.map { path + "/" + $0 }
-
         // A linked worktree is left behind sooner than the main checkout.
         let safeDays = c.isLinked ? min(ctx.idleDays, ctx.staleDays) : ctx.staleDays
         let safety: Safety
@@ -156,12 +143,17 @@ enum CheckoutDerivedData {
         }
         var item = CleanItem(id: path, category: .build, title: (c.path as NSString).lastPathComponent + "/" + rel, path: path,
                              repoPath: c.repo, safety: safety, reason: reason, bytes: nil, lastUsed: lastUsed,
-                             action: safety == .keep ? nil : .delete(paths))
+                             action: nil, ownerBundleIDs: [KnownApp.xcode.bundleID])
         guard safety != .keep else { return item }
+        let paths = DerivedDataParts.deletable(path, inCheckout: true)
+        guard !paths.isEmpty else { return nil }
+        item.action = .delete(paths)
         if c.isLocked {
             keep(&item, L("Locked"))
         } else if paths.contains(where: { holdsArchive($0, levels: 4) }) {
             keep(&item, archiveReason)
+        } else if ctx.runningOwner([KnownApp.xcode.bundleID]) != nil {
+            keep(&item, L("Xcode is open"))
         } else if let why = inUse(c, ctx, using) {
             keep(&item, why)
         }

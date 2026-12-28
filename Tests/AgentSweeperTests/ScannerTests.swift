@@ -566,6 +566,28 @@ final class DerivedDataScannerTests: ScannerTestCase {
         guard case .current(let cur) = DerivedDataScanner().recheck(old, ctx()) else { return XCTFail() }
         XCTAssertEqual(cur.safety, .keep)
     }
+
+    func testProjectsAreKeptWhileXcodeIsOpen() async throws {
+        let gone = try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        let open: Set<String> = [KnownApp.xcode.bundleID]
+        let kept = try item(await scan(DerivedDataScanner(), ctx(running: open)), "Gone-aaa")
+        XCTAssertEqual(kept.safety, .keep)
+        XCTAssertEqual(kept.reason, L("Xcode is open"))
+        XCTAssertNil(kept.action)
+        let one = try item(await scan(DerivedDataScanner(), ctx()), "Gone-aaa")
+        XCTAssertEqual(one.action, .delete([gone]))
+        guard case .current(let cur) = DerivedDataScanner().recheck(one, ctx(running: open)) else { return XCTFail() }
+        XCTAssertNil(cur.action)
+    }
+
+    func testDSYMsOfProjectsStay() async throws {
+        let gone = try dd("Gone-aaa", workspace: env.home + "/projects/old/Old.xcodeproj")
+        for f in ["Build/Products/Release/Old.app/x", "Build/Products/Release/Old.app.dSYM/x", "Logs/Test/Run.xcresult/x", "scm.plist"] {
+            try env.write(gone + "/" + f)
+        }
+        let one = try item(await scan(DerivedDataScanner(), ctx()), "Gone-aaa")
+        XCTAssertEqual(one.action, .delete(["Logs", "scm.plist", "Build/Products/Release/Old.app", "Build/x", "info.plist"].map { gone + "/" + $0 }))
+    }
 }
 
 // MARK: - Sessions

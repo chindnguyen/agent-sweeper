@@ -26,7 +26,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
     @discardableResult
     private func derived(_ checkout: String, _ rel: String, days: Double, workspace: String? = nil) throws -> String {
         let p = checkout + "/" + rel
-        for f in ["Build/Products/Debug/App.app/x", "Logs/Build/x", "ModuleCache.noindex/x", "SourcePackages/x"] { try env.write(p + "/" + f) }
+        for f in ["Build/Products/Debug/App.app/x", "Logs/Build/x.xcactivitylog", "ModuleCache.noindex/x", "SourcePackages/x"] { try env.write(p + "/" + f) }
         let plist: [String: Any] = ["WorkspacePath": workspace ?? checkout + "/App.xcodeproj",
                                     "LastAccessedDate": Date().addingTimeInterval(-days * 86400)]
         try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: URL(fileURLWithPath: p + "/info.plist"))
@@ -34,8 +34,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         return p
     }
 
-    private func context(_ using: InUseChecking = FakeInUse()) -> ScanContext {
-        var c = ctx(folders: [env.home + "/projects"])
+    private func context(_ using: InUseChecking = FakeInUse(), running: Set<String> = []) -> ScanContext {
+        var c = ctx(folders: [env.home + "/projects"], running: running)
         c.inUse = using
         return c
     }
@@ -78,7 +78,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertEqual(items.map(\.path), [real])
 
         // A file inside that git tracks is the user's.
-        try GitFixture(env: env).git(repo, "add", "-f", "build/real/Logs/Build/x")
+        try GitFixture(env: env).git(repo, "add", "-f", "build/real/Logs/Build/x.xcactivitylog")
         items = await found(context())
         XCTAssertTrue(items.isEmpty)
     }
@@ -103,14 +103,14 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
     }
 
     func testArchivesKeepIt() async throws {
-        for (n, place) in ["Build/Products/App.xcarchive/Info.plist", "Build/Archives/1.2.2/App.xcarchive/Info.plist", "Logs/App.ipa",
-                                    "Build/Results/Run.xcresult/Info.plist"].enumerated() {
+        for (n, place) in ["Build/Products/App.xcarchive/Info.plist", "Build/Products/1.2.2/App.xcarchive/Info.plist",
+                           "Build/Products/Release/App.ipa", "Build/Products/Results/Run.xcresult/Info.plist"].enumerated() {
             let dd = try derived(repo, "build/dd\(n)", days: 40)
             try env.write(dd + "/" + place)
             try age(dd, days: 40)
         }
         let deep = try derived(repo, "build/deep", days: 40)
-        try env.write(deep + "/Build/a/b/c/d/e/f/App.xcarchive/Info.plist")
+        try env.write(deep + "/Build/Products/a/b/c/d/e/f/App.xcarchive/Info.plist")
         try derived(repo, "build/package", days: 40)
         try env.write(repo + "/build/package/SourcePackages/checkouts/kit/Tests/fixture.dmg")
         try age(repo + "/build", days: 40)
@@ -133,8 +133,98 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         let one = try item(await found(c), "app/build/dd")
         XCTAssertEqual(one.action, .delete(["SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }))
         XCTAssertEqual(run([one], c).first?.result, .done)
-        for f in ["Test/nightly/Run.xcresult/Info.plist", "App.xcarchive/Info.plist", "Build/x"] { XCTAssertTrue(FS.exists(dd + "/Logs/" + f), f) }
+        for f in ["Test/nightly/Run.xcresult/Info.plist", "App.xcarchive/Info.plist", "Build/x.xcactivitylog"] { XCTAssertTrue(FS.exists(dd + "/Logs/" + f), f) }
         XCTAssertFalse(FS.exists(dd + "/Build"))
+    }
+
+    /// Any file in `Logs` that is not one of Xcode's logs, or a link, keeps the whole folder.
+    func testOwnFilesInLogsStay() async throws {
+        let mine = try env.write(env.home + "/mine.txt")
+        for (n, place) in ["Logs/notes.txt", "Logs/Build/run.log", "Logs/Build/deep/er/crash.ips", "Logs/link"].enumerated() {
+            let dd = try derived(repo, "build/dd\(n)", days: 40)
+            try env.write(dd + "/Logs/Build/LogStoreManifest.plist")
+            if place.hasSuffix("link") {
+                try FileManager.default.createSymbolicLink(atPath: dd + "/" + place, withDestinationPath: mine)
+                XCTAssertEqual(ProcessRunner().run("/usr/bin/touch", ["-h", "-t", "202001010000", dd + "/" + place], environment: [:]).code, 0)
+            } else {
+                try env.write(dd + "/" + place)
+            }
+            try age(dd, days: 40)
+            let c = context()
+            let one = try item(await found(c), "app/build/dd\(n)")
+            XCTAssertEqual(one.safety, .safe, place)
+            XCTAssertEqual(one.action, .delete(["SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }), place)
+            XCTAssertEqual(run([one], c).first?.result, .done, place)
+            XCTAssertNotNil(FS.kind(dd + "/" + place), place)
+            XCTAssertFalse(FS.exists(dd + "/Build"), place)
+        }
+    }
+
+    func testDSYMsAndOwnFilesInBuildStay() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let kept = ["Build/Products/Release/App.app.dSYM/Contents/Resources/DWARF/App", "Build/Products/Release/Kit/Kit.framework.dSYM/x",
+                    "Build/Intermediates.noindex/ArchiveIntermediates/App/BuildProductsPath/Release/App.app.dSYM/x",
+                    "Build/notes.txt", "Build/Archives/App.xcarchive/Info.plist"]
+        let gone = ["Build/Products/Release/App.app/x", "Build/Products/Release/Kit/Kit.framework/x", "Build/Products/Debug/App.app/x",
+                    "Build/Intermediates.noindex/App.build/x", "Logs/Build/x.xcactivitylog", "SourcePackages/x", "info.plist"]
+        for f in kept + gone where f != "info.plist" { try env.write(dd + "/" + f) }
+        try age(dd, days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(one.safety, .safe, one.reason)
+        XCTAssertEqual(one.action?.paths.last, dd + "/info.plist")
+        let out = run([one], c)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        for f in kept { XCTAssertTrue(FS.exists(dd + "/" + f), f) }
+        for f in gone { XCTAssertFalse(FS.exists(dd + "/" + f), f) }
+        let after = await found(c)
+        XCTAssertTrue(after.isEmpty)
+    }
+
+    /// Xcode copies the dSYMs of a binary package next to the build: those come back with the package.
+    func testCopiedDSYMsOfPackagesDoNotStay() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let package = "/SourcePackages/artifacts/kit/Kit/Kit.xcframework/macos-arm64/dSYMs/"
+        for f in [package + "Kit.framework.dSYM/x", package + "Other.dSYM/x", "/Build/Products/Debug/Kit.framework.dSYM/x"] {
+            try env.write(dd + f, "downloaded")
+        }
+        try age(dd, days: 40)
+        XCTAssertEqual(try item(await found(context()), "app/build/dd").action, .delete([dd]))
+        // Same name, other contents: not a copy.
+        try env.write(dd + "/Build/Products/Debug/Other.dSYM/x", "mine")
+        try age(dd, days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(run([one], c).first?.result, .done)
+        XCTAssertEqual(ScanUtil.list(dd + "/Build/Products/Debug"), ["Other.dSYM"])
+    }
+
+    func testDSYMMadeAfterTheScanStopsTheDeletion() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        let symbols = dd + "/Build/Products/Debug/App.app.dSYM/x"
+        try env.write(symbols)
+        try age(dd, days: 40)
+        let out = run([one], c)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertEqual(out.first?.reason, "Modified since the scan")
+        XCTAssertTrue(FS.exists(symbols))
+    }
+
+    func testKeptWhileXcodeIsOpen() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let open: Set<String> = [KnownApp.xcode.bundleID]
+        let kept = try item(await found(context(running: open)), "app/build/dd")
+        XCTAssertEqual(kept.safety, .keep)
+        XCTAssertEqual(kept.reason, "Xcode is open")
+        XCTAssertNil(kept.action)
+        // Opened after the scan.
+        let one = try item(await found(context()), "app/build/dd")
+        for trigger in [Trigger.manual, .auto] {
+            XCTAssertEqual(run([one], context(running: open), trigger: trigger).first?.result, .skipped)
+        }
+        XCTAssertTrue(FS.exists(dd + "/Build"))
     }
 
     func testLinksInsideAreNotFollowed() async throws {

@@ -5,7 +5,7 @@ import Foundation
 struct DerivedDataScanner: Scanner {
     let category = Category.build
 
-    /// Caches shared by every project: safe, but skipped while Xcode runs.
+    /// Caches shared by every project: safe whatever their age. Like all the rest, skipped while Xcode runs.
     static let sharedDirs = ["ModuleCache.noindex", "SDKExplicitPrecompiledModules", "SDKStatCaches.noindex",
                              "CompilationCache.noindex"]
 
@@ -29,10 +29,10 @@ struct DerivedDataScanner: Scanner {
         let name = (path as NSString).lastPathComponent
         guard !name.hasPrefix("."), FS.isDirectory(path) else { return nil }
         var lastUsed = FS.newestMtime(path, maxDepth: 2)
+        let xcode = KnownApp.xcode.bundleID
+        let open = ctx.runningOwner([xcode]) != nil
 
         if sharedDirs.contains(name) {
-            let xcode = KnownApp.xcode.bundleID
-            let open = ctx.runningOwner([xcode]) != nil
             let safety: Safety = open ? .keep : .safe
             return CleanItem(id: path, category: .build, title: name, path: path, repoPath: nil, safety: safety,
                              reason: open ? L("Xcode is open")
@@ -48,8 +48,8 @@ struct DerivedDataScanner: Scanner {
         var repo: String? = workspace.flatMap(RepoIndex.repoRoot(for:))
         if repo == nil, let ws = workspace { repo = ctx.repoIndex.repo(for: ws)?.path }
 
-        let safety: Safety
-        let reason: String
+        var safety: Safety
+        var reason: String
         if let ws = workspace, !FS.exists(ws) {
             safety = .safe; reason = L("Project no longer exists")
         } else if workspace == nil {
@@ -60,9 +60,13 @@ struct DerivedDataScanner: Scanner {
         } else {
             safety = .keep; reason = L("Built in the last \(ctx.staleDays) days")
         }
+        // Xcode may have the project open, or build it any moment.
+        if safety != .keep, open { safety = .keep; reason = L("Xcode is open") }
+        let paths = safety == .keep ? [] : DerivedDataParts.deletable(path, inCheckout: false)
+        if safety != .keep, paths.isEmpty { return nil }
         return CleanItem(id: path, category: .build, title: title, path: path, repoPath: repo, safety: safety,
                          reason: reason, bytes: nil, lastUsed: lastUsed,
-                         action: safety == .keep ? nil : .delete([path]))
+                         action: paths.isEmpty ? nil : .delete(paths), ownerBundleIDs: [xcode])
     }
 }
 
