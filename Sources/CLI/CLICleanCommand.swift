@@ -626,7 +626,7 @@ extension CLI {
         engine.measureSizes = sizes
         engine.sizeQoS = .utility
         if sizes { engine.walks = walkCache }
-        let make = scanContext()
+        let make = scanContext(cats)
         let context: @Sendable () -> ScanContext = {
             var c = make()
             c.keepsWorktreesInUse = false   // `clean` checks every item itself and names those left out
@@ -639,7 +639,7 @@ extension CLI {
 
     private func makeExecutor(categories: Set<Category>, lastCheck: @escaping (CleanItem) -> String?) -> Executor {
         let rechecker = DefaultRechecker(idleDays: settings.worktreeIdleDays, mergedIdleDays: settings.worktreeMergedIdleDays, runner: runner)
-        let make = scanContext()
+        let make = scanContext(Array(categories))
         // One context for the run: building it walks the project folders.
         var shared: ScanContext?
         ScanEngine(categories: categories).installRechecks(on: rechecker) {

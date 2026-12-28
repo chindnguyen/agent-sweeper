@@ -100,6 +100,39 @@
         }
       }
     },
+    "Could not tell which Claude Code session it belongs to": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xác định được thuộc session Claude Code nào"
+          }
+        }
+      }
+    },
+    "Built %@ days ago; the next build starts from scratch": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Build %@ ngày trước; lần build sau sẽ build lại từ đầu"
+          }
+        }
+      }
+    },
+    "Holds an Xcode archive, an exported app or test results": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có Xcode archive, app đã export hoặc kết quả test bên trong"
+          }
+        }
+      }
+    },
     "Left over from a %@ run that has ended · started %@ ago": {
       "extractionState": "manual",
       "localizations": {
@@ -693,17 +726,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "RAM đang bị giữ bởi mục cần xem"
-          }
-        }
-      }
-    },
-    "Could not tell which Claude Code session it belongs to": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không xác định được thuộc session Claude Code nào"
           }
         }
       }
@@ -2501,13 +2523,13 @@
         }
       }
     },
-    "Projects built in the last %@ days are kept.": {
+    "Build data that is recent or in use is kept.": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Project build trong %@ ngày gần đây được giữ lại."
+            "value": "Dữ liệu build mới hoặc đang được dùng sẽ được giữ lại."
           }
         }
       }

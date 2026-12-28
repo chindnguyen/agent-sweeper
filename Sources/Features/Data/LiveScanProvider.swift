@@ -67,6 +67,7 @@ final class LiveScanProvider: ScanProvider {
                               runner: env.runner, runningApps: env.runningApps, repoIndex: repoIndex,
                               files: s.userFileOptions)
         ctx.mergedIdleDays = s.worktreeMergedIdleDays
+        ctx.listsWorktrees = s.enabledCategories.contains(.worktrees)
         return ctx
     }
 

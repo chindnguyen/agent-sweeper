@@ -409,7 +409,9 @@ enum XcodeExportFiles {
             var cur = item; cur.safety = .keep; cur.reason = L("Folders changed"); cur.action = nil
             return .current(cur)
         }
-        guard let cur = Self.item(still, ctx) else { return .gone }
+        guard var cur = Self.item(still, ctx) else { return .gone }
+        // Same list as at the scan: one that is gone since is nothing to delete, and no reason to skip the rest.
+        if cur.action != nil { cur.action = item.action }
         return .current(cur)
     }
 
