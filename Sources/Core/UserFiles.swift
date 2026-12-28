@@ -98,8 +98,23 @@ protocol FileMetadataProviding {
     func finderTags(_ path: String) -> [String]
     /// iCloud file whose content is not on this Mac (`SF_DATALESS`).
     func isDataless(_ path: String) -> Bool
-    /// The folder is synced by iCloud Desktop & Documents.
-    func isCloudSynced(folder: String, home: String) -> Bool
+    /// The file or folder itself belongs to iCloud Drive (`isUbiquitousItem`).
+    func isCloudItem(_ path: String) -> Bool
+}
+
+extension FileMetadataProviding {
+    /// The folder is synced by iCloud: it belongs to iCloud Drive itself, lies inside it, or iCloud
+    /// Drive links to it. With Desktop & Documents on, `CloudDocs/Desktop` is a symlink to `~/Desktop`;
+    /// a real folder with that name (left behind, or from another Mac) says nothing about this Desktop.
+    func isCloudSynced(folder: String, home: String) -> Bool {
+        if isCloudItem(folder) { return true }
+        let resolved = FS.resolvedOrSelf(folder)
+        let cloud = FS.resolvedOrSelf(home + "/Library/Mobile Documents/com~apple~CloudDocs")
+        func isInside(_ root: String) -> Bool { resolved == root || resolved.hasPrefix(root + "/") }
+        if isInside(cloud) { return true }
+        return ["Desktop", "Documents"].map { cloud + "/" + $0 }
+            .contains { FS.isSymlink($0) && isInside(FS.resolvedOrSelf($0)) }
+    }
 }
 
 struct SystemFileMetadata: FileMetadataProviding {
@@ -138,14 +153,8 @@ struct SystemFileMetadata: FileMetadataProviding {
         return st.st_flags & UInt32(0x4000_0000) != 0   // SF_DATALESS
     }
 
-    func isCloudSynced(folder: String, home: String) -> Bool {
-        if values(folder, [.isUbiquitousItemKey])?.isUbiquitousItem == true { return true }
-        let resolved = FS.resolvedOrSelf(folder)
-        let cloud = home + "/Library/Mobile Documents/com~apple~CloudDocs/"
-        if resolved.hasPrefix(cloud) { return true }
-        // Desktop & Documents in iCloud: the CloudDocs folder holds a Desktop folder.
-        if resolved == FS.resolvedOrSelf(home + "/Desktop") { return FS.isDirectory(cloud + "Desktop") }
-        return false
+    func isCloudItem(_ path: String) -> Bool {
+        values(path, [.isUbiquitousItemKey])?.isUbiquitousItem == true
     }
 }
 

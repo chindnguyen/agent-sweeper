@@ -9,7 +9,7 @@ final class FakeMetadata: FileMetadataProviding {
     var added: [String: Date] = [:]
     var tags: [String: [String]] = [:]
     var dataless: Set<String> = []
-    var syncedFolders: Set<String> = []
+    var cloudItems: Set<String> = []
 
     func isScreenCapture(_ path: String) -> Bool? { screenCapture[path] }
     func lastUsedDate(_ path: String) -> Date? { lastUsed[path] }
@@ -17,7 +17,7 @@ final class FakeMetadata: FileMetadataProviding {
     func addedDate(_ path: String) -> Date? { added[path] }
     func finderTags(_ path: String) -> [String] { tags[path] ?? [] }
     func isDataless(_ path: String) -> Bool { dataless.contains(path) }
-    func isCloudSynced(folder: String, home: String) -> Bool { syncedFolders.contains(folder) }
+    func isCloudItem(_ path: String) -> Bool { cloudItems.contains(path) }
 }
 
 final class FakeImages: DiskImageInspecting {
@@ -289,7 +289,7 @@ final class UserFilesTests: XCTestCase {
         try shot("Screenshot 2026-10-01 at 10.00.00.png", in: custom, takenDaysAgo: 70)
         let onDesktop = try shot("Screenshot 2026-10-02 at 10.00.00.png", takenDaysAgo: 70)
         try env.write(custom + "/sub/Screenshot 2026-10-03 at 10.00.00.png")
-        meta.syncedFolders = [desktop]
+        meta.cloudItems = [desktop]
 
         let items = screenshotScanner.items(ctx(location: custom))
         XCTAssertEqual(Set(items.map(\.path)), [custom + "/Screenshot 2026-10-01 at 10.00.00.png", onDesktop],
@@ -304,6 +304,61 @@ final class UserFilesTests: XCTestCase {
                        "the Desktop is listed once")
         XCTAssertEqual(UserFileFolders.screenshotLocation(home: env.home, runner: runner(location: "~/Pictures/Shots")),
                        env.home + "/Pictures/Shots")
+    }
+
+    private var cloudDocs: String { env.home + "/Library/Mobile Documents/com~apple~CloudDocs" }
+
+    func testDesktopFolderInICloudDriveIsNotASyncedDesktop() throws {
+        // Desktop & Documents is off, but iCloud Drive holds a folder named Desktop.
+        try env.write(cloudDocs + "/Desktop/note.txt")
+        let path = try shot("Screenshot 2026-10-02 at 10.00.00.png", takenDaysAgo: 70)
+
+        XCTAssertFalse(meta.isCloudSynced(folder: desktop, home: env.home))
+        XCTAssertFalse(SystemFileMetadata().isCloudSynced(folder: desktop, home: env.home))
+        let item = try XCTUnwrap(screenshotScanner.items(ctx()).first { $0.path == path })
+        XCTAssertEqual(item.safety, .safe)
+        XCTAssertFalse(item.file?.cloudSynced == true)
+        XCTAssertFalse(item.reason.contains("iCloud"))
+    }
+
+    func testSyncedDesktopIsRecognized() throws {
+        let fm = FileManager.default
+        try env.mkdir(desktop)
+        try env.mkdir(cloudDocs)
+        try env.mkdir(env.home + "/Documents/Shots")
+        try env.mkdir(env.home + "/Pictures/Shots")
+        XCTAssertFalse(meta.isCloudSynced(folder: desktop, home: env.home))
+
+        // Desktop & Documents on: iCloud Drive links to the folders in the home folder.
+        try fm.createSymbolicLink(atPath: cloudDocs + "/Desktop", withDestinationPath: desktop)
+        try fm.createSymbolicLink(atPath: cloudDocs + "/Documents", withDestinationPath: env.home + "/Documents")
+        XCTAssertTrue(meta.isCloudSynced(folder: desktop, home: env.home))
+        XCTAssertTrue(meta.isCloudSynced(folder: env.home + "/Documents/Shots", home: env.home))
+        XCTAssertFalse(meta.isCloudSynced(folder: env.home + "/Pictures/Shots", home: env.home))
+        let path = try shot("Screenshot 2026-10-02 at 10.00.00.png", takenDaysAgo: 70)
+        XCTAssertEqual(screenshotScanner.items(ctx()).first { $0.path == path }?.safety, .review)
+
+        // A save location that is itself a link into iCloud Drive.
+        try env.mkdir(cloudDocs + "/Shots")
+        try fm.createSymbolicLink(atPath: env.home + "/Shots", withDestinationPath: cloudDocs + "/Shots")
+        XCTAssertTrue(meta.isCloudSynced(folder: env.home + "/Shots", home: env.home))
+    }
+
+    func testScreenshotInICloudIsNeverSafeEvenWhenItsFolderIsNotSynced() throws {
+        let synced = try shot("Screenshot 2026-10-02 at 10.00.00.png", takenDaysAgo: 70)
+        let local = try shot("Screenshot 2026-10-03 at 10.00.00.png", takenDaysAgo: 70)
+        let scanned = screenshotScanner.items(ctx())
+        XCTAssertEqual(scanned.first { $0.path == synced }?.safety, .safe)
+
+        meta.cloudItems = [synced]
+        let items = screenshotScanner.items(ctx())
+        XCTAssertEqual(items.first { $0.path == synced }?.safety, .review)
+        XCTAssertTrue(items.first { $0.path == synced }?.file?.cloudSynced == true)
+        XCTAssertEqual(items.first { $0.path == local }?.safety, .safe)
+        // Synced since the scan: the check before acting sees it.
+        let before = try XCTUnwrap(scanned.first { $0.path == synced })
+        guard case .current(let now) = screenshotScanner.recheck(before, ctx()) else { return XCTFail("not rechecked") }
+        XCTAssertEqual(now.safety, .review)
     }
 
     // MARK: §4.8 Executor
@@ -527,7 +582,7 @@ final class UserFilesTests: XCTestCase {
         let custom = try env.mkdir(env.outside + "/Screenshots")
         let fine = try shot("Screenshot 2026-10-03 at 10.00.00.png", in: custom, takenDaysAgo: 70)
         let synced = try shot("Screenshot 2026-10-04 at 10.00.00.png", takenDaysAgo: 70)
-        meta.syncedFolders = [desktop]
+        meta.cloudItems = [desktop]
         let items = screenshotScanner.items(ctx(location: custom))
         XCTAssertEqual(items.filter { $0.safety == .safe }.map(\.path), [fine])
         XCTAssertEqual(AutoCleanSelector.select(items, categories: [.screenshots]).map(\.path), [fine],
