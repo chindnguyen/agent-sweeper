@@ -1096,6 +1096,12 @@
     "sessions::in %@": {
       "extractionState": "manual",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
@@ -1107,6 +1113,12 @@
     "sessions::in %@ folders: %@": {
       "extractionState": "manual",
       "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "in %@ folders: %@"
+          }
+        },
         "vi": {
           "stringUnit": {
             "state": "translated",
