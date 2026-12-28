@@ -137,6 +137,14 @@ final class DiskMonitor: ObservableObject {
         readings.min { $0.freeBytes < $1.freeBytes }
     }
 
+    /// The readings a low-space automatic run can do something about: the volume of the home folder, where
+    /// the caches are, and those that hold an item the run would clean. Filling up another drive is no
+    /// reason to clean this one.
+    nonisolated static func cleanable(_ readings: [VolumeReading], home: String, itemPaths: [String]) -> [VolumeReading] {
+        let mounts = Set(([home] + itemPaths).map(SettingsModel.mountPoint(of:)))
+        return readings.filter { mounts.contains($0.mount) }
+    }
+
     func start() {
         stop()
         check()

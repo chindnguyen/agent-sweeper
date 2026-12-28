@@ -4,7 +4,7 @@ import Foundation
 // worktree can be turned into a CleanItem.
 
 enum WTStatus {
-    case safe, missing, hasWork, locked, active, offline
+    case safe, missing, hasWork, locked, active, offline, leftover
 
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum WTStatus {
         case .locked: return L("Locked")
         case .active: return L("Recently used")
         case .offline: return L("Drive not connected")
+        case .leftover: return L("Left over")
         }
     }
 }
@@ -33,6 +34,9 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// The folder could not be checked (its drive is not mounted, or stat failed for another reason
     /// than "no such file"): it may well still exist, so nothing is done to it.
     var isOffline: Bool = false
+    /// The folder is there without its `.git` file: a removal that was stopped halfway, or someone deleted
+    /// the file. git only has a record left to prune, which says nothing about what is in the folder.
+    var isLeftover: Bool = false
     /// Newest activity signal (seconds since 1970), 0 if unknown or missing.
     var lastActivity: TimeInterval = 0
     /// Untracked files a coding agent writes into every worktree (`.claude/settings.local.json`…),
@@ -47,6 +51,9 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// done: `.none` on one with work, or locked, says nothing.
     var inner: InnerCheckout = .none
 
+    /// Git-ignored files found nowhere else, which go with it. Only looked for when its work is done.
+    var localFiles = WorktreeLocalFiles()
+
     /// `merged` through a squash commit: main has the work, not the branch's own commits.
     var squashMerged: Bool = false
 
@@ -55,8 +62,8 @@ struct WorktreeInfo: Identifiable, Hashable {
     var repoName: String { (repo as NSString).lastPathComponent }
     var name: String { (path as NSString).lastPathComponent }
 
-    /// Merged, nothing changed, untracked or unpushed, not locked: the work is done.
-    var isDone: Bool { !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil && inner == .none }
+    /// Merged, nothing changed, untracked or unpushed, not locked: the work is done. Nobody knows that of a leftover folder.
+    var isDone: Bool { !isLeftover && !locked && changed == 0 && untracked == 0 && unpushed == 0 && merged && nested == nil && inner == .none }
 
     /// `mergedIdleDays`: the shorter wait for a worktree whose work is done (nil = `n`).
     func status(idleDays n: Int, mergedIdleDays: Int? = nil) -> WTStatus {
@@ -66,6 +73,7 @@ struct WorktreeInfo: Identifiable, Hashable {
         if idle < threshold(idleDays: n, mergedIdleDays: mergedIdleDays) { return .active }
         if locked { return .locked }
         if changed > 0 || untracked > 0 || unpushed > 0 || !merged || nested != nil || inner != .none { return .hasWork }
+        if isLeftover { return .leftover }
         return .safe
     }
 
@@ -116,11 +124,19 @@ struct WorktreeInfo: Identifiable, Hashable {
             }
         case .offline:
             safety = .keep; action = nil; reason = detail
+        case .leftover:
+            // Nobody can tell what in it is the user's: to the Trash, chosen by hand. The record is pruned once
+            // the folder is gone.
+            safety = .review; action = .trash([path])
+            reason = L("No longer a git worktree, its .git file is gone; the folder goes to the Trash")
         case .safe:
-            safety = .safe
+            // Never "safe" with files that would be lost for good: chosen by hand, their names in the reason.
+            safety = localFiles.isEmpty ? .safe : .review
             // The branch that may go with it. Never a squash-merged one: main lacks its commits.
             action = .gitWorktreeRemove(repo: repo, path: path, branch: isDetached || squashMerged ? nil : branch)
-            reason = detail
+            reason = localFiles.isEmpty ? detail
+                : localFiles.isUnknown ? L("Could not check its git-ignored files")
+                : L("Only in this worktree, not in git: \(localFiles.list)")
         case .active:
             // Not "in use": used within the idle threshold (Settings), so it is left alone for now.
             safety = .keep; action = nil
@@ -264,7 +280,14 @@ struct WorktreeInspector {
         case .unknown:
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: 0, changed: 0, untracked: 0,
                                 unpushed: 0, merged: false, locked: raw.locked, isMissing: false, isOffline: true)
-        case .present, .gone:
+        case .present:
+            let last = FS.newestMtimeInTree(raw.path)?.timeIntervalSince1970 ?? 0   // git cannot say what changed
+            let inside = nested ?? Self.checkoutInside(raw.path)
+            return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: last > 0 ? Int((now - last) / 86400) : 9999,
+                                changed: 0, untracked: 0, unpushed: 0, merged: true, locked: raw.locked, isMissing: false,
+                                isLeftover: true, lastActivity: last, nested: inside,
+                                inner: inside == nil ? innerCheckout(in: raw.path) : .none)
+        case .gone:
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: 0, changed: 0, untracked: 0,
                                 unpushed: 0, merged: true, locked: raw.locked, isMissing: true)
         }
@@ -314,11 +337,13 @@ struct WorktreeInspector {
         if merged, changedFiles.isEmpty, untrackedFiles.isEmpty, unpushed == 0, !raw.locked, inside == nil {
             inner = innerCheckout(in: wt)
         }
+        let local = merged && changedFiles.isEmpty && untrackedFiles.isEmpty && unpushed == 0 && !raw.locked && inside == nil && inner == .none
+            ? localFiles(in: wt, repo: repo) : WorktreeLocalFiles()
         let idle = last > 0 ? Int((now - last) / 86400) : 9999
         return WorktreeInfo(repo: repo, path: wt, branch: raw.branch, idle: idle, changed: changedFiles.count,
                             untracked: untrackedFiles.count, unpushed: unpushed, merged: merged,
                             locked: raw.locked, isMissing: false, lastActivity: last, agentFiles: agentFiles, nested: inside,
-                            inner: inner, squashMerged: squashMerged)
+                            inner: inner, localFiles: local, squashMerged: squashMerged)
     }
 
     /// A checkout where agents make theirs (`.claude/worktrees/<name>`), also one this repo does not list

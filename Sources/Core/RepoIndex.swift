@@ -42,11 +42,13 @@ struct RepoIndex {
     }
     static func isRepoRoot(_ p: String) -> Bool { isDir(p + "/.git") }   // linked worktrees have a .git file
 
-    /// 1.0 algorithm, unchanged: repos at `root/<x>` and `root/<x>/<y>`, hidden folders skipped.
+    /// `root` itself when it is a repo (never the home folder, which some keep in git for their dotfiles),
+    /// and the repos at `root/<x>` and `root/<x>/<y>`, hidden folders skipped.
     static func findRepos(root: String) -> [String] {
         let fm = FileManager.default
         guard let lvl1 = try? fm.contentsOfDirectory(atPath: root) else { return [] }
         var repos: [String] = []
+        if isRepoRoot(root), FS.resolvedOrSelf(root) != FS.resolvedOrSelf(NSHomeDirectory()) { repos.append(root) }
         for n in lvl1 where !n.hasPrefix(".") {
             let d = root + "/" + n
             guard isDir(d) else { continue }

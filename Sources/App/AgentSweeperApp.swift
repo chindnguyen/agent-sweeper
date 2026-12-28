@@ -118,6 +118,7 @@ struct MenuBarContent: View {
             .task {
                 while !Task.isCancelled {
                     disk.refreshReadings()
+                    services.refreshNotificationState()
                     try? await Task.sleep(nanoseconds: 5_000_000_000)
                 }
             }

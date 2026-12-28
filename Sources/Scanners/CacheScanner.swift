@@ -1,6 +1,6 @@
 import Foundation
 
-/// SPEC §5.3. Self-regenerating caches and downloads; every item uses `delete`.
+/// SPEC §5.3. Caches and downloads that can be had again; every item uses `delete`.
 struct CacheScanner: Scanner {
     let category = Category.caches
 
@@ -12,7 +12,7 @@ struct CacheScanner: Scanner {
 
     /// Where a candidate comes from; decides its rule.
     enum Kind {
-        case plain, npx, playwright, app(KnownApp), appReview(KnownApp)
+        case plain, npx, playwright, puppeteer, app(KnownApp), appReview(KnownApp)
         /// A package manager's download cache: `safe` (or `review` with a reason), `keep` while it runs.
         case tool(PackageTool, review: String?)
     }
@@ -30,10 +30,12 @@ struct CacheScanner: Scanner {
         await offMain {
             let cands = Self.candidates(ctx)
             let procs = cands.contains(where: \.isTool) ? ProcessTable.read(runner: ctx.runner) : ProcessTable([])
-            return cands.compactMap { Self.item($0, ctx, processes: procs) }
+            let items = cands.compactMap { Self.item($0, ctx, processes: procs) }
+            return ctx.keepsItemsInUse ? ScanUtil.keepInUse(items, ctx.inUse) : items
         }
     }
 
+    /// The Executor itself checks what is running, right before it deletes a cache.
     func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
         guard FS.exists(item.path) else { return .gone }
         guard let c = Self.candidates(ctx).first(where: { $0.path == item.path }) else { return .gone }
@@ -79,7 +81,7 @@ struct CacheScanner: Scanner {
         }
         add(".cache/uv", "uv cache")
         add("Library/Caches/pip", "pip cache")
-        add(".cache/puppeteer", "Puppeteer")
+        add(".cache/puppeteer", "Puppeteer", .puppeteer)
 
         let claudeSupport = "Library/Application Support/Claude/"
         for d in claudeCacheDirs { add(claudeSupport + d, "Claude · " + d, .app(.claude)) }
@@ -164,8 +166,22 @@ struct CacheScanner: Scanner {
             if rev >= newest {
                 safety = .keep; reason = L("Newest \(browser) revision")
             } else {
-                reason = L("Older than \(browser)-\(String(newest))")   // a build number: no digit grouping
+                let links = PlaywrightLinks(cache: dir)
+                if let user = links.user(of: browser, rev) {
+                    safety = .review
+                    let owner = PlaywrightLinks.ownerName(user.package)
+                    reason = PlaywrightLinks.isPython(user.package)
+                        ? L("\(owner) needs it; get it back with playwright install")
+                        : L("\(owner) needs it; get it back with npx playwright install")
+                } else if links.unreadable {
+                    safety = .review; reason = L("Could not check which projects need this browser")
+                } else {
+                    reason = L("Older than \(browser)-\(String(newest))")   // a build number: no digit grouping
+                }
             }
+        case .puppeteer:
+            safety = .review
+            reason = L("Not downloaded again by itself; get it back with npx puppeteer browsers install")
         case .app(let app), .appReview(let app):
             owners = [app.bundleID]
             if ctx.runningOwner(owners) != nil {

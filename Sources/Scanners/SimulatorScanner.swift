@@ -114,13 +114,16 @@ struct SimulatorScanner: Scanner {
     }
 
     /// Identifiers of every runtime simctl knows, available or not (`simctl list runtimes -j`); nil when
-    /// simctl fails. A device whose runtime is still listed is only unavailable for now (e.g. the
+    /// simctl fails or names none. A device whose runtime is still listed is only unavailable for now (e.g. the
     /// runtime disk image is not mounted yet after login or during an Xcode update), not removed.
     static func installedRuntimes(_ ctx: ScanContext) -> Set<String>? {
         let r = Shell.simctl(["list", "runtimes", "-j"], runner: ctx.runner)
         guard r.code == 0, let obj = try? JSONSerialization.jsonObject(with: Data(r.out.utf8)) as? [String: Any],
               let list = obj["runtimes"] as? [[String: Any]] else { return nil }
-        return Set(list.compactMap { $0["identifier"] as? String })
+        // CoreSimulator sometimes answers with an empty, well-formed list (see `readDevices`): that must not
+        // turn every simulator into one whose runtime was removed.
+        let ids = Set(list.compactMap { $0["identifier"] as? String })
+        return ids.isEmpty ? nil : ids
     }
 
     /// deviceTypeIdentifier → Xcode's name for it (`iPhone 17 Pro`).

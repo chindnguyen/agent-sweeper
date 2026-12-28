@@ -12,7 +12,8 @@ Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
 
 ### Added
 
-- MCP servers: each server says which config file declares it (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop it from starting: remove it there, then quit and reopen the app or restart the sessions. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
+- MCP servers: servers of Claude Code and Claude Desktop say which config file declares them (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop them from starting: remove them there, then quit and reopen the app or restart the sessions. The row is titled with the server's name in the config, with the process name below it. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
+- Session history: Codex sessions not used for 30 days are listed to review, one item per working folder, and go to the Trash. Codex never removes them itself. A session that a recent one continues from is left alone.
 
 ### Changed
 
@@ -23,6 +24,17 @@ Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
 
 ### Fixed
 
+- Caches: a cache that a running process uses, such as the `npx` folder an MCP server runs from, is now kept. Before, only the command line checked this; the app and automatic cleaning could delete it while the server was running.
+- Git worktrees: a worktree with git-ignored files that exist nowhere else (a `.env`, a local database, an app archive) is now to review and names them, instead of safe. It is no longer cleaned automatically or from the command line.
+- iOS simulators: when macOS returns an empty list of runtimes, unavailable simulators are to review instead of safe.
+- Project folders: a folder that is a git repo itself is now found, as documented. A repo directly in your home folder is suggested too.
+- Git worktrees: removing a very large worktree is no longer stopped after 2 minutes, which left part of its folder behind. Such a leftover folder is now listed to review and goes to the Trash, instead of being reported as gone.
+- Git worktrees and DerivedData outside your home and project folders are now kept, instead of listed as safe and then always skipped.
+- Caches: Puppeteer's browsers, and older Playwright browsers that a project on this Mac still needs, are now to review instead of safe. They do not come back by themselves; the reason names the command that downloads them again.
+- Xcode build cache: a project on a drive that is not connected no longer counts as deleted, so its recent build data is kept.
+- Automatic cleaning: when macOS blocks the app's notifications it never runs, and nothing said so. Settings › Automatic and the menu bar now do, with a button to System Settings.
+- Automatic cleaning: an external drive that is nearly full no longer starts a cleanup of the startup disk, unless that drive holds something to clean.
+- An item picked as safe that needs a review by the time it is cleaned is skipped.
 - MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
 
 ## [1.2.2] - 2026-12-28

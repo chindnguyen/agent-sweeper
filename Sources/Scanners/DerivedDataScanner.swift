@@ -14,7 +14,8 @@ struct DerivedDataScanner: Scanner {
     func scan(_ ctx: ScanContext) async -> [CleanItem] {
         await offMain {
             let root = Self.root(ctx)
-            return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) } + CheckoutDerivedData.scan(ctx)
+            return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) }
+                + ScanUtil.keepOutside(CheckoutDerivedData.scan(ctx), ctx)
                 + [XcodeExportFiles.scan(ctx)].compactMap { $0 }
         }
     }
@@ -50,7 +51,8 @@ struct DerivedDataScanner: Scanner {
 
         var safety: Safety
         var reason: String
-        if let ws = workspace, !FS.exists(ws) {
+        // A project on a drive that is not mounted is not gone: its age decides, as for any other.
+        if let ws = workspace, FS.presence(ws) == .gone {
             safety = .safe; reason = L("Project no longer exists")
         } else if workspace == nil {
             // No info.plist: we cannot tell what it belongs to → keep (SPEC unclear; safer).

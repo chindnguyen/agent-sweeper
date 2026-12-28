@@ -19,9 +19,9 @@ struct ScanContext: @unchecked Sendable {
     var runningApps: RunningAppsChecking = SystemRunningApps()
     /// What running processes use, read anew on every call (`snapshot()` for a long list).
     var inUse: InUseChecking = ProcessInUseChecker()
-    /// Worktrees in use are listed as kept. False where the caller checks them itself and says so
+    /// Worktrees and caches in use are listed as kept. False where the caller checks them itself and says so
     /// (`agent-sweeper clean` names what it left out).
-    var keepsWorktreesInUse = true
+    var keepsItemsInUse = true
     /// Git worktrees are listed too (in the app: the category is on; from the command line: it is part of
     /// the run). Build data of a worktree that can be removed is then left to that category.
     var listsWorktrees = true
@@ -212,7 +212,7 @@ struct ScanEngine: Sendable {
         }
     }
 
-    /// `du` of `item.path` (or of every folder a multi-path `delete` removes) for every item without a size, a few at a time.
+    /// `du` of `item.path` (or of every path a multi-path action removes) for every item without a size, a few at a time.
     func measure(_ items: [CleanItem], category: Category? = nil) async -> [String: Int64] {
         var todo = items.filter { $0.bytes == nil && FS.exists($0.path) }
         var out: [String: Int64] = [:]
@@ -273,10 +273,12 @@ struct ScanEngine: Sendable {
         return out
     }
 
-    /// The folders a size walk covers: an item that deletes several folders (Cargo) is the sum of them.
+    /// What a size walk covers: an item that removes several paths (Cargo, Codex sessions) is the sum of them.
     static func walkPaths(_ item: CleanItem) -> [String] {
-        if case .delete(let p)? = item.action, p.count > 1 { return p }
-        return [item.path]
+        switch item.action {
+        case .delete(let p)?, .trash(let p)?: return p.count > 1 ? p : [item.path]
+        default: return [item.path]
+        }
     }
 
     /// Registers each scanner's precise re-check on the Executor's rechecker (replaces the generic one).
@@ -346,6 +348,40 @@ enum ScanUtil {
             if total >= limit { return false }
         }
         return true
+    }
+
+    /// A worktree with a shell, an agent or anything else running in it is kept: a clean, merged one can be
+    /// where a session is about to start its next task. So is a cache something runs from (an MCP server
+    /// started by `npx`). Processes are read once, and only when something could be removed.
+    static func keepInUse(_ items: [CleanItem], _ inUse: InUseChecking) -> [CleanItem] {
+        // A worktree's record whose folder is gone has nothing to be in use.
+        func checked(_ a: CleanAction) -> Bool { a.kind != .gitWorktreePrune }
+        guard items.contains(where: { $0.action.map(checked) == true }) else { return items }
+        let using = inUse.snapshot()
+        return items.map { item in
+            guard let action = item.action, checked(action),
+                  let why = using.reason(for: CLICleanSelector.mustBeUnused(item, action)) else { return item }
+            var kept = item
+            kept.safety = .keep
+            kept.action = nil
+            kept.reason = why
+            return kept
+        }
+    }
+
+    /// Items the Executor would refuse for where they are: kept, and not counted as space to free.
+    static func keepOutside(_ items: [CleanItem], _ ctx: ScanContext) -> [CleanItem] {
+        let allowed = PathAllowlist(home: ctx.home, projectFolders: ctx.projectFolders, userTemp: ctx.userTempDir)
+        return items.map { item in
+            guard let action = item.action, let why = allowed.refusal(action) else { return item }
+            var kept = item
+            kept.safety = .keep
+            kept.action = nil
+            // Or a folder that is never cleaned wherever it is, such as a project folder itself.
+            kept.reason = why.hasPrefix(L("Outside the allowed folders"))
+                ? L("Not in your home or project folders, so it is never cleaned") : why
+            return kept
+        }
     }
 
     /// Re-check that rebuilds the item from its path with the scanner's own rules.

@@ -1,6 +1,6 @@
 import Foundation
 
-/// SPEC §5.5. Session history of Claude Code (`~/.claude/projects/*`) and of Cursor / VS Code /
+/// SPEC §5.5. Session history of Claude Code (`~/.claude/projects/*`), of Codex (`CodexSessions`) and of Cursor / VS Code /
 /// Windsurf (`workspaceStorage/*`). Every item uses `trash` (recoverable).
 struct SessionScanner: Scanner {
     let category = Category.sessions
@@ -20,11 +20,12 @@ struct SessionScanner: Scanner {
             for (dir, app) in Self.workspaceStorageDirs(ctx) {
                 items += ScanUtil.list(dir).compactMap { Self.workspaceItem(dir + "/" + $0, app: app, ctx) }
             }
-            return items
+            return items + CodexSessions.scan(ctx)
         }
     }
 
     func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
+        if item.id.hasPrefix(CodexSessions.idPrefix) { return CodexSessions.recheck(item, ctx) }
         let result = ScanUtil.recheckPath(item) { path in
             if path.hasPrefix(Self.claudeProjectsDir(ctx) + "/") {
                 return Self.claudeItem(path, ctx, desktop: { DesktopSessionListReader.shared(home: ctx.home).read() })

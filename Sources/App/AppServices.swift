@@ -80,7 +80,7 @@ final class AppServices: ObservableObject {
     private func wire() {
         settingsModel.autoCleanableBytes = { [weak self] in self?.reclaimableBytes }
         settingsModel.onAutoCleanChanged = { [weak self] in self?.autoClean.reschedule() }
-        settingsModel.onNeedsNotifications = { [weak self] in self?.notifier.requestAuthorization() }
+        settingsModel.onNeedsNotifications = { [weak self] in self?.askForNotifications() }
         settingsModel.onCategoryToggled = { [weak self] c, on in self?.store.categoryToggled(c, on: on) }
         settingsModel.updates = updates
         settingsDraft.autoCleanableBytes = { [weak self] in
@@ -89,7 +89,8 @@ final class AppServices: ObservableObject {
         }
         settingsDraft.onRescanCategories = { [weak self] cats in self?.store.rescan(only: cats) }
         settingsDraft.onAutoCleanChanged = { [weak self] in self?.autoClean.reschedule() }
-        settingsDraft.onNeedsNotifications = { [weak self] in self?.notifier.requestAuthorization() }
+        settingsDraft.onNeedsNotifications = { [weak self] in self?.askForNotifications() }
+        settingsDraft.onCheckNotifications = { [weak self] in self?.refreshNotificationState() }
         settingsDraft.onCategoryToggled = { [weak self] c, on in self?.store.categoryToggled(c, on: on) }
         settingsDraft.onScanSettingsSaved = { [weak self] in self?.store.scanSettingsSaved() }
         settingsDraft.onSaved = { [weak self] in self?.settingsModel.objectWillChange.send() }
@@ -116,7 +117,8 @@ final class AppServices: ObservableObject {
             if store.runningEnabled { store.refreshRunning() }
             // Sizes still being measured are last scan's: not a reason to start a run.
             let measuring = autoClean.config.categories.contains { self.store.isMeasuring($0) }
-            autoClean.evaluate(freeBytes: readings.map(\.freeBytes).min(), reclaimableBytes: measuring ? nil : reclaimableBytes)
+            refreshNotificationState()
+            autoClean.evaluate(freeBytes: cleanable(readings).map(\.freeBytes).min(), reclaimableBytes: measuring ? nil : reclaimableBytes)
         }
         autoClean.onFinished = { [weak self] _ in self?.store.rescan() }
         // Sharing after a cleanup (SPEC §9.3): only the store's manual cleans ask; automatic runs never do.
@@ -132,6 +134,25 @@ final class AppServices: ObservableObject {
     /// Size an automatic run would clean according to the last scan (nil before the first scan).
     var reclaimableBytes: Int64? { reclaimableBytes(categories: autoClean.config.categories) }
 
+    /// The watched volumes a low-space run can free space on.
+    private func cleanable(_ readings: [VolumeReading]) -> [VolumeReading] {
+        let items = AutoCleanSelector.select(store.scans.values.flatMap(\.items), categories: autoClean.config.categories)
+        return DiskMonitor.cleanable(readings, home: environment.home, itemPaths: items.map(\.path))
+    }
+
+    private func askForNotifications() {
+        notifier.requestAuthorization { [weak self] _ in Task { @MainActor in self?.refreshNotificationState() } }
+    }
+
+    /// Reads whether macOS blocks the app's notifications, for the warnings in Settings and the menu:
+    /// without them automatic cleaning never runs (SPEC §9).
+    func refreshNotificationState() {
+        Task { @MainActor in
+            let off = await notifier.isBlocked()
+            for m in [settingsModel, settingsDraft] where m.notificationsBlocked != off { m.notificationsBlocked = off }
+        }
+    }
+
     /// What an automatic run would clean right now from `categories` (the Settings draft passes its own).
     func reclaimableBytes(categories: Set<Category>) -> Int64? {
         guard store.lastScan != nil else { return nil }
@@ -144,6 +165,7 @@ final class AppServices: ObservableObject {
         guard !started else { return }
         started = true
         notifier.registerCategories()
+        refreshNotificationState()
         LoginItem.refreshIfMoved()
         if settings.onboardingCompleted { store.rescan() }
         let hours = TimeInterval(settings.rescanIntervalHours)
@@ -329,8 +351,13 @@ final class AppServices: ObservableObject {
         let stats = store.overview
         let level = disk.level
         let cfg = autoClean.config
-        let lowWillRun = cfg.enabled && environment.autoCleanAllowed
-            && (cfg.freeBelowGB.map { limit in disk.readings.contains { $0.freeBytes < Int64(limit) * DiskAlertTracker.gb } } ?? false)
+        // Said about the volume in the banner, so only when the run is about that one.
+        let lowWillRun = cfg.enabled && environment.autoCleanAllowed && !settingsModel.notificationsBlocked
+            && (cfg.freeBelowGB.map { limit in
+                // The threshold first: this runs on every redraw, and `cleanable` goes over every item.
+                guard let worst = disk.worst, worst.freeBytes < Int64(limit) * DiskAlertTracker.gb else { return false }
+                return !cleanable([worst]).isEmpty
+            } ?? false)
         return MenuBarSnapshot(
             level: level, volume: disk.worst ?? disk.readings.first,
             warnGB: settings.alertsWarnBelowGB, criticalGB: settings.alertsCriticalBelowGB,
@@ -340,7 +367,7 @@ final class AppServices: ObservableObject {
             lastScan: store.lastScan, isScanning: store.isScanning,
             autoClean: autoClean.phase,
             autoCleanEnabled: settingsModel.autoCleanEnabled, autoCleanLocked: settingsModel.autoCleanLocked,
-            autoCleanWillRun: lowWillRun,
+            autoCleanWillRun: lowWillRun, autoCleanBlocked: settingsModel.autoCleanBlocked,
             launchAtLogin: settingsModel.launchAtLogin, loginItemLocked: !environment.loginItemAllowed,
             isDev: environment.isDev,
             updateVersion: updates.available, updateReady: updates.ready != nil,
@@ -386,6 +413,7 @@ final class AppServices: ObservableObject {
             setLaunchAtLogin: { [weak self] in self?.setLaunchAtLogin($0) },
             setAutoClean: { [weak self] in self?.setAutoClean($0) },
             cancelAutoClean: { [weak self] in self?.autoClean.cancelPending() },
+            openNotificationSettings: { SettingsModel.openNotificationSettings() },
             openSettings: { [weak self] in self?.showSettings() },
             openUpdate: { [weak self] in self?.updates.menuRowAction() },
             openGrowth: { [weak self] in self?.openTopGrowth() },

@@ -94,6 +94,26 @@ final class DiskMonitorAndGateTests: XCTestCase {
         XCTAssertEqual(checks, 1, "no auto-clean evaluation from a display refresh")
     }
 
+    /// Only a volume that holds something to clean can start a low-space run.
+    func testLowSpaceCountsOnlyVolumesWithSomethingToClean() {
+        let all = [reading(200, mount: "/"), reading(5, mount: "/Volumes/Backup")]
+        XCTAssertEqual(DiskMonitor.cleanable(all, home: "/Users/me", itemPaths: ["/Users/me/.npm/_cacache"]).map(\.mount), ["/"])
+        XCTAssertEqual(DiskMonitor.cleanable(all, home: "/Users/me", itemPaths: []).map(\.mount), ["/"], "before the first scan")
+        XCTAssertEqual(DiskMonitor.cleanable(all, home: "/Users/me", itemPaths: ["/Volumes/Backup/app/build/dd"]).map(\.mount),
+                       ["/", "/Volumes/Backup"])
+        XCTAssertTrue(DiskMonitor.cleanable([all[1]], home: "/Users/me", itemPaths: []).isEmpty, "startup disk not watched")
+    }
+
+    func testBlockedNotificationsAreReportedOnlyWhenCleaningNeedsThem() {
+        let m = model(AppEnvironment(bundleID: AppEnvironment.productionBundleID, info: [:], environment: [:]))
+        m.notificationsBlocked = true
+        XCTAssertFalse(m.autoCleanBlocked, "automatic cleaning is off")
+        m.settings.autoCleanEnabled = true
+        XCTAssertTrue(m.autoCleanBlocked)
+        m.notificationsBlocked = false
+        XCTAssertFalse(m.autoCleanBlocked)
+    }
+
     func testDiskNotificationWording() {
         L10n.override = .en
         let prod = AppEnvironment(bundleID: AppEnvironment.productionBundleID, info: [:], environment: [:])

@@ -11,7 +11,7 @@ Automatic cleaning is **off** by default. You turn it on in **Settings › Autom
 
 Any of these, each of which you can turn off:
 
-- Free space drops below **30 GB**.
+- Free space drops below **30 GB** on your startup disk, or on another watched disk that holds something it would clean. Any other drive that fills up does not start a run.
 - More than **10 GB** is safe to clean.
 - A schedule: daily or weekly at 02:00 (off by default).
 
@@ -21,7 +21,7 @@ Any of these, each of which you can turn off:
 2. After 60 seconds it scans again and cleans only items that were in the announcement and are still valid, each checked again like a manual clean.
 3. A notification reports the result, and the run is written to the cleaning history.
 
-If the app cannot post notifications, it does not clean: no notice, no cleaning. If another clean is running when the 60 seconds end, this one is dropped and tried again at a later disk check.
+If the app cannot post notifications, it does not clean: no notice, no cleaning. **Settings › Automatic** and the menu bar then show a warning with a button to System Settings, where you can allow them. If another clean is running when the 60 seconds end, this one is dropped and tried again at a later disk check.
 
 ## What it touches
 

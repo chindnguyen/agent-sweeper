@@ -490,7 +490,7 @@ struct RunningSettingsPage: View {
             SettingsSection(L("Running processes")) {
                 SettingsGroup {
                     SettingsRow(L("Find what agents left running"),
-                                subtitle: L("Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own"),
+                                subtitle: L("Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes and the config files that declare MCP servers, stops nothing on its own"),
                                 bold: true) {
                         PillToggle(isOn: model.processesEnabled, label: L("Running processes")) { model.processesEnabled = $0 }
                     }
@@ -556,6 +556,7 @@ struct AutomaticSettingsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             SettingsSection(L("Automatic cleaning")) {
+                if model.autoCleanBlocked { notificationsWarning }
                 SettingsGroup {
                     SettingsRow(L("Clean safe items automatically"),
                                 subtitle: model.autoCleanLocked
@@ -674,6 +675,27 @@ struct AutomaticSettingsPage: View {
                 }
             }
         }
+        .onAppear { model.onCheckNotifications() }
+        // Back from System Settings.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            model.onCheckNotifications()
+        }
+    }
+
+    private var notificationsWarning: some View {
+        HStack(spacing: 10) {
+            Image(systemName: Icons.warning).font(.system(size: 12)).foregroundColor(p.review)
+            Text(L("Automatic cleaning cannot run: notifications are off for Agent Sweeper. It only cleans after a notice you can cancel."))
+                .font(Typo.small).foregroundColor(p.review)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+            Button(L("Open System Settings")) { SettingsModel.openNotificationSettings() }
+                .buttonStyle(.sweep(.secondary))
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(RoundedRectangle(cornerRadius: 3).fill(p.warnBannerBg))
+        .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(p.accentBorder, lineWidth: 1))
     }
 
     private func autoSubtitle(_ c: Category) -> String? {

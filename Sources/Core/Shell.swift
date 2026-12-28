@@ -55,7 +55,8 @@ struct ProcessRunner: CommandRunning {
         watchdog.setEventHandler { [weak p] in
             if let p, p.isRunning { timedOut.set(); p.terminate() }
         }
-        watchdog.schedule(deadline: .now() + timeout)
+        let limit = Shell.timeLimit(executable, args, usual: timeout)
+        watchdog.schedule(deadline: .now() + limit)
         watchdog.resume()
         defer { watchdog.cancel() }
         let outHandle = out.fileHandleForReading, errHandle = err.fileHandleForReading
@@ -66,7 +67,7 @@ struct ProcessRunner: CommandRunning {
         let outData = outHandle.readDataToEndOfFile()
         p.waitUntilExit()
         while !errReader.isFinished { usleep(1000) }
-        if timedOut.value { return ShellResult(out: "", err: "timed out after \(Int(timeout)) s", code: -2) }
+        if timedOut.value { return ShellResult(out: "", err: "timed out after \(Int(limit)) s", code: -2) }
         return ShellResult(out: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
                            err: String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
                            code: p.terminationStatus)
@@ -151,6 +152,15 @@ enum Shell {
         default: break
         }
         return nil
+    }
+
+    /// `git worktree remove` takes away the `.git` file first, then everything else: stopped halfway it leaves
+    /// a folder git no longer knows, which cannot be removed that way again. A very large worktree, or one on
+    /// a slow drive, gets an hour.
+    static func timeLimit(_ executable: String, _ args: [String], usual: TimeInterval) -> TimeInterval {
+        guard (executable as NSString).lastPathComponent == "git", let i = args.firstIndex(of: "worktree"),
+              args.dropFirst(i + 1).first == "remove" else { return usual }
+        return max(usual, 3600)
     }
 
     /// Runs `git -C dir args…`.

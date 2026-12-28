@@ -94,13 +94,17 @@ struct FolderSuggester {
         return out
     }
 
-    /// Repo root of `path`, then its parent. nil when the path is in no repo, or the parent is a place
-    /// we never suggest ($HOME itself, `/`, temp folders, system folders).
+    /// Repo root of `path`, then its parent; the repo itself when it lies directly in $HOME, which is never
+    /// suggested. nil when the path is in no repo, or in a place we never suggest (`/`, temp folders,
+    /// system folders).
     static func parentFolder(of path: String, home: String, blocked: [String] = defaultBlocked) -> String? {
         guard let repo = RepoIndex.repoRoot(for: path) else { return nil }
         let parent = (repo as NSString).deletingLastPathComponent
         let h = FS.resolvedOrSelf(home)
-        guard let comps = FS.components(parent), comps.count >= 2, parent != h, parent != home else { return nil }
+        if parent == h || parent == home {
+            return PathAllowlist.protectedHomeChildren.contains((repo as NSString).lastPathComponent) ? nil : repo
+        }
+        guard let comps = FS.components(parent), comps.count >= 2, repo != h, repo != home else { return nil }
         if blocked.contains(where: { parent == $0 || parent.hasPrefix($0 + "/") }) { return nil }
         return parent
     }

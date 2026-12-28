@@ -16629,13 +16629,13 @@
         }
       }
     },
-    "Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own": {
+    "Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes and the config files that declare MCP servers, stops nothing on its own": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn, không tự dừng gì"
+            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn và các file config khai báo MCP server, không tự dừng gì"
           }
         }
       }
@@ -17778,6 +17778,204 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ và dữ liệu của chúng"
+          }
+        }
+      }
+    },
+    "Could not check its git-ignored files": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được các file git bỏ qua"
+          }
+        }
+      }
+    },
+    "Only in this worktree, not in git: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ có trong worktree này, không có trong git: %@"
+          }
+        }
+      }
+    },
+    "Left over": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn sót lại"
+          }
+        }
+      }
+    },
+    "No longer a git worktree, its .git file is gone; the folder goes to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn là git worktree vì đã mất file .git; thư mục sẽ vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Not in your home or project folders, so it is never cleaned": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nằm ngoài thư mục home và các thư mục dự án nên không bao giờ dọn"
+          }
+        }
+      }
+    },
+    "%@ needs it; get it back with npx playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng npx playwright install"
+          }
+        }
+      }
+    },
+    "Could not check which projects need this browser": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được dự án nào đang cần trình duyệt này"
+          }
+        }
+      }
+    },
+    "Not downloaded again by itself; get it back with npx puppeteer browsers install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không tự tải lại; tải lại bằng npx puppeteer browsers install"
+          }
+        }
+      }
+    },
+    "Automatic cleaning cannot run: notifications are off for Agent Sweeper. It only cleans after a notice you can cancel.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn tự động không chạy được vì thông báo của Agent Sweeper đang tắt. App chỉ dọn sau một thông báo mà bạn có thể hủy."
+          }
+        }
+      }
+    },
+    "Automatic cleaning cannot run: notifications are off.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dọn tự động không chạy được vì thông báo đang tắt."
+          }
+        }
+      }
+    },
+    "Open System Settings": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mở Cài đặt hệ thống"
+          }
+        }
+      }
+    },
+    "Older sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session cũ"
+          }
+        }
+      }
+    },
+    "old Codex sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "session Codex cũ"
+          }
+        }
+      }
+    },
+    "%@ needs it; get it back with playwright install": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ đang cần nó; tải lại bằng playwright install"
+          }
+        }
+      }
+    },
+    "1 session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 session"
+          }
+        }
+      }
+    },
+    "%@ sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session"
+          }
+        }
+      }
+    },
+    "Could not read a Codex session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được một session của Codex"
+          }
+        }
+      }
+    },
+    "Check these worktrees first: what git ignores in them is deleted for good.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy xem lại các worktree này trước: những gì git bỏ qua trong đó sẽ bị xoá vĩnh viễn."
           }
         }
       }
