@@ -265,17 +265,17 @@ struct MCPOrigin: Equatable {
         let onlyPlugins = removable.allSatisfy { if case .plugin = $0.scope { return true } else { return false } }
         let remove = places.count > 1 ? L("Not using it? Remove it from each of them.")
             : (onlyPlugins ? L("Not using it? Turn that plugin off or uninstall it.") : L("Not using it? Remove it there."))
-        // Every entry of that scope, or no command at all.
-        let user = sources.filter { $0.scope == .user }.map(\.name)
-        let command = user.isEmpty || !user.allSatisfy(isPlainName) ? nil
-            : user.map { "claude mcp remove \($0) --scope user" }.joined(separator: " && ")
+        // Entries of several names may be servers that differ only by `env`, which is never read: no command
+        // then, so that none is removed by mistake.
+        let user = Set(sources.filter { $0.scope == .user }.map(\.name))
+        let command = user.count == 1 ? user.first.flatMap { isPlainName($0) ? "claude mcp remove \($0) --scope user" : nil } : nil
         return MCPOrigin(text: text, advice: remove + " " + restart(p), paths: paths,
                          command: command)
     }
 
     /// Names `claude mcp` takes; any other is never put in a command to paste.
     static func isPlainName(_ name: String) -> Bool {
-        name.range(of: "^[A-Za-z0-9_][A-Za-z0-9_-]*$", options: .regularExpression) != nil
+        name.range(of: #"\A[A-Za-z0-9_][A-Za-z0-9_-]*\z"#, options: .regularExpression) != nil
     }
 
     private static func place(_ s: MCPSource, home: String) -> String {

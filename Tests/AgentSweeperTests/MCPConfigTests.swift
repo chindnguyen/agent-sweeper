@@ -152,6 +152,30 @@ final class MCPConfigTests: XCTestCase {
         XCTAssertEqual(names("npm exec docs-tool --z", all), [])
     }
 
+    func testTheVeryCommandBeatsAVariable() {
+        let all = [declaration("a", "npx mcp-remote https://a.example.com"), declaration("b", "npx mcp-remote ${B_URL}"),
+                   declaration("a", "npx mcp-remote ${A_URL}", .desktop)]
+        XCTAssertEqual(names("npm exec mcp-remote https://a.example.com", all), ["a", "a"], "the same name in another file stays")
+        XCTAssertEqual(names("npm exec mcp-remote https://b.example.com", all), ["b", "a"])
+    }
+
+    func testOnlyPlainNamesGoInACommand() {
+        for name in ["docs", "docs_2", "a-b"] { XCTAssertTrue(MCPOrigin.isPlainName(name), name) }
+        for name in ["", "-x", "a b", "docs\n", "a;b", "$(x)"] { XCTAssertFalse(MCPOrigin.isPlainName(name), name) }
+    }
+
+    func testTheSummaryNamesTheServerWithMostCopies() throws {
+        let rows = state(snapshot(desktop: 3), config: nil).items(on: .mcp).filter { $0.safety == .keep }
+        var many = try XCTUnwrap(rows.first { $0.title == "docs-tool" }), large = try XCTUnwrap(rows.first { $0.title == "sample-mcp" })
+        many.process?.mergedRows = 12
+        many.bytes = 250 * mb
+        large.process?.mergedRows = 8
+        large.bytes = 2000 * mb
+        guard case .ready(let summary) = PageSummaryBuilder.build(category: .processes, items: [large, many],
+                                                                  scanning: false, now: now) else { return XCTFail("a summary") }
+        XCTAssertTrue(summary.problem.detail?.hasPrefix("Most copies: docs-tool · 12 copies") ?? false)
+    }
+
     func testScriptsOfTheSameNameAreDifferentServers() {
         func key(_ args: String, _ cwd: String? = nil) -> String { RunningClassifier.mcpKey(args, cwd: cwd).key }
         XCTAssertNotEqual(key("node /a/index.js"), key("node /b/index.js"))
@@ -261,7 +285,7 @@ final class MCPConfigTests: XCTestCase {
         known.mcpSources = [MCPSource(name: "a", scope: .user, path: home + "/.claude.json"),
                             MCPSource(name: "b", scope: .user, path: home + "/.claude.json")]
         known.someUndeclared = true
-        XCTAssertEqual(MCPOrigin.of(known, home: home)?.command, "claude mcp remove a --scope user && claude mcp remove b --scope user")
+        XCTAssertNil(MCPOrigin.of(known, home: home)?.command, "two names may be two servers that differ by env")
         XCTAssertTrue(MCPOrigin.of(known, home: home)?.text.contains("Some copies match no config") ?? false)
         known.someUndeclared = nil
         known.mcpSources = [MCPSource(name: "docs", scope: .managed, path: "/managed-mcp.json")]

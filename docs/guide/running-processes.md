@@ -32,7 +32,7 @@ A server declared for every project is started by each Claude Code session, whet
 
 | Config | What it covers | How to remove a server |
 |---|---|---|
-| `~/.claude.json` (every project) | All your Claude Code sessions | `claude mcp remove <name> --scope user` in a terminal; **Copy the removal command** copies it |
+| `~/.claude.json` (every project) | All your Claude Code sessions | `claude mcp remove <name> --scope user` in a terminal; **Copy the removal command** copies it, when the row names only one such server |
 | `~/.claude.json` (only one project) | Sessions in that project | `claude mcp remove <name> --scope local`, in that project |
 | `.mcp.json` | Sessions in that project, for everyone who works on it | Remove its entry from the file |
 | `claude_desktop_config.json` | Claude Desktop, and the Claude Code sessions it runs | Remove its entry from the file |

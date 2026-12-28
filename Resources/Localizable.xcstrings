@@ -16629,13 +16629,13 @@
         }
       }
     },
-    "Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes, stops nothing on its own": {
+    "Agent sessions, MCP servers, dev servers and Docker stacks · reads the command line of your processes and the config files that declare MCP servers, stops nothing on its own": {
       "extractionState": "manual",
       "localizations": {
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn, không tự dừng gì"
+            "value": "Session agent, MCP server, dev server và Docker stack · đọc dòng lệnh của các tiến trình của bạn và các file config khai báo MCP server, không tự dừng gì"
           }
         }
       }
