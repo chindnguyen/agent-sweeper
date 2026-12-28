@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- A merged, clean worktree was offered as safe while a process was running in it, such as a Claude Code session or a shell, and cleaning in the app or automatically removed it. It is now kept, with the reason "In use by …", and running processes are checked again right before a worktree is removed. Only `agent-sweeper clean` checked this before.
+
 ## [1.2.2] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).

@@ -54,7 +54,8 @@ extension InUseChecking {
 
 /// Reads every process: a command line that names the path (an MCP server started by `npx` runs from
 /// its cache folder), a program file inside it, or a working folder inside it (a shell or an agent in a
-/// worktree).
+/// worktree). Processes this one started do not count: a scan runs `git` in every worktree. Letter case is
+/// ignored, as the disk does: a process reports its folder as it is on disk, git as it was typed.
 struct ProcessInUseChecker: InUseChecking {
     var runner: CommandRunning = ProcessRunner(timeout: 10)
     var details: ProcessDetailsReading = DarwinProcessDetails()
@@ -63,20 +64,22 @@ struct ProcessInUseChecker: InUseChecking {
     func reason(for paths: [String]) -> String? { snapshot().reason(for: paths) }
 
     func snapshot() -> InUseChecking {
-        let entries = ProcessTable.read(runner: runner).entries
+        let table = ProcessTable.read(runner: runner)
+        let entries = table.entries
         // Our own row and working folder are always readable: without them this read is not to be trusted.
         guard entries[selfPID] != nil, details.workingDirectory(selfPID) != nil else {
             return Snapshot(rows: nil)
         }
-        return Snapshot(rows: entries.values.sorted { $0.pid < $1.pid }.map { e in
+        let others = entries.values.filter { $0.pid == selfPID || !table.isDescendant($0.pid, of: [selfPID]) }
+        return Snapshot(rows: others.sorted { $0.pid < $1.pid }.map { e in
             // Our own command line holds no paths; our working folder counts: the caller's shell is in it.
-            Row(name: ProcessTable.executableName(e.args), args: e.pid == selfPID ? "" : e.args,
+            Row(name: ProcessTable.executableName(e.args), args: e.pid == selfPID ? "" : e.args.lowercased(),
                 folders: [details.workingDirectory(e.pid), details.executablePath(e.pid)].compactMap { $0 }
-                    .flatMap { [$0, FS.resolvedOrSelf($0)] })
+                    .flatMap { [$0, FS.resolvedOrSelf($0)] }.map { $0.lowercased() })
         })
     }
 
-    /// `folders`: its working folder and its program file.
+    /// `folders`: its working folder and its program file. Paths and command line in lowercase.
     struct Row { var name: String; var args: String; var folders: [String] }
 
     struct Snapshot: InUseChecking {
@@ -85,7 +88,7 @@ struct ProcessInUseChecker: InUseChecking {
 
         func reason(for paths: [String]) -> String? {
             guard let rows else { return L("Could not check what is running") }
-            let wanted = Set(paths.flatMap { [$0, FS.resolvedOrSelf($0)] }).map(WalkCache.normalize)
+            let wanted = Set(paths.flatMap { [$0, FS.resolvedOrSelf($0)] }).map { WalkCache.normalize($0).lowercased() }
             let user = rows.first { r in
                 wanted.contains { p in ProcessInUseChecker.names(p, in: r.args) || r.folders.contains { WalkCache.within($0, p) } }
             }

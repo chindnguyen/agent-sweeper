@@ -626,7 +626,13 @@ extension CLI {
         engine.measureSizes = sizes
         engine.sizeQoS = .utility
         if sizes { engine.walks = walkCache }
-        var r = CLIScanner.collect(scanContext(), engine: engine, deadline: deadline, stopped: stopped)
+        let make = scanContext()
+        let context: @Sendable () -> ScanContext = {
+            var c = make()
+            c.keepsWorktreesInUse = false   // `clean` checks every item itself and names those left out
+            return c
+        }
+        var r = CLIScanner.collect(context, engine: engine, deadline: deadline, stopped: stopped)
         addFolderProblems(&r, cats)
         return r
     }

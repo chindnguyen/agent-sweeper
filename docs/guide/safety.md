@@ -38,7 +38,7 @@ Space taken by items in the Trash is only freed when you empty the Trash.
 
 ## Checks before every action
 
-- **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, the tier changed), the item is skipped.
+- **Checked again right before acting.** If anything changed since the scan (newer files, the owning app opened, a process started in the worktree, the tier changed), the item is skipped.
 - **Only allowed places.** The app acts only on paths inside your home folder, your project folders or `/tmp`, and never on shared configuration folders such as `.ssh`, `.config` or `.gnupg`.
 - **No shortcuts.** It never follows symlinks, never runs as root, never uses `rm -rf`, `git worktree remove --force` or `git branch -D`.
 - **Everything is recorded.** Every action, including skipped and failed ones, is written to the cleaning history.
