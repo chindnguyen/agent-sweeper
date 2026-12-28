@@ -49,8 +49,18 @@ struct PlaywrightLinks {
         users.first { $0.browsers[browser]?.contains(revision) == true }
     }
 
-    /// What to call a package's owner: the npx packages it came with, else the folder that holds `node_modules`.
+    /// Playwright for Python brings its own copy (`…/lib/python3.12/site-packages/playwright/driver/package`),
+    /// and `npx` would download the browsers of another version.
+    static func isPython(_ package: String) -> Bool { package.contains("/site-packages/") }
+
+    /// What to call a package's owner: the npx packages it came with, else the folder that holds `node_modules`
+    /// or the Python environment.
     static func ownerName(_ package: String) -> String {
+        if isPython(package) {
+            let env = package.components(separatedBy: "/lib/python")[0] as NSString
+            let isPlainName = env.lastPathComponent.hasPrefix(".") || ["venv", "env"].contains(env.lastPathComponent)
+            return isPlainName ? (env.deletingLastPathComponent as NSString).lastPathComponent : env.lastPathComponent
+        }
         let parts = package.components(separatedBy: "/node_modules/")
         guard parts.count > 1 else { return (package as NSString).lastPathComponent }
         let folder = parts[0]
