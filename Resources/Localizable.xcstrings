@@ -697,6 +697,17 @@
         }
       }
     },
+    "Could not tell which Claude Code session it belongs to": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không xác định được thuộc session Claude Code nào"
+          }
+        }
+      }
+    },
     "CPU in the last hour": {
       "extractionState": "manual",
       "localizations": {

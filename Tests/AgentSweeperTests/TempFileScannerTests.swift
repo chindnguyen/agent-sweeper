@@ -144,7 +144,7 @@ final class TempFileScannerTests: ScannerTestCase {
         try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 500_000_000)],
                                               ofItemAtPath: p + "/scratchpad/a/b/c/d/e/f/g/old")
         let claude = "20 1 claude --args-from-env"
-        let it = try await only(tmpCtx([claude], folders: [20: "/w/app"], starts: [20: daysAgo(1)]))
+        let it = try await only(tmpCtx())
         XCTAssertEqual(it.safety, .review, it.reason)
         XCTAssertEqual(it.action, .trash([p]))
         XCTAssertEqual(it.title, "Scratchpad 123456789012")
@@ -160,6 +160,67 @@ final class TempFileScannerTests: ScannerTestCase {
         try env.write(p + "/scratchpad/a/b/c/d/e/f/g/new")
         let deep = try await only(tmpCtx())
         XCTAssertEqual(deep.safety, .keep, "a change at any depth counts")
+    }
+
+    /// The number says nothing: the session is the one whose transcript declares the folder.
+    func testNumberedScratchpadBelongsToTheSessionThatDeclaresIt() async throws {
+        let p = root + "/s/123456789012"
+        try env.write(p + "/scratchpad/old", String(repeating: "x", count: 1_500_000))
+        try age(root, days: 5)
+        let projects = env.home + "/.claude/projects"
+        func transcript(_ project: String, _ id: String, _ text: String, days: Double = 4.5) throws {
+            let t = try env.write(projects + "/" + project + "/" + id + ".jsonl", "{\"cwd\":\"/w/app\",\"text\":\"\(text)\"}\n")
+            try age(t, days: days)
+        }
+        func current(_ folder: String, _ args: String = "claude --args-from-env") async throws -> CleanItem {
+            try await only(tmpCtx(["20 1 " + args], folders: [20: folder], starts: [20: daysAgo(1)]))
+        }
+        let unknown = "Could not tell which Claude Code session it belongs to"
+        var it = try await current("/w/x")
+        XCTAssertEqual(it.safety, .keep)
+        XCTAssertEqual(it.reason, unknown)
+
+        // Mentioned, and a longer number declared: neither is this folder's session.
+        try transcript("-w-other", "9b0e5a52-1111-4222-8333-444455556666", "ls \(p)/scratchpad; Scratchpad directory: \(p)3/scratchpad")
+        it = try await current("/w/x")
+        XCTAssertEqual(it.reason, unknown)
+
+        try transcript("-w-app", id, "a\\n - Scratchpad directory: \(p)/scratchpad — always use it")
+        it = try await current("/w/x")
+        XCTAssertEqual(it.safety, .review, it.reason)
+        XCTAssertEqual(it.action, .trash([p]))
+        XCTAssertEqual(it.title, "app · 123456789012")
+        // Reopened, nothing written since.
+        for (folder, args) in [("/w/app", "claude --args-from-env"), ("/w/x", "claude --resume \(id)")] {
+            it = try await current(folder, args)
+            XCTAssertEqual(it.reason, "A running Claude Code session may be using it", args)
+        }
+        // The re-check before a clean applies the same rule.
+        let listed = try await current("/w/x")
+        let reopened = tmpCtx(["20 1 claude --args-from-env"], folders: [20: "/w/app"], starts: [20: Date()])
+        guard case .current(let cur) = AgentDataScanner().recheck(listed, reopened) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+
+        // A second session that declares it, in a folder of its own, counts as well.
+        try transcript("-w-moved", "8b0e5a52-1111-4222-8333-444455556666", "Scratchpad directory: \(p)/scratchpad")
+        it = try await current("/w/moved")
+        XCTAssertEqual(it.safety, .keep)
+        // The session went on without touching its scratchpad.
+        try transcript("-w-app", id, "Scratchpad directory: \(p)/scratchpad.", days: 0.5)
+        it = try await only(tmpCtx())
+        XCTAssertEqual(it.safety, .keep)
+    }
+
+    func testDeclarationsAreFoundAnywhereInATranscript() throws {
+        let root = "/private/tmp/claude-501"
+        let text = String(repeating: "é", count: 301) + "Scratchpad directory: \(root)/s/111111111111/scratchpad — "
+            + String(repeating: "y", count: 500) + "Scratchpad directory: /tmp/claude-501/s/222222222222/scratchpad\\n"
+            + "Scratchpad directory: /tmp/claude-502/s/333333333333/scratchpad Scratchpad directory: \(root)/s/444444444444/other"
+        let p = try env.write(env.base + "/t.jsonl", text)
+        for chunk in [1, 7, 64, 333, 1 << 20] {
+            XCTAssertEqual(ClaudeTranscripts.read(p, root: root, chunk: chunk), ["111111111111", "222222222222"], "chunk \(chunk)")
+        }
+        XCTAssertNil(ClaudeTranscripts.read(env.base + "/none.jsonl", root: root))
     }
 
     func testFolderLayouts() {

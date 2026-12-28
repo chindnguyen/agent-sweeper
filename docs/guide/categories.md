@@ -64,7 +64,7 @@ Folders of agents you no longer use, such as `~/.codeium`, `~/.windsurf` or `~/.
 **Claude Code temporary files**: the scratchpad and task output Claude Code sessions leave in `/private/tmp`, one item per folder of 1 MB or more.
 
 - **To review** once nothing in the folder changed for **3 days**: look first, because it may hold results you still need. It is moved to the Trash.
-- **Kept** while a program works in it or a running Claude Code session may be using it, and when it holds a git worktree of a repo elsewhere. Remove that worktree from the Git worktrees page first.
+- **Kept** while a program works in it or a running Claude Code session may be using it (also when the app cannot tell which session it belongs to), and when it holds a git worktree of a repo elsewhere. Remove that worktree from the Git worktrees page first.
 
 ## Your files
 

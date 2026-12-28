@@ -71,7 +71,7 @@ enum ClaudeTempFiles {
     enum Folder: Equatable {
         /// `<root>/<working folder as dashes>/<session id>`
         case session(id: String, project: String)
-        /// `<root>/s/<digits>`: the number does not tell which session it belongs to.
+        /// `<root>/s/<digits>`: only the transcript of its session tells which one that is.
         case numbered(String)
     }
 
@@ -103,6 +103,23 @@ enum ClaudeTempFiles {
             .map { projectKey(DesktopSessionList.folderName($0)) })
     }
 
+    /// The session a folder belongs to, as far as its transcripts tell.
+    struct Owner {
+        var ids: Set<String> = []
+        /// The names its working folders can have in here. Transcripts of one project share a folder with such a name.
+        var projects: Set<String> = []
+        var isKnown: Bool { !ids.isEmpty }
+
+        init(_ folder: Folder, transcripts: [String], cwd: String?) {
+            if case .session(let id, let project) = folder { ids = [id]; projects = [ClaudeTempFiles.projectKey(project)] }
+            for t in transcripts {
+                ids.insert(((t as NSString).lastPathComponent as NSString).deletingPathExtension.lowercased())
+                projects.insert(ClaudeTempFiles.projectKey(((t as NSString).deletingLastPathComponent as NSString).lastPathComponent))
+            }
+            if let cwd { projects.formUnion(ClaudeTempFiles.projectNames(cwd)) }
+        }
+    }
+
     /// What is running now, from one read.
     struct Usage {
         /// `projects`: the names its working folder can have in here; nil when that folder is unknown.
@@ -122,18 +139,18 @@ enum ClaudeTempFiles {
 
         /// Why the folder must stay, or nil. Claude Code itself holds no file open in it and seldom names its
         /// session on the command line, so a running session that could be this one counts as this one.
-        func reason(path: String, folder: Folder, lastUsed: Date?) -> String? {
+        func reason(path: String, owner: Owner, lastUsed: Date?) -> String? {
             if let why = use.reason(for: [path]) { return why }
             let mayUse = sessions.contains { s in
                 // Written to since that process started: it may be its session, also when the command line names
                 // another (`/clear` starts a new one).
                 guard let start = s.start, let lastUsed, lastUsed < start else { return true }
-                // Nothing written since: a session reopened a moment ago, if it can be told. Its command line may
-                // still name the one it started with (`/resume`), so any session of the project counts.
-                guard case .session(let id, let project) = folder else { return false }
-                return s.id == id || s.projects?.contains(ClaudeTempFiles.projectKey(project)) ?? true
+                // Nothing written since: a session reopened a moment ago. Its command line may still name the one
+                // it started with (`/resume`), so any session of the project counts.
+                return s.id.map(owner.ids.contains) == true || s.projects.map { !$0.isDisjoint(with: owner.projects) } ?? true
             }
-            return mayUse ? L("A running Claude Code session may be using it") : nil
+            if mayUse { return L("A running Claude Code session may be using it") }
+            return owner.isKnown || sessions.isEmpty ? nil : L("Could not tell which Claude Code session it belongs to")
         }
     }
 
@@ -143,38 +160,35 @@ enum ClaudeTempFiles {
             .flatMap { p in ScanUtil.list(root + "/" + p).map { root + "/" + p + "/" + $0 } }
             .filter { folder($0) != nil }
         guard !paths.isEmpty else { return [] }
-        let usage = Usage(ctx, root: root), projects = transcriptFolders(ctx)
-        return paths.compactMap { item($0, ctx, usage: usage, transcriptFolders: projects) }
+        let usage = Usage(ctx, root: root), transcripts = ClaudeTranscripts(ctx, root: root, for: paths)
+        return paths.compactMap { item($0, ctx, usage: usage, transcripts: transcripts) }
     }
 
     static func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
         guard let root = ctx.claudeTempDir else { return .gone }
-        return ScanUtil.recheckPath(item) { Self.item($0, ctx, usage: Usage(ctx, root: root), transcriptFolders: transcriptFolders(ctx)) }
+        return ScanUtil.recheckPath(item) {
+            Self.item($0, ctx, usage: Usage(ctx, root: root), transcripts: ClaudeTranscripts(ctx, root: root, for: [$0]))
+        }
     }
 
-    static func transcriptFolders(_ ctx: ScanContext) -> [String] {
-        let dir = SessionScanner.claudeProjectsDir(ctx)
-        return ScanUtil.list(dir).map { dir + "/" + $0 }
-    }
-
-    static func item(_ path: String, _ ctx: ScanContext, usage: Usage, transcriptFolders: [String]) -> CleanItem? {
+    static func item(_ path: String, _ ctx: ScanContext, usage: Usage, transcripts all: ClaudeTranscripts) -> CleanItem? {
         guard let root = ctx.claudeTempDir, path.hasPrefix(root + "/"), let folder = Self.folder(path),
               TempFolders.isOwnFolder(root), TempFolders.isOwnFolder((path as NSString).deletingLastPathComponent),
               TempFolders.isOwnFolder(path), !ScanUtil.isNearlyEmpty(path, limit: minBytes) else { return nil }
         let name = (path as NSString).lastPathComponent
-        var title = L("Scratchpad \(name)"), transcripts: [String] = []
-        // The transcript may be in another project's folder: a session can move to another worktree.
-        if case .session = folder { transcripts = transcriptFolders.map { $0 + "/" + name + ".jsonl" }.filter { FS.kind($0) == .file } }
+        let transcripts = all.of(folder)
         let lastUsed = ([FS.newestMtimeInTree(path)] + transcripts.map(FS.mtime)).compactMap { $0 }.max()
-
         let cwd = transcripts.lazy.compactMap { SessionScanner.cwd(fromTranscript: $0) }.first
-        if case .session(_, let project) = folder {
-            title = (cwd.map { ($0 as NSString).lastPathComponent } ?? project) + " · " + String(name.prefix(8))
+        let project = cwd.map { ($0 as NSString).lastPathComponent }
+        let title: String
+        switch folder {
+        case .session(_, let dashes): title = (project ?? dashes) + " · " + String(name.prefix(8))
+        case .numbered: title = project.map { $0 + " · " + name } ?? L("Scratchpad \(name)")
         }
         var item = CleanItem(id: path, category: .agentData, title: title, path: path,
                              repoPath: cwd.flatMap(RepoIndex.repoRoot(for:)),
                              safety: .keep, reason: "", bytes: nil, lastUsed: lastUsed, action: nil)
-        if let why = usage.reason(path: path, folder: folder, lastUsed: lastUsed) {
+        if let why = usage.reason(path: path, owner: Owner(folder, transcripts: transcripts, cwd: cwd), lastUsed: lastUsed) {
             item.reason = why
         } else if !ctx.isStale(lastUsed, days: idleDays) {
             item.reason = L("Used in the last \(idleDays) days")
@@ -237,6 +251,100 @@ enum ClaudeTempFiles {
             for f in entries.folders { queue.append(rel.isEmpty ? f : rel + "/" + f) }
         }
         return .none
+    }
+}
+
+/// Finds the transcripts of the session a temporary folder belongs to.
+final class ClaudeTranscripts {
+    private let folders: [String]
+    private let root: String
+    /// A transcript last written before the oldest `s/<digits>` folder was made cannot name any of them.
+    private let since: Date
+    /// Number → transcripts that declare it.
+    private lazy var declared: [String: [String]] = {
+        var out: [String: [String]] = [:]
+        for t in folders.flatMap(SessionScanner.transcripts) {
+            guard let modified = FS.mtime(t), modified >= since else { continue }
+            for n in Self.numbers(in: t, root: root) { out[n, default: []].append(t) }
+        }
+        return out
+    }()
+
+    init(_ ctx: ScanContext, root: String, for paths: [String]) {
+        let dir = SessionScanner.claudeProjectsDir(ctx)
+        folders = ScanUtil.list(dir).map { dir + "/" + $0 }
+        self.root = root
+        let made: [Date] = paths.compactMap { p in
+            var st = stat()
+            guard case .numbered? = ClaudeTempFiles.folder(p), lstat(p, &st) == 0 else { return nil }
+            return Date(timeIntervalSince1970: Double(min(st.st_birthtimespec.tv_sec, st.st_mtimespec.tv_sec)))
+        }
+        since = (made.min() ?? .distantPast).addingTimeInterval(-86_400)   // a day of margin
+    }
+
+    /// Any project's folder may hold it: a session can move to another worktree.
+    func of(_ folder: ClaudeTempFiles.Folder) -> [String] {
+        switch folder {
+        case .session(let id, _): return folders.map { $0 + "/" + id + ".jsonl" }.filter { FS.kind($0) == .file }
+        case .numbered(let n): return declared[n] ?? []
+        }
+    }
+
+    // MARK: Reading
+
+    private struct Known { var modified: Date; var size: Int64; var root: String; var numbers: Set<String> }
+    private static var known: [String: Known] = [:]
+    private static let lock = NSLock()
+
+    /// The scratchpads a transcript declares: Claude Code writes `Scratchpad directory: <path>` into it when a session
+    /// starts and again later on, so the whole file counts. Only that line does: a session may well mention the
+    /// scratchpad of another. Remembered until the file changes, because the check before a clean asks again for
+    /// every item. A file that cannot be read declares nothing.
+    static func numbers(in path: String, root: String) -> Set<String> {
+        var st = stat()
+        guard stat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG else { return [] }
+        let size = Int64(st.st_size)
+        let modified = Date(timeIntervalSince1970: Double(st.st_mtimespec.tv_sec) + Double(st.st_mtimespec.tv_nsec) / 1e9)
+        lock.lock()
+        let earlier = known[path]
+        lock.unlock()
+        if let k = earlier, k.modified == modified, k.size == size, k.root == root { return k.numbers }
+        guard let found = read(path, root: root) else { return [] }
+        lock.lock()
+        known[path] = Known(modified: modified, size: size, root: root, numbers: found)
+        lock.unlock()
+        return found
+    }
+
+    /// `chunk` is a parameter only for the tests.
+    static func read(_ path: String, root: String, chunk: Int = 4 * 1024 * 1024) -> Set<String>? {
+        guard let h = FileHandle(forReadingAtPath: path) else { return nil }
+        defer { try? h.close() }
+        let label = Data("Scratchpad directory: ".utf8)
+        // `/tmp` is a link to `/private/tmp`: both spellings occur.
+        let roots = ([root] + (root.hasPrefix("/private/") ? [String(root.dropFirst(8))] : [])).map { Data(($0 + "/s/").utf8) }
+        let end = Data("/scratchpad".utf8)
+        // Longer than any declaration, so one that is cut by the end of a chunk is whole in the next.
+        let overlap = label.count + root.utf8.count + 64
+        var found: Set<String> = [], rest = Data(), atEnd = false
+        while !atEnd {
+            let ok: Bool = autoreleasepool {
+                guard let more = try? h.read(upToCount: chunk) ?? Data() else { return false }
+                atEnd = more.isEmpty
+                let data = rest + more
+                var from = data.startIndex
+                while let r = data.range(of: label, in: from..<data.endIndex) {
+                    from = r.upperBound
+                    guard let prefix = roots.first(where: { data[from...].starts(with: $0) }) else { continue }
+                    let digits = data[(from + prefix.count)...].prefix(32).prefix { (48...57).contains($0) }
+                    if !digits.isEmpty, data[digits.endIndex...].starts(with: end) { found.insert(String(decoding: digits, as: UTF8.self)) }
+                }
+                rest = Data(data.suffix(overlap))
+                return true
+            }
+            if !ok { return nil }
+        }
+        return found
     }
 }
 
