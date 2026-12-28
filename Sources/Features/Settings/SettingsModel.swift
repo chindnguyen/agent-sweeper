@@ -1,5 +1,6 @@
 import Foundation
 import SwiftUI
+import AppKit
 
 /// Settings that need a confirmation before they are turned on (SPEC §8). Turning them off never asks.
 enum GatedSetting: String, Identifiable {
@@ -159,6 +160,12 @@ final class SettingsModel: ObservableObject {
     /// Called when the user turns on something that will notify (auto clean, alerts): asks macOS
     /// for notification permission at that moment rather than at first launch.
     var onNeedsNotifications: () -> Void = {}
+    /// Called when Settings › Automatic is shown again: the app reads the notification permission.
+    var onCheckNotifications: () -> Void = {}
+    /// macOS blocks the app's notifications (set by the app).
+    @Published var notificationsBlocked = false
+    /// Automatic cleaning is on but never runs: it needs its 60-second notice (SPEC §9).
+    var autoCleanBlocked: Bool { autoCleanEnabled && !autoCleanLocked && notificationsBlocked }
     /// The app's update check (nil in previews and snapshots: the Updates row is then hidden).
     var updates: UpdateChecker?
     /// Tab shown in the Settings window (the menu bar opens it on Automatic).
@@ -847,6 +854,13 @@ final class SettingsModel: ObservableObject {
         let comps = (path as NSString).pathComponents
         if comps.count >= 3, comps[1] == "Volumes" { return "/Volumes/" + comps[2] }
         return "/"
+    }
+
+    /// This app's page in System Settings › Notifications.
+    static func openNotificationSettings() {
+        let id = Bundle.main.bundleIdentifier ?? AppEnvironment.productionBundleID
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension?id=" + id) else { return }
+        NSWorkspace.shared.open(url)
     }
 
     nonisolated static func freeBytes(_ mount: String) -> Int64? {

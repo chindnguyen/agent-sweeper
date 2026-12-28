@@ -30,6 +30,8 @@ struct MenuBarSnapshot {
     var autoCleanLocked: Bool
     /// "When free space drops below" is on and the disk is under it: a run is coming.
     var autoCleanWillRun: Bool
+    /// On, but macOS blocks the notice it needs: it never runs.
+    var autoCleanBlocked = false
     var launchAtLogin: Bool
     var loginItemLocked: Bool
     var isDev: Bool
@@ -81,6 +83,7 @@ struct MenuBarActions {
     var setLaunchAtLogin: (Bool) -> Void = { _ in }
     var setAutoClean: (Bool) -> Void = { _ in }
     var cancelAutoClean: () -> Void = {}
+    var openNotificationSettings: () -> Void = {}
     var openSettings: () -> Void = {}
     var openUpdate: () -> Void = {}
     var openGrowth: () -> Void = {}
@@ -177,11 +180,25 @@ struct MenuBarPanel: View {
             let critical = state.level == .critical
             let threshold = critical ? state.criticalGB : state.warnGB
             bannerBox(color: critical ? p.danger : p.review, fill: critical ? p.dangerSheetBg : p.reviewBg, icon: Icons.warning) {
-                (Text(critical ? L("\(v.name) is critically low") : L("\(v.name) is almost full")).bold()
-                    + Text(" · " + L("\(Fmt.diskBytes(v.freeBytes)) left, below the \(threshold) GB threshold."))
-                    + Text(state.autoCleanWillRun ? " " + L("Automatic cleaning will run within minutes.") : ""))
+                VStack(alignment: .leading, spacing: 6) {
+                    (Text(critical ? L("\(v.name) is critically low") : L("\(v.name) is almost full")).bold()
+                        + Text(" · " + L("\(Fmt.diskBytes(v.freeBytes)) left, below the \(threshold) GB threshold."))
+                        + Text(state.autoCleanWillRun ? " " + L("Automatic cleaning will run within minutes.") : ""))
+                    if state.autoCleanBlocked { blockedNotice }
+                }
+            }
+        } else if state.autoCleanBlocked {
+            bannerBox(color: p.review, fill: p.reviewBg, icon: Icons.warning) {
+                VStack(alignment: .leading, spacing: 6) { blockedNotice }
             }
         }
+    }
+
+    @ViewBuilder private var blockedNotice: some View {
+        Text(L("Automatic cleaning cannot run: notifications are off."))
+        Button(L("Open System Settings"), action: actions.openNotificationSettings)
+            .buttonStyle(.sweep(.secondary))
+            .controlSize(.small)
     }
 
     private func bannerBox<C: View>(color: Color, fill: Color, icon: String, @ViewBuilder _ content: () -> C) -> some View {

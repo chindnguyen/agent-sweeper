@@ -27,6 +27,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Git worktrees and DerivedData outside your home and project folders are now kept, instead of listed as safe and then always skipped.
 - Caches: Puppeteer's browsers, and older Playwright browsers that a project on this Mac still needs, are now to review instead of safe. They do not come back by themselves; the reason names the command that downloads them again.
 - Xcode build cache: a project on a drive that is not connected no longer counts as deleted, so its recent build data is kept.
+- Automatic cleaning: when macOS blocks the app's notifications it never runs, and nothing said so. Settings › Automatic and the menu bar now do, with a button to System Settings.
+- Automatic cleaning: an external drive that is nearly full no longer starts a cleanup of the startup disk, unless that drive holds something to clean.
 - An item picked as safe that needs a review by the time it is cleaned is skipped.
 - MCP servers: two servers started from script files of the same name in different folders (`node …/index.js`) were counted as copies of one server.
 
