@@ -354,7 +354,9 @@ final class AppServices: ObservableObject {
         // Said about the volume in the banner, so only when the run is about that one.
         let lowWillRun = cfg.enabled && environment.autoCleanAllowed && !settingsModel.notificationsBlocked
             && (cfg.freeBelowGB.map { limit in
-                cleanable(disk.readings).contains { $0.mount == disk.worst?.mount && $0.freeBytes < Int64(limit) * DiskAlertTracker.gb }
+                // The threshold first: this runs on every redraw, and `cleanable` goes over every item.
+                guard let worst = disk.worst, worst.freeBytes < Int64(limit) * DiskAlertTracker.gb else { return false }
+                return !cleanable([worst]).isEmpty
             } ?? false)
         return MenuBarSnapshot(
             level: level, volume: disk.worst ?? disk.readings.first,
