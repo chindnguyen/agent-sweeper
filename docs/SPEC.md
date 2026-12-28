@@ -186,7 +186,7 @@ Bundle IDs used to check whether an app is running (`NSRunningApplication.runnin
   - One `cwd` still exists and another cannot be checked → not listed.
   - The `cwd` exists but unused for ≥ N days → `review`.
   - Otherwise → not listed.
-  - Transcripts in a folder still in use are not listed: Claude Code removes its own after `cleanupPeriodDays` (30 by default), and so does Gemini CLI (`sessionRetention`), whose sessions are not listed for that reason.
+  - Transcripts in a folder still in use are not listed: Claude Code removes its own after `cleanupPeriodDays` (30 by default), and so does Gemini CLI (`sessionRetention`), whose sessions are not listed for that reason. Claude Code exempts the sessions of Claude Desktop; those are the ones Desktop lists, which are kept anyway (above).
 - Codex, which never removes any: `~/.codex/sessions/<yyyy>/<mm>/<dd>/rollout-*-<id>.jsonl` and `~/.codex/archived_sessions` (`$CODEX_HOME` when it is inside `$HOME`). One item per working folder (`cwd` of the first line, `session_meta`), holding the sessions not written to for ≥ N days; always `review`, never `safe`. Nothing else in `~/.codex` is read or touched.
   - Sessions that name each other (`session_id`, `parent_thread_id`, `forked_from_id`, `history_base`, `source`) are one family: forks and subagents can read the history of another session's file. One recent member keeps the whole family; a family belongs to the folder of the session it started from.
   - Any session that cannot be read, compressed ones (`.jsonl.zst`) included → every Codex item is `keep`, because what that session needs is unknown. No `cwd`, or its drive not connected → `keep`.

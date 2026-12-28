@@ -74,7 +74,7 @@ Moved to the Trash:
 - Codex sessions in `~/.codex` not used for **30 days**, one item per working folder (**To review**). Codex never removes them itself. Codex no longer lists a session that is in the Trash; put its file back to get it back. A session that a recent one was forked from, or started by, stays. If some sessions cannot be read, they are all **Kept**.
 - Cursor, VS Code and Windsurf workspace storage for folders that are gone, while the app is closed.
 
-Old Claude Code sessions in a folder you still use are not listed, and neither are Gemini CLI's: both tools delete their own after 30 days, unless you changed that setting.
+Old Claude Code sessions in a folder you still use are not listed, and neither are Gemini CLI's: both tools delete their own after 30 days, unless you changed that setting. Claude Code leaves out the sessions of Claude Desktop, which you manage there.
 
 ## Unused agent data
 
