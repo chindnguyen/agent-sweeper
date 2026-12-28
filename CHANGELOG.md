@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-28
+
+Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
+
 ### Added
 
 - MCP servers: each server says which config file declares it (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop it from starting: remove it there, then quit and reopen the app or restart the sessions. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
@@ -174,7 +178,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0
