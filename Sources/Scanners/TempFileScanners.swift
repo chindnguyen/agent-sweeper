@@ -440,14 +440,21 @@ enum XcodeExportFiles {
 // MARK: - Growth watching
 
 extension LedgerData {
-    /// Categories that got temporary files in this version. Their first measurement since then must not report
-    /// old files as growth: the items are not new, and the category is taken to have held them all along.
-    static func isTempItem(_ id: String) -> Bool { id == XcodeExportFiles.itemID || ClaudeTempFiles.folder(id) != nil }
+    /// Two categories list more since this version: temporary files, and DerivedData inside checkouts
+    /// (`CheckoutDerivedData`). Their first measurement since then must not report old files as growth: the
+    /// items are not new, and the category is taken to have held them all along.
+    static func isNewlyListed(_ id: String, _ c: Category) -> Bool {
+        switch c {
+        case .build: return id == XcodeExportFiles.itemID || id.hasPrefix("/") && !id.contains("/Library/Developer/Xcode/DerivedData/")
+        case .agentData: return ClaudeTempFiles.folder(id) != nil
+        default: return false
+        }
+    }
 
     /// Bytes to add to the earlier totals of `c`, once per category; nil when it was done before.
-    mutating func takeTempBaseline(_ c: Category, sizes: [String: Int64]) -> Int64? {
-        guard c == .build || c == .agentData, tempBaselines?.contains(c.rawValue) != true else { return nil }
-        tempBaselines = (tempBaselines ?? []) + [c.rawValue]
-        return sizes.filter { Self.isTempItem($0.key) }.values.reduce(0, +)
+    mutating func takeBaseline(_ c: Category, sizes: [String: Int64]) -> Int64? {
+        guard c == .build || c == .agentData, baselines?.contains(c.rawValue) != true else { return nil }
+        baselines = (baselines ?? []) + [c.rawValue]
+        return sizes.filter { Self.isNewlyListed($0.key, c) }.values.reduce(0, +)
     }
 }

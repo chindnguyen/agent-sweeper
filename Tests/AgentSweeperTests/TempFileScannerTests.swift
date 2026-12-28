@@ -407,11 +407,18 @@ final class TempFileScannerTests: ScannerTestCase {
         func findings(_ d: LedgerData, _ t: Date) -> [GrowthFinding] { GrowthDetector.afterMeasure(.build, data: d, now: t, th: GrowthThresholds()) }
         var d = LedgerData()
         d.categories["build"] = [SizePoint(t: t0, b: gb / 2)]   // written by an earlier version
-        d.record(.build, sizes: ["a": gb / 2, id: 18 * gb], titles: [:], profiles: [:], at: t0 + 3600)
+        let checkout = "/w/app/build/dd"   // found since the same version
+        d.record(.build, sizes: ["a": gb / 2, id: 18 * gb, checkout: 8 * gb], titles: [:], profiles: [:], at: t0 + 3600)
         XCTAssertEqual(findings(d, t0 + 3600), [])
         XCTAssertEqual(GrowthDetector.topGrowers(d, window: 7 * 86_400, now: t0 + 3600, limit: 5), [])
-        d.record(.build, sizes: ["a": gb / 2, id: 30 * gb], titles: [:], profiles: [:], at: t0 + 7200)
+        d.record(.build, sizes: ["a": gb / 2, id: 30 * gb, checkout: 8 * gb], titles: [:], profiles: [:], at: t0 + 7200)
         XCTAssertEqual(Set(findings(d, t0 + 7200).map(\.kind)), [.fastGrowth, .categoryGrowth])
+
+        // What an earlier version would have listed is still new.
+        var known = LedgerData()
+        known.categories["build"] = [SizePoint(t: t0, b: gb / 2)]
+        known.record(.build, sizes: ["/h/Library/Developer/Xcode/DerivedData/App-x": 8 * gb], titles: [:], profiles: [:], at: t0 + 3600)
+        XCTAssertTrue(findings(known, t0 + 3600).map(\.kind).contains(.newLarge))
 
         var later = LedgerData()
         later.record(.build, sizes: ["a": gb / 2], titles: [:], profiles: [:], at: t0)
