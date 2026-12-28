@@ -761,11 +761,12 @@ final class CodexSessionTests: ScannerTestCase {
 
     func testAChangedListIsSkipped() async throws {
         let old = try rollout(a, cwd: env.home + "/gone", days: 40)
-        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        let oneItems = codex(await scan(SessionScanner(), ctx()))
+        let one = try XCTUnwrap(oneItems.first)
         XCTAssertEqual(one.tag, L("Deleted"))
         try rollout(b, cwd: env.home + "/gone", days: 45)
         let ops = RecordingFileOps()
-        let rechecker = DefaultRechecker()
+        let rechecker = DefaultRechecker(idleDays: 7)
         rechecker.custom[.sessions] = { [c = ctx()] in SessionScanner().recheck($0, c) }
         XCTAssertEqual(env.executor(rechecker: rechecker, fileOps: ops).execute([one], trigger: .manual).first?.result, .skipped)
         XCTAssertTrue(ops.touched.isEmpty)
@@ -777,7 +778,8 @@ final class CodexSessionTests: ScannerTestCase {
         try rollout(a, cwd: app, days: 60)
         try rollout(b, cwd: app, days: 50, refs: ["forked_from_id": a])
         try rollout(c, cwd: app, days: 1, refs: ["history_base": ["thread_id": b, "ordinal": 4]])
-        XCTAssertTrue(codex(await scan(SessionScanner(), ctx())).isEmpty)
+        let found = codex(await scan(SessionScanner(), ctx()))
+        XCTAssertTrue(found.isEmpty)
     }
 
     func testAFamilyGoesWithTheFolderItStartedIn() async throws {
@@ -792,7 +794,8 @@ final class CodexSessionTests: ScannerTestCase {
     func testNothingIsOfferedWhenASessionCannotBeRead() async throws {
         try rollout(a, cwd: env.home + "/gone", days: 60)
         try rollout(b, cwd: env.home + "/gone", days: 60, ext: "jsonl.zst")
-        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        let oneItems = codex(await scan(SessionScanner(), ctx()))
+        let one = try XCTUnwrap(oneItems.first)
         XCTAssertEqual(one.safety, .keep)
         XCTAssertNil(one.action)
         XCTAssertTrue(one.reason.contains(b), "names the file")
@@ -804,7 +807,8 @@ final class CodexSessionTests: ScannerTestCase {
         try env.write(env.home + "/.codex/sessions/rollout-2025-04-20-\(b).json", "{}")   // the first Codex
         try env.write(day + "/rollout-2026-05-07T17-24-22-\(b).jsonl", "")
         try env.write(day + "/rollout-2026-05-07T17-24-23-\(c).jsonl", "{\"type\":\"session_me")
-        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        let oneItems = codex(await scan(SessionScanner(), ctx()))
+        let one = try XCTUnwrap(oneItems.first)
         XCTAssertEqual(one.safety, .review)
         XCTAssertEqual(one.action, .trash([old]))
     }
@@ -822,12 +826,14 @@ final class CodexSessionTests: ScannerTestCase {
         runner.fake = { _ in ShellResult(out: "\(getpid()) 1 agent-sweeper\n99999 1 codex", err: "", code: 0) }
         var c = ctx(runner: runner)
         c.processDetails = Open(pid: 99999, path: FS.resolvedOrSelf(old))
-        let kept = try XCTUnwrap(codex(await scan(SessionScanner(), c)).first)
+        let keptItems = codex(await scan(SessionScanner(), c))
+        let kept = try XCTUnwrap(keptItems.first)
         XCTAssertEqual(kept.safety, .keep)
         XCTAssertNil(kept.action)
 
         c.processDetails = Open(pid: 99999, path: "/other")
-        let free = try XCTUnwrap(codex(await scan(SessionScanner(), c)).first)
+        let freeItems = codex(await scan(SessionScanner(), c))
+        let free = try XCTUnwrap(freeItems.first)
         XCTAssertEqual(free.safety, .review)
         c.processDetails = Open(pid: 99999, path: FS.resolvedOrSelf(old))
         guard case .current(let now) = SessionScanner().recheck(free, c) else { return XCTFail() }
