@@ -128,11 +128,13 @@ struct CLI {
         let folders = projectFolders.filter(FS.isDirectory)
         let files = settings.userFileOptions
         let idle = settings.worktreeIdleDays, merged = settings.worktreeMergedIdleDays, stale = settings.staleDays
+        let listsWorktrees = settings.enabledCategories.contains(.worktrees)
         return { [environment, runner, runningApps, inUse] in
             var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: idle, staleDays: stale,
                                   runner: runner, runningApps: runningApps, files: files)
             ctx.mergedIdleDays = merged
             ctx.inUse = inUse
+            ctx.listsWorktrees = listsWorktrees
             // As the app: the caller's shell has no say in what counts as a cache.
             ctx.environment = [:]
             return ctx

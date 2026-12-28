@@ -1,0 +1,203 @@
+import XCTest
+
+/// DerivedData inside a checkout: real git repos in the sandbox, folders shaped like Xcode's.
+final class CheckoutDerivedDataTests: ScannerTestCase {
+    private var repo = "", wt = ""
+
+    override func setUpWithError() throws {
+        try super.setUpWithError()
+        L10n.override = .en
+        let git = GitFixture(env: env)
+        let made = try git.repoWithWorktree()
+        (repo, wt) = (FS.resolvedOrSelf(made.repo), FS.resolvedOrSelf(made.worktree))
+        for c in [repo, wt] { try env.mkdir(c + "/App.xcodeproj") }
+        // Shared by the repo's worktrees.
+        try env.write(repo + "/.git/info/exclude", "build/\n")
+    }
+
+    override func tearDown() {
+        L10n.override = nil
+        super.tearDown()
+    }
+
+    /// Unfinished work, so that the worktree itself is not offered.
+    private func keepWorktree() throws { try env.write(wt + "/new.txt") }
+
+    @discardableResult
+    private func derived(_ checkout: String, _ rel: String, days: Double, workspace: String? = nil) throws -> String {
+        let p = checkout + "/" + rel
+        for f in ["Build/Products/Debug/App.app/x", "Logs/Build/x", "ModuleCache.noindex/x", "SourcePackages/x"] { try env.write(p + "/" + f) }
+        let plist: [String: Any] = ["WorkspacePath": workspace ?? checkout + "/App.xcodeproj",
+                                    "LastAccessedDate": Date().addingTimeInterval(-days * 86400)]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: URL(fileURLWithPath: p + "/info.plist"))
+        try age(p, days: days)
+        return p
+    }
+
+    private func context(_ using: InUseChecking = FakeInUse()) -> ScanContext {
+        var c = ctx(folders: [env.home + "/projects"])
+        c.inUse = using
+        return c
+    }
+
+    private func found(_ c: ScanContext) async -> [CleanItem] { await scan(DerivedDataScanner(), c) }
+
+    func testTiersByAgeAndCheckout() async throws {
+        try keepWorktree()
+        try derived(wt, "build/old", days: 8)
+        try derived(wt, "build/some", days: 4)
+        try derived(wt, "build/new", days: 1)
+        try derived(repo, "build/dd", days: 8)
+        try derived(repo, "ios/build/dd", days: 31)
+        let items = await found(context())
+        XCTAssertEqual(items.count, 5)
+        let old = try item(items, "feature/build/old")
+        XCTAssertEqual(old.safety, .safe)
+        XCTAssertEqual(old.reason, "Not built for 7+ days")
+        XCTAssertEqual(old.repoPath, repo)
+        XCTAssertEqual(old.action, .delete([wt + "/build/old"]))
+        let some = try item(items, "feature/build/some")
+        XCTAssertEqual(some.safety, .review)
+        XCTAssertEqual(some.reason, "Built 4 days ago; the next build starts from scratch")
+        XCTAssertEqual(try item(items, "feature/build/new").safety, .keep)
+        XCTAssertNil(try item(items, "feature/build/new").action)
+        XCTAssertEqual(try item(items, "app/build/dd").safety, .review, "the main checkout waits for staleDays")
+        XCTAssertEqual(try item(items, "app/ios/build/dd").safety, .safe)
+    }
+
+    func testListsOnlyIgnoredBuildsOfThisCheckout() async throws {
+        try derived(repo, "out/dd", days: 40)                                  // not ignored
+        try derived(repo, "build/foreign", days: 40, workspace: env.home + "/elsewhere/App.xcodeproj")
+        try env.write(repo + "/build/plain/Build/x")                           // no info.plist
+        let clone = repo + "/build/clone"
+        try derived(clone, "build/dd", days: 40)                               // another checkout inside
+        try env.mkdir(clone + "/.git")
+        let real = try derived(repo, "build/real", days: 40)
+        try FileManager.default.createSymbolicLink(atPath: repo + "/build/link", withDestinationPath: real)
+        var items = await found(context())
+        XCTAssertEqual(items.map(\.path), [real])
+
+        // A file inside that git tracks is the user's.
+        try GitFixture(env: env).git(repo, "add", "-f", "build/real/Logs/Build/x")
+        items = await found(context())
+        XCTAssertTrue(items.isEmpty)
+    }
+
+    func testOnlyWhatXcodeWroteIsDeleted() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        for f in ["build/App.xcarchive/Info.plist", "build/dd/TestResults/r.xcresult/x", "build/dd/run.log", "build/dd/.DS_Store"] {
+            try env.write(repo + "/" + f)
+        }
+        try age(dd, days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(one.action, .delete(["Build", "Logs", "SourcePackages", "ModuleCache.noindex", "info.plist"].map { dd + "/" + $0 }))
+        let out = run([one], c)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(dd + "/Build"))
+        for kept in ["build/App.xcarchive/Info.plist", "build/dd/TestResults/r.xcresult/x", "build/dd/run.log"] {
+            XCTAssertTrue(FS.exists(repo + "/" + kept), kept)
+        }
+        let after = await found(c)
+        XCTAssertTrue(after.isEmpty)
+    }
+
+    func testArchiveAmongTheProductsKeepsIt() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        try env.write(dd + "/Build/Products/App.xcarchive/Info.plist")
+        try age(dd, days: 40)
+        XCTAssertEqual(try item(await found(context()), "app/build/dd").safety, .keep)
+    }
+
+    func testCheckoutInUseIsKept() async throws {
+        try keepWorktree()
+        try derived(wt, "build/dd", days: 40)
+        try derived(repo, "build/dd", days: 40)
+        let using = FakeInUse([wt])
+        let items = await found(context(using))
+        XCTAssertEqual(try item(items, "feature/build/dd").reason, "In use by claude")
+        XCTAssertNil(try item(items, "feature/build/dd").action)
+        XCTAssertEqual(try item(items, "app/build/dd").safety, .safe)
+        XCTAssertEqual(using.reads, 1, "processes are read once per scan")
+    }
+
+    func testLockedWorktreeIsKept() async throws {
+        try derived(wt, "build/dd", days: 40)
+        try GitFixture(env: env).git(repo, "worktree", "lock", wt)
+        XCTAssertEqual(try item(await found(context()), "feature/build/dd").reason, "Locked")
+    }
+
+    /// Its build data goes with the worktree: not listed, and not counted, twice.
+    func testRemovableWorktreeTakesItsBuildDataAlong() async throws {
+        try derived(wt, "build/dd", days: 40)
+        var c = context()
+        c.idleDays = 0
+        var items = await found(c)
+        XCTAssertTrue(items.isEmpty)
+        c.listsWorktrees = false
+        items = await found(c)
+        XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe, "Git worktrees is off")
+        c.listsWorktrees = true
+        try keepWorktree()
+        items = await found(c)
+        XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe, "the worktree stays")
+    }
+
+    /// `xcodebuild -derivedDataPath build/dd` names no full path: its working folder tells.
+    func testBuildStartedAfterTheScanStopsTheDeletion() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let c = context(ProcessInUseChecker())
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(one.safety, .safe, one.reason)
+        let pid = try env.sleeper(in: repo)
+        defer { kill(pid, SIGKILL) }
+        for trigger in [Trigger.manual, .auto] {
+            let out = run([one], c, trigger: trigger)
+            XCTAssertEqual(out.first?.result, .skipped)
+            XCTAssertTrue(out.first?.reason.contains("In use by sleep") == true, out.first?.reason ?? "")
+        }
+        XCTAssertTrue(FS.exists(dd + "/Build"))
+    }
+
+    func testCloneInsideStopsTheDeletion() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        try env.write(dd + "/SourcePackages/checkouts/kit/Sources/mine.swift")
+        try GitFixture(env: env).git(dd + "/SourcePackages/checkouts/kit", "init", "-q")
+        try age(dd, days: 40)
+        let out = run([one], c)
+        XCTAssertEqual(out.first?.result, .skipped)
+        XCTAssertTrue(out.first?.reason.contains("contains git checkout SourcePackages/checkouts/kit") == true, out.first?.reason ?? "")
+        XCTAssertTrue(FS.exists(dd + "/Build"))
+    }
+
+    func testBuiltAgainSinceTheScan() async throws {
+        let dd = try derived(repo, "build/dd", days: 40)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        try env.write(dd + "/Build/new")
+        XCTAssertEqual(run([one], c).first?.result, .skipped)
+        XCTAssertTrue(FS.exists(dd + "/Build"))
+    }
+
+    func testProcessesInANestedCheckoutDoNotCount() {
+        let main = "/w/app", inner = "/w/app/.claude/worktrees/x"
+        func reason(args: String = "zsh", folder: String = "/") -> String? {
+            ProcessInUseChecker.Snapshot(rows: [.init(name: "zsh", args: args, folders: [folder])]).reason(for: [main], except: [inner])
+        }
+        XCTAssertNil(reason(folder: inner + "/src"))
+        XCTAssertNil(reason(args: "claude --dir \(inner)"))
+        XCTAssertNotNil(reason(folder: main + "/src"))
+        XCTAssertNotNil(reason(folder: inner + "-2"))
+        XCTAssertNotNil(reason(args: "claude \(inner) \(main)/a"))
+        XCTAssertNotNil(reason(args: "claude \(inner)-2"))
+        XCTAssertNotNil(ProcessInUseChecker.Snapshot(rows: nil).reason(for: [main], except: [inner]))
+    }
+
+    private func run(_ items: [CleanItem], _ c: ScanContext, trigger: Trigger = .manual) -> [ExecutionOutcome] {
+        let rechecker = DefaultRechecker(idleDays: c.idleDays)
+        ScanEngine(categories: [.build]).installRechecks(on: rechecker) { c }
+        return env.executor(rechecker: rechecker).execute(items, trigger: trigger)
+    }
+}

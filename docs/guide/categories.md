@@ -45,7 +45,15 @@ Some are **To review** because removing them has a cost: the Yarn Berry cache an
 
 ## Xcode build cache
 
-DerivedData folders of projects that no longer exist (**Safe**) or were not built for **30 days** (**Safe**), plus Xcode's shared module caches. Kept while Xcode is open.
+DerivedData folders of projects that no longer exist (**Safe**) or were not built for **30 days** (**Safe**), plus Xcode's shared module caches, which are kept while Xcode is open.
+
+DerivedData inside your repos and their linked worktrees is listed too, whatever its folder is called: builds started with `xcodebuild -derivedDataPath build/dd`, as agents often do, leave gigabytes there.
+
+- **Safe** when not built for **7 days** in a linked worktree (the idle days of Git worktrees) or **30 days** in the main checkout. **To review** from **3 days** on. Deleting it means the next build starts from scratch.
+- Only folders that git ignores and that Xcode made for a project of that same checkout are listed, up to three folders below the checkout or below a `build` folder.
+- Only what Xcode wrote is deleted. Archives (`.xcarchive`), exported apps, logs and test results you keep in `build/` stay, also when they are in the DerivedData folder itself. Test results and logs inside its own `Logs` folder go with it.
+- **Kept** while a process runs in that checkout or names it ("In use by xcodebuild"), when the worktree is locked, or when there is an archive among the build products. Before deleting, the app checks again, and also skips it when it holds a git clone with changes of yours.
+- A worktree that can be removed takes its build data with it, so that data is not listed here a second time.
 
 ## Session history
 

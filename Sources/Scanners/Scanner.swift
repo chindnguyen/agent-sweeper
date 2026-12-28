@@ -22,6 +22,9 @@ struct ScanContext: @unchecked Sendable {
     /// Worktrees in use are listed as kept. False where the caller checks them itself and says so
     /// (`agent-sweeper clean` names what it left out).
     var keepsWorktreesInUse = true
+    /// Git worktrees is on: build data of a worktree that can be removed is left to that category.
+    var listsWorktrees = true
+    let worktreeInfos = SharedWorktreeInfos()
     var repoIndex: RepoIndex
     /// Settings of the "Your files" categories (SPEC §5.7, §5.8).
     var files = UserFileOptions()

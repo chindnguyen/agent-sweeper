@@ -9,7 +9,7 @@ struct WorktreeScanner: Scanner {
     func scan(_ ctx: ScanContext) async -> [CleanItem] {
         await offMain {
             let repos = ctx.repoIndex.repos.map(\.path)
-            let infos = WorktreeInspector(runner: ctx.runner).scan(repos: repos)
+            let infos = ctx.worktreeInfos.read(for: category) { WorktreeInspector(runner: ctx.runner).scan(repos: repos) }
             let items = infos.map { info in
                 var item = info.cleanItem(idleDays: ctx.idleDays, mergedIdleDays: ctx.mergedIdleDays)
                 if info.isMissing { item.bytes = 0 }
