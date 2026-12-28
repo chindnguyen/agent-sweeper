@@ -145,7 +145,11 @@ enum CheckoutDerivedData {
                              repoPath: c.repo, safety: safety, reason: reason, bytes: nil, lastUsed: lastUsed,
                              action: nil, ownerBundleIDs: [KnownApp.xcode.bundleID])
         guard safety != .keep else { return item }
-        let paths = DerivedDataParts.deletable(path, inCheckout: true)
+        let paths: [String]
+        do { paths = try DerivedDataParts.deletable(path, inCheckout: true) } catch {
+            keep(&item, (error as? DerivedDataParts.Unreadable)?.reason ?? error.localizedDescription)
+            return item
+        }
         guard !paths.isEmpty else { return nil }
         item.action = .delete(paths)
         if c.isLocked {

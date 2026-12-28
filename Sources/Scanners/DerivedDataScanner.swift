@@ -62,8 +62,16 @@ struct DerivedDataScanner: Scanner {
         }
         // Xcode may have the project open, or build it any moment.
         if safety != .keep, open { safety = .keep; reason = L("Xcode is open") }
-        let paths = safety == .keep ? [] : DerivedDataParts.deletable(path, inCheckout: false)
-        if safety != .keep, paths.isEmpty { return nil }
+        var paths: [String] = []
+        if safety != .keep {
+            do {
+                paths = try DerivedDataParts.deletable(path, inCheckout: false)
+                if paths.isEmpty { return nil }
+            } catch {
+                safety = .keep
+                reason = (error as? DerivedDataParts.Unreadable)?.reason ?? error.localizedDescription
+            }
+        }
         return CleanItem(id: path, category: .build, title: title, path: path, repoPath: repo, safety: safety,
                          reason: reason, bytes: nil, lastUsed: lastUsed,
                          action: paths.isEmpty ? nil : .delete(paths), ownerBundleIDs: [xcode])

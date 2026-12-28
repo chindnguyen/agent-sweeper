@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Changed
 
-- Xcode build cache: nothing in it is cleaned while Xcode is open. Before, that only held for Xcode's shared caches.
+- Xcode build cache: nothing in it is cleaned while Xcode is open. Before, that only held for Xcode's shared caches and export leftovers.
 - Xcode build cache: dSYMs are no longer deleted with old DerivedData, so crash logs of a build you shipped stay readable. Only copies of the dSYMs that come with a binary package are.
 - Xcode build cache: in DerivedData inside a repo or a worktree, the `Logs` folder now stays when it holds any file that is not one of Xcode's build logs, and so does anything in `Build` that Xcode did not put there.
 
