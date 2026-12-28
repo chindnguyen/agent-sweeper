@@ -37,7 +37,7 @@ Agents also leave things running: sessions nobody returns to, tasks stuck waitin
 | Page | What it finds |
 |---|---|
 | Sessions & tasks | Agent sessions and the commands they started, grouped by session; idle sessions, stuck tasks, processes left with no agent (orphans) |
-| MCP servers | Tool servers agents started, grouped by server, with how many copies run and which outlived their session; secrets in command lines are masked |
+| MCP servers | Tool servers agents started, one row per server, with how many copies run, which config declares it and which outlived their session; secrets in command lines are masked |
 | Dev servers | Servers an agent left listening on a port |
 | Docker | Compose and Supabase stacks tied to your projects; Docker is asked only when you open this page or click Refresh, never in the background |
 

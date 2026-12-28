@@ -39,6 +39,9 @@ enum RunningReason: Hashable, Codable {
     case sessionEnded
     case followsSession
     case usedByLiveSession
+    /// Copies of one server under several sessions, in one row (the MCP page).
+    case usedByLiveSessions(count: Int)
+    case followsSessions(count: Int)
     case heldByApp(app: String)
     case extraCopies(app: String, copies: Int)
     // Dev servers
@@ -74,6 +77,8 @@ enum RunningReason: Hashable, Codable {
         case .sessionEnded: return L("Its agent session has ended")
         case .followsSession: return L("Stops with its session")
         case .usedByLiveSession: return L("Used by a live session")
+        case .usedByLiveSessions(let n): return L("Used by \(String(n)) live sessions")
+        case .followsSessions(let n): return L("Stops with its \(String(n)) sessions")
         case .heldByApp(let app): return L("Started by \(app)")
         case .extraCopies(let app, let n): return L("\(String(n)) copies held by \(app)")
         case .folderGone(let port): return port.map { L("Its folder is gone · port \(String($0))") } ?? L("Its folder is gone")
@@ -156,6 +161,14 @@ struct RunningItem: Hashable, Codable, Identifiable {
     var openLink: SessionLink? = nil
     /// Sessions held by an app: when that app's process started (Desktop reopens its sessions at launch).
     var heldBySince: Date? = nil
+    /// MCP servers: the config entries this server comes from; nil when no config was read for it.
+    var mcpSources: [MCPSource]? = nil
+    /// MCP servers under sessions: the apps that hold those sessions, "" for a terminal.
+    var sessionHolders: [String]? = nil
+    /// A row that stands for the copies of one server under several sessions: how many rows it holds
+    /// and the folders of their sessions. It is only shown, never acted on.
+    var mergedRows: Int? = nil
+    var sessionPlaces: [String]? = nil
 
     var isSelectable: Bool { safety.isSelectable && canStop }
 
@@ -602,20 +615,16 @@ enum RunningClassifier {
     }
 
     /// The same server started several times gets the same key: launchers and flags dropped, paths
-    /// and packages by name, secrets masked.
-    static func mcpKey(_ args: String) -> (key: String, title: String) {
-        var words = commandWords(SecretMasker.mask(args))
-        while let first = words.first, launchers.contains(displayName(first).lowercased()) || first.hasPrefix("-") {
-            words.removeFirst()
-        }
-        let names = words.map { $0.hasPrefix("-") ? $0 : displayName($0) }
+    /// and packages by name (a script file by its whole path, from `cwd` when relative), secrets masked.
+    static func mcpKey(_ args: String, cwd: String? = nil) -> (key: String, title: String) {
+        let names = MCPCommand.stripped(args).words.map { $0.hasPrefix("-") ? $0 : displayName($0) }
         var title = names.first { !$0.hasPrefix("-") } ?? ProcessTable.executableName(args)
         // A proxy to a remote server (`mcp-remote https://mcp.example.com/sse`) is named by its host too,
         // so two proxies to different servers can be told apart.
         if let host = names.lazy.compactMap({ URL(string: $0)?.host }).first(where: { !$0.isEmpty }) {
             title += " · " + host
         }
-        return (names.joined(separator: " "), title)
+        return (MCPCommand.key(args, cwd: cwd), title)
     }
 
     /// A worker without its run is listed once it is this old (counted from its own start).
@@ -788,7 +797,7 @@ enum RunningClassifier {
             for pid in mcpRoots {
                 let o = owner(of: pid)
                 if case .unrelated = o { continue }
-                let k = RunningClassifier.mcpKey(procs[pid]!.args)
+                let k = RunningClassifier.mcpKey(procs[pid]!.args, cwd: procs[pid]!.cwd)
                 mcpInfo[pid] = (k.key, k.title, o)
                 keyCount[k.key, default: 0] += 1
                 if case .app(let app) = o { appCopies[app + "\u{0}" + k.key, default: []].append(pid) }
