@@ -14,7 +14,8 @@ struct DerivedDataScanner: Scanner {
     func scan(_ ctx: ScanContext) async -> [CleanItem] {
         await offMain {
             let root = Self.root(ctx)
-            return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) } + CheckoutDerivedData.scan(ctx)
+            return ScanUtil.list(root).compactMap { Self.item(root + "/" + $0, ctx) }
+                + ScanUtil.keepOutside(CheckoutDerivedData.scan(ctx), ctx)
                 + [XcodeExportFiles.scan(ctx)].compactMap { $0 }
         }
     }

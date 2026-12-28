@@ -72,6 +72,19 @@ final class WorktreeScannerTests: ScannerTestCase {
         XCTAssertEqual(cur.safety, .keep)
     }
 
+    /// The Executor would refuse it for where it is, so it is not offered.
+    func testWorktreeOutsideTheAllowedFoldersIsKept() async throws {
+        let git = GitFixture(env: env)
+        let (repo, _) = try git.repoWithWorktree()
+        try git.git(repo, "worktree", "add", "-q", "-b", "far", env.outside + "/far")
+        let items = await scan(WorktreeScanner(), ctx(folders: [env.home + "/projects"], idleDays: 0))
+        let far = try item(items, "/far")
+        XCTAssertEqual(far.safety, .keep)
+        XCTAssertNil(far.action)
+        XCTAssertEqual(far.reason, L("Not in your home or project folders, so it is never cleaned"))
+        XCTAssertEqual(try item(items, "/feature").safety, .safe)
+    }
+
     func testWorktreeInUseIsKept() async throws {
         L10n.override = .en
         defer { L10n.override = nil }
@@ -95,7 +108,7 @@ final class WorktreeScannerTests: ScannerTestCase {
         XCTAssertTrue(items.allSatisfy { $0.safety == .keep && $0.action == nil }, "not knowing counts as in use")
 
         // `clean` from the command line checks by itself, to name what it leaves out.
-        c.keepsWorktreesInUse = false
+        c.keepsItemsInUse = false
         items = await scan(WorktreeScanner(), c)
         XCTAssertTrue(items.allSatisfy { $0.safety == .safe })
     }
@@ -161,8 +174,8 @@ final class SimulatorScannerTests: ScannerTestCase {
         return String(decoding: try! JSONSerialization.data(withJSONObject: obj), as: UTF8.self)
     }
 
-    /// Runtimes simctl still knows. Empty: the devices' iOS 27 runtime was removed.
-    var runtimesJSON = #"{"runtimes":[]}"#
+    /// Runtimes simctl still knows. The devices' iOS 27 runtime was removed.
+    var runtimesJSON = #"{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-28-0","isAvailable":true}]}"#
 
     let typesJSON = #"{"devicetypes":[{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPhone-17","name":"iPhone 17"},{"identifier":"com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5","name":"iPad Pro 13-inch (M5)"}]}"#
 
@@ -254,6 +267,10 @@ final class SimulatorScannerTests: ScannerTestCase {
         let c = ctx(runner: fakeSimctl { [self.gone] })
         let items = await scan(SimulatorScanner(), c)
         XCTAssertEqual(items.first?.safety, .review)
+        // CoreSimulator answers with an empty list now and then: that is not "every runtime was removed".
+        runtimesJSON = #"{"runtimes":[]}"#
+        let empty = await scan(SimulatorScanner(), c)
+        XCTAssertEqual(empty.first?.safety, .review)
         let d = SimulatorScanner.Device(udid: gone, name: "iPhone 15", deviceType: "", runtime: "com.apple.CoreSimulator.SimRuntime.iOS-27-0",
                                         state: "Shutdown", isAvailable: false, dataPath: nil)
         XCTAssertEqual(SimulatorScanner.item(d, typeNames: [:], c, runtimes: nil).safety, .review, "unknown runtimes → review")
@@ -426,6 +443,28 @@ final class PackageCacheTests: ScannerTestCase {
                     "Library/Caches", "Library/pnpm"] {
             XCTAssertFalse(allow.check(h + "/" + rel).isAllowed, rel)
         }
+    }
+
+    /// An MCP server runs from its `npx` folder, a `uvx` one from uv's cache.
+    func testCacheInUseIsKept() async throws {
+        let npx = env.home + "/.npm/_npx/abc", uv = env.home + "/.cache/uv"
+        try env.write(npx + "/package.json")
+        try env.write(uv + "/x")
+        var c = ctx()
+        let using = FakeInUse([npx])
+        c.inUse = using
+        var items = await scan(CacheScanner(), c)
+        XCTAssertEqual(items.first { $0.path == npx }?.safety, .keep)
+        XCTAssertNil(items.first { $0.path == npx }?.action)
+        XCTAssertEqual(items.first { $0.path == npx }?.reason, "In use by claude")
+        XCTAssertEqual(items.first { $0.path == uv }?.safety, .safe)
+        XCTAssertEqual(using.reads, 1, "processes are read once per scan")
+        c.inUse = FakeInUse(why: "Could not check what is running")
+        items = await scan(CacheScanner(), c)
+        XCTAssertTrue(items.allSatisfy { $0.safety == .keep }, "not knowing counts as in use")
+        c.keepsItemsInUse = false
+        items = await scan(CacheScanner(), c)
+        XCTAssertTrue(items.allSatisfy { $0.safety == .safe }, "`clean` names what it leaves out itself")
     }
 
     func testKeptWhileTheToolRuns() async throws {
@@ -976,6 +1015,14 @@ final class FolderSuggesterTests: ScannerTestCase {
         XCTAssertEqual(r.suggestions.map(\.path), [env.home + "/Developer"])
         XCTAssertTrue(r.suggestions.first?.recommended ?? false)
         XCTAssertNotNil(r.skipped[env.home + "/Sites"])
+    }
+
+    /// $HOME is never suggested, so a repo directly in it is suggested itself.
+    func testRepoDirectlyInHomeIsSuggestedItself() throws {
+        for r in ["myapp", "Documents"] { try env.mkdir(env.home + "/\(r)/.git") }
+        XCTAssertEqual(FolderSuggester.parentFolder(of: env.home + "/myapp/src", home: env.home, blocked: []), env.home + "/myapp")
+        XCTAssertNil(FolderSuggester.parentFolder(of: env.home + "/Documents", home: env.home, blocked: []))
+        XCTAssertEqual(RepoIndex.findRepos(root: env.home + "/myapp"), [env.home + "/myapp"])
     }
 
     func testNothingFound() {

@@ -9,7 +9,7 @@ In the sidebar, the categories sit under **Free up disk**, which shows how much 
 
 ## Git worktrees
 
-Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
+Linked worktrees of the repos in your project folders (the folder itself when it is a repo, the folders in it and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
 
 - **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, has another git checkout inside its folder, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
 - A branch that was **squash merged** counts as merged when a commit in the remote's main branch is exactly what squash merging it gives. A branch with one more commit, or whose squash was edited by hand, is kept. This needs git 2.38 or later, and is off when your git config sets a merge driver. Agent Sweeper never fetches, so run `git fetch` if a recent merge does not show yet.
@@ -18,13 +18,16 @@ Linked worktrees of the repos in your project folders (the folder itself and one
 - **Another checkout inside** means a clone (bare ones too) or a worktree of any repo, at any depth, git-ignored folders included: removing the outer worktree would delete it with its uncommitted files. A folder that cannot be read keeps the worktree too. Clones a package manager made (`node_modules`, SwiftPM's `.build/checkouts`, Xcode's `SourcePackages/checkouts`, `.terraform/modules`) do not count, as long as nobody changed, added or committed anything in them.
 - Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
+- A worktree folder without its `.git` file, as an interrupted removal leaves behind, is **To review** once it was not touched for the idle days, and goes to the Trash.
+- A worktree outside your home folder, your project folders and `/tmp` is **Kept**, because Agent Sweeper never removes anything there. Add the folder it is in to your project folders to clean it.
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.
-- Removing a worktree also deletes its git-ignored files (`.env`, `node_modules`); the confirmation says so. Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.
+- Removing a worktree also deletes its git-ignored files. A worktree that is otherwise safe is **To review** when one of them would be lost for good: a `.env` or a local database, for example, or an archive or installer in a build folder (`.xcarchive`, `.ipa`, `.dmg`, `.pkg`). The reason names the files. Build output, dependencies and caches (such as `node_modules`, `dist` or `.venv`), logs, and files that are the same in the main checkout do not count.
+- Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.
 
 ## iOS simulators
 
 - **Kept**: running simulators, and Xcode's default devices you used recently.
-- **Safe**: simulators whose iOS runtime was removed.
+- **Safe**: simulators whose iOS runtime was removed. When the list of runtimes cannot be read or comes back empty, they are **To review**.
 - **To review**: simulators with a task-style name (a sign an agent made it), and default devices unused for **30 days**.
 - Each row starts with the simulator's runtime, such as iOS 26.1. Xcode creates one set of default devices per runtime, so the same name can appear more than once: those rows get a **×2** badge, and its tooltip tells you whether they differ by runtime or are real duplicates. Each one is a separate simulator with its own size, counted once.
 - A kept simulator of **5 GB** or more gets a **Large** badge.
@@ -41,7 +44,7 @@ Deleted, because they are rebuilt or downloaded again when needed:
 - Package manager caches: Yarn v1, pnpm cache, SwiftPM, Cargo, Homebrew, Go module and build caches.
 - Caches of Claude Desktop, Cursor, VS Code and Windsurf, while the app is closed.
 
-Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**.
+Some are **To review** because removing them has a cost: the Yarn Berry cache and the pnpm store (projects read from them until the next install) and Claude's simulator builds. Any cache whose tool is running is **Kept**, and so is one a process runs from, such as the `npx` folder of an MCP server ("In use by node"). This is checked again right before a cache is deleted.
 
 ## Xcode build cache
 
@@ -56,7 +59,7 @@ DerivedData inside your repos and their linked worktrees is listed too, whatever
 - Only folders that git ignores and that Xcode made for a project of that same checkout are listed, up to three folders below the checkout or below a `build` folder.
 - Only what Xcode wrote is deleted. Everything else in `build/`, such as archives (`.xcarchive`), exports, logs and test results, stays, also when it is in the DerivedData folder itself. Its `Logs` folder stays when it holds anything other than Xcode's own build logs, such as test results (`.xcresult`) or a file of yours. Files of yours inside the other folders Xcode makes, such as `Build/Products` or `SourcePackages`, cannot be told apart and are deleted with them. What stays in the folder is not listed again.
 - **Kept** while a process runs in that checkout or names it ("In use by xcodebuild"), when the worktree is locked, or when an `.xcarchive`, `.ipa`, `.dmg`, `.pkg` or `.xcresult` is among what would be deleted (dependencies aside). Before deleting, the app checks again, and also skips it when it holds a git clone with changes of yours.
-- A worktree that can be removed takes its build data with it, dSYMs included, so that data is not listed here a second time. The command line lists it when worktrees are not part of the run.
+- A worktree that is **Safe** to remove takes its build data with it, dSYMs included, so that data is not listed here a second time. The command line lists it when worktrees are not part of the run.
 
 **Xcode export leftovers** are the working copies Xcode makes in the Mac's temporary folder (`XcodeDistPipeline.*`) each time an app is exported, and does not always remove. Those untouched for a day are listed as one item, **To review**, and deleted. They are kept while Xcode or `xcodebuild` is running. Your archives and exported apps are stored elsewhere and are not touched.
 

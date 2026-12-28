@@ -404,6 +404,81 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(try String(contentsOfFile: wt + "/README.md", encoding: .utf8), "changed after the re-check\n")
     }
 
+    /// Ignored files go with the worktree without a word from git: one that exists nowhere else makes it "to
+    /// review", with its name; build output and copies of the main checkout's files do not.
+    func testIgnoredFilesFoundNowhereElseNeedReview() throws {
+        L10n.override = .en
+        defer { L10n.override = nil }
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", ".env*\nnode_modules/\nbuild/\ndata/\n*.log\n")
+        for f in ["node_modules/a/.env", "node_modules/a/index.js", "build/app.js", "npm-debug.log"] { try env.write(wt + "/" + f) }
+        try env.write(repo + "/.env", "KEY=1")
+        try env.write(wt + "/.env", "KEY=1")
+        let safe = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(safe.safety, .safe, safe.reason)
+
+        // Edited here, a local database, an archive in the build folder.
+        try env.write(wt + "/.env", "KEY=2")
+        try env.write(wt + "/data/deep/dev.sqlite")
+        try env.write(wt + "/build/out/App.xcarchive/Info.plist")
+        let now = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(now.safety, .review)
+        XCTAssertEqual(now.reason, "Only in this worktree, not in git: .env, build/out/App.xcarchive/, data/deep/dev.sqlite")
+        XCTAssertEqual(now.action?.kind, .gitWorktreeRemove)
+        XCTAssertTrue(AutoCleanSelector.select([now], categories: [.worktrees]).isEmpty)
+
+        // Picked before the files were there, or before one more: nothing is removed.
+        for trigger in [Trigger.manual, .auto] {
+            let out = env.executor(autoCleanCategories: [.worktrees]).execute([safe], trigger: trigger)
+            XCTAssertEqual(out.first?.result, .skipped, "\(trigger)")
+        }
+        try env.write(wt + "/.env.local", "KEY=3")
+        XCTAssertEqual(env.executor().execute([now], trigger: .manual).first?.result, .skipped)
+        XCTAssertTrue(FS.exists(wt + "/data/deep/dev.sqlite"))
+
+        // Agreed to with every name shown.
+        let last = try scanItem(repo: repo, wt: wt)
+        XCTAssertTrue(last.reason.hasSuffix("+1 more"), last.reason)
+        let out = env.executor(inUse: FakeInUse()).execute([last], trigger: .manual)
+        XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(wt))
+    }
+
+    func testIgnoredFolderTooLargeToReadIsNamedAsAWhole() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "data/\nlinked\n")
+        for n in 0..<5 { try env.write(wt + "/data/\(n).txt") }
+        try FileManager.default.createSymbolicLink(atPath: wt + "/linked", withDestinationPath: env.outside)
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 3).names, ["data/"])
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo).names.count, 5)
+        XCTAssertTrue(WorktreeInspector().localFiles(in: env.outside, repo: repo).isUnknown)
+    }
+
+    /// A huge build folder must not hide a database next to it.
+    func testBuildOutputDoesNotUseUpTheLook() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "data/\n")
+        for n in 0..<80 { try env.write(wt + "/data/build/\(n).o") }
+        try env.write(wt + "/data/db/pg/dev.sqlite")
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 4).names, ["data/db/pg/dev.sqlite"])
+        // Nor what another build folder made to ship.
+        try env.write(wt + "/data/z/build/App.ipa")
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 6).names, ["data/db/pg/dev.sqlite", "data/z/build/App.ipa"])
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .review)
+        let sheet = ConfirmModel(items: [item])
+        XCTAssertTrue(try XCTUnwrap(sheet.localFilesWarning).contains("data/db/pg/dev.sqlite"), "said before it is deleted")
+    }
+
+    func testSymbolsKeptOutsideBuildOutputAreNamed() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "symbols/\nbuild/\n")
+        try env.write(wt + "/build/Release/App.app.dSYM/Contents/Info.plist")
+        XCTAssertTrue(WorktreeInspector().localFiles(in: wt, repo: repo).isEmpty, "every build writes one")
+        try env.write(wt + "/symbols/App.app.dSYM/Contents/Info.plist")
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo).names, ["symbols/App.app.dSYM/"])
+    }
+
     func testDirtyWorktreeIsKeptByScan() throws {
         let (repo, wt) = try git.repoWithWorktree()
         try env.write(wt + "/new.txt")
@@ -495,6 +570,45 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(out.first?.result, .skipped, out.first?.reason ?? "")
         XCTAssertFalse(runner.gitArgs.contains(["worktree", "prune"]))
         XCTAssertEqual(WorktreeInspector().listWorktrees(repo: repo).count, 2, "nothing pruned")
+    }
+
+    /// `git worktree remove` stopped halfway: `.git` is gone, the rest is not. Never "folder is gone".
+    func testFolderLeftByAStoppedRemovalGoesToTheTrash() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try FileManager.default.removeItem(atPath: wt + "/.git")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt, idleDays: 7).safety, .keep, "used just now")
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .review)
+        XCTAssertEqual(item.action, .trash([wt]))
+        let info = try XCTUnwrap(WorktreeInspector().scan(repos: [repo]).first)
+        XCTAssertTrue(info.isLeftover)
+        XCTAssertEqual(info.threshold(idleDays: 7, mergedIdleDays: 3), 7, "nobody knows its work is done")
+
+        let ops = RecordingFileOps()
+        XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse([wt]))
+            .execute([item], trigger: .manual).first?.result, .skipped, "something runs in it")
+        XCTAssertEqual(env.executor(fileOps: ops, inUse: FakeInUse()).execute([item], trigger: .auto).first?.result, .skipped)
+        XCTAssertTrue(ops.touched.isEmpty)
+        XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse())
+            .execute([item], trigger: .manual).first?.result, .done)
+        XCTAssertEqual(ops.trashed, [wt])
+
+        // Someone's repo inside: left alone.
+        try env.mkdir(wt + "/clone/.git")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+    }
+
+    /// A project folder that is a repo: its worktrees can be removed, the folder itself never.
+    func testAProjectFolderMayBeTheRepo() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        XCTAssertEqual(RepoIndex.findRepos(root: repo), [repo])
+        let item = try scanItem(repo: repo, wt: wt)
+        // Temporary folders are never project roots, so the check is made with one that may be.
+        let allowed = PathAllowlist(home: env.home, projectFolders: ["/Users/Shared"])
+        XCTAssertNil(allowed.refusal(.gitWorktreePrune(repo: "/Users/Shared", path: "/Users/Shared/x")))
+        XCTAssertNotNil(allowed.refusal(.delete(["/Users/Shared"])))
+        XCTAssertNotNil(allowed.refusal(.gitWorktreePrune(repo: env.home, path: wt)))
+        XCTAssertNil(allowed.refusal(try XCTUnwrap(item.action)))
     }
 
     func testMainCheckoutIsNeverRemoved() throws {

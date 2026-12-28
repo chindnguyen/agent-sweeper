@@ -17781,6 +17781,72 @@
           }
         }
       }
+    },
+    "Could not check its git-ignored files": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không kiểm tra được các file git bỏ qua"
+          }
+        }
+      }
+    },
+    "Only in this worktree, not in git: %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ có trong worktree này, không có trong git: %@"
+          }
+        }
+      }
+    },
+    "Left over": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn sót lại"
+          }
+        }
+      }
+    },
+    "No longer a git worktree, its .git file is gone; the folder goes to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn là git worktree vì đã mất file .git; thư mục sẽ vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Not in your home or project folders, so it is never cleaned": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nằm ngoài thư mục home và các thư mục dự án nên không bao giờ dọn"
+          }
+        }
+      }
+    },
+    "Check these worktrees first: what git ignores in them is deleted for good.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy xem lại các worktree này trước: những gì git bỏ qua trong đó sẽ bị xoá vĩnh viễn."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

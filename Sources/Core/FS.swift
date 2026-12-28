@@ -309,6 +309,21 @@ struct PathAllowlist {
         roots = r.filter { seen.insert($0).inserted }
     }
 
+    /// Why an action may not touch its paths, or nil. The repo a worktree action runs git in may be a project
+    /// folder itself: git only changes its worktree records.
+    func refusal(_ action: CleanAction) -> String? {
+        var repo: String?
+        switch action {
+        case .gitWorktreeRemove(let r, _, _), .gitWorktreePrune(let r, _): repo = r
+        default: break
+        }
+        for p in action.paths {
+            if p == repo, let c = FS.canonical(p), c != home, c != "/private/tmp", roots.contains(c) { continue }
+            if case .denied(let why) = check(p) { return "\(why): \(p)" }
+        }
+        return nil
+    }
+
     func check(_ path: String) -> Decision {
         guard let lex = FS.components(path) else {
             return .denied(L("Not an absolute, normalized path"))

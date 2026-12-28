@@ -629,7 +629,7 @@ extension CLI {
         let make = scanContext(cats)
         let context: @Sendable () -> ScanContext = {
             var c = make()
-            c.keepsWorktreesInUse = false   // `clean` checks every item itself and names those left out
+            c.keepsItemsInUse = false   // `clean` checks every item itself and names those left out
             return c
         }
         var r = CLIScanner.collect(context, engine: engine, deadline: deadline, stopped: stopped)
