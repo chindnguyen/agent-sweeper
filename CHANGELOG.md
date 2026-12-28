@@ -25,7 +25,7 @@ Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
 ### Fixed
 
 - Caches: a cache that a running process uses, such as the `npx` folder an MCP server runs from, is now kept. Before, only the command line checked this; the app and automatic cleaning could delete it while the server was running.
-- Git worktrees: a worktree with git-ignored files that exist nowhere else (a `.env`, a local database, an app archive) is now to review and names them, instead of safe. It is no longer cleaned automatically or from the command line.
+- Git worktrees: a worktree with git-ignored files that exist nowhere else (a `.env`, a local database, an app archive) is now to review and names them, instead of safe. It is no longer cleaned automatically or from the command line. A file that the main checkout only has through a link does not count as a copy.
 - iOS simulators: when macOS returns an empty list of runtimes, unavailable simulators are to review instead of safe.
 - Project folders: a folder that is a git repo itself is now found, as documented. A repo directly in your home folder is suggested too.
 - Git worktrees: removing a very large worktree is no longer stopped after 2 minutes, which could leave part of its folder behind. A folder left without its `.git` file is now listed to review once untouched for the idle days, and goes to the Trash, instead of being reported as gone.

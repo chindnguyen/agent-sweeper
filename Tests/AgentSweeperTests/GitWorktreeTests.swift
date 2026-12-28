@@ -444,6 +444,22 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertFalse(FS.exists(wt))
     }
 
+    /// Main links a folder to the one in the worktree: the same file seen twice is not a copy.
+    func testACopyBehindALinkInTheMainCheckoutDoesNotCount() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "data\n")
+        try env.write(wt + "/data/deep/dev.sqlite", "rows")
+        try FileManager.default.createSymbolicLink(atPath: repo + "/data", withDestinationPath: wt + "/data")
+        XCTAssertTrue(FileManager.default.contentsEqual(atPath: wt + "/data/deep/dev.sqlite", andPath: repo + "/data/deep/dev.sqlite"))
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo).names, ["data/deep/dev.sqlite"])
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .review)
+
+        // A copy of its own, in a real folder.
+        try FileManager.default.removeItem(atPath: repo + "/data")
+        try env.write(repo + "/data/deep/dev.sqlite", "rows")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .safe)
+    }
+
     func testIgnoredFolderTooLargeToReadIsNamedAsAWhole() throws {
         let (repo, wt) = try git.repoWithWorktree()
         try env.write(repo + "/.git/info/exclude", "data/\nlinked\n")
