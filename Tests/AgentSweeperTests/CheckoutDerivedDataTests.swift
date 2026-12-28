@@ -342,7 +342,8 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         try env.write(wt + "/.env", "KEY=1")
         var c = context()
         c.idleDays = 0
-        XCTAssertEqual(try item(await found(c), "feature/build/dd").safety, .safe)
+        let items = await found(c)
+        XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe)
     }
 
     /// `xcodebuild -derivedDataPath build/dd` names no full path: its working folder tells.
