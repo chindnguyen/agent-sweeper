@@ -75,7 +75,7 @@ extension WorktreeInspector {
         var seen = 0, seenOutput: [String: Int] = [:]
         while !queue.isEmpty || !output.isEmpty {
             var built = queue.isEmpty
-            let (rel, buildRoot) = built ? output.removeFirst() : (queue[0], queue[0])
+            let (rel, buildRoot) = built ? output.removeFirst() : (rel: queue[0], root: queue[0])
             if built, seenOutput[buildRoot, default: 0] > limit * 10 { continue }
             if !built { queue.removeFirst() }
             let path = wt + "/" + rel, name = (rel as NSString).lastPathComponent

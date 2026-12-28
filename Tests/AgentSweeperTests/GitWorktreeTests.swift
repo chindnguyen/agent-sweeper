@@ -458,7 +458,7 @@ final class GitWorktreeTests: XCTestCase {
     func testBuildOutputDoesNotUseUpTheLook() throws {
         let (repo, wt) = try git.repoWithWorktree()
         try env.write(repo + "/.git/info/exclude", "data/\n")
-        for n in 0..<60 { try env.write(wt + "/data/build/\(n).o") }
+        for n in 0..<80 { try env.write(wt + "/data/build/\(n).o") }
         try env.write(wt + "/data/db/pg/dev.sqlite")
         XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 4).names, ["data/db/pg/dev.sqlite"])
         // Nor what another build folder made to ship.
