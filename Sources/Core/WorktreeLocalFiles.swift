@@ -116,7 +116,14 @@ extension WorktreeInspector {
         let path = wt + "/" + rel, name = (rel as NSString).lastPathComponent
         guard FS.kind(path) == .file, !agentNoise.contains(rel), !rebuiltFiles.contains(name),
               !rebuiltFileExtensions.contains(ext(name)) else { return false }
-        return !isSame(path, repo + "/" + rel)
+        return !(isOwn(rel, of: repo) && isSame(path, repo + "/" + rel))
+    }
+
+    /// `rel` lies in `repo` itself, with no link on the way: a folder of the main checkout that links into the
+    /// worktree shows the worktree's own file, which goes with it.
+    private static func isOwn(_ rel: String, of repo: String) -> Bool {
+        guard let root = FS.realpath(repo), let real = FS.realpath(repo + "/" + rel) else { return false }
+        return real == root + "/" + rel
     }
 
     private static func isSame(_ a: String, _ b: String) -> Bool {
