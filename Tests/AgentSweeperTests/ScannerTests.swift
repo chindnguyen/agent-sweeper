@@ -713,6 +713,89 @@ final class DerivedDataScannerTests: ScannerTestCase {
 
 // MARK: - Sessions
 
+final class CodexSessionTests: ScannerTestCase {
+    let a = "019e0189-0000-7000-8000-00000000000a", b = "019e0189-0000-7000-8000-00000000000b"
+    let c = "019e0189-0000-7000-8000-00000000000c"
+
+    @discardableResult
+    func rollout(_ id: String, cwd: String?, days: Double, refs: [String: Any] = [:], folder: String = "sessions/2026/05/07",
+                 ext: String = "jsonl") throws -> String {
+        var meta: [String: Any] = ["id": id, "timestamp": "2026-05-07T17:24:21Z", "base_instructions": ["text": String(repeating: "x", count: 100_000)]]
+        if let cwd { meta["cwd"] = cwd }
+        meta.merge(refs) { $1 }
+        let line = try JSONSerialization.data(withJSONObject: ["timestamp": "t", "type": "session_meta", "payload": meta])
+        let path = env.home + "/.codex/\(folder)/rollout-2026-05-07T17-24-21-\(id).\(ext)"
+        try env.write(path, String(decoding: line, as: UTF8.self) + "\n{\"type\":\"event_msg\"}\n")
+        try age(path, days: days)
+        return path
+    }
+
+    private func codex(_ items: [CleanItem]) -> [CleanItem] { items.filter { $0.id.hasPrefix(CodexSessions.idPrefix) } }
+
+    func testOldSessionsAreOneReviewItemPerFolder() async throws {
+        let app = try env.mkdir(env.home + "/projects/app")
+        let old = try rollout(a, cwd: app, days: 40)
+        let archived = try rollout(b, cwd: app, days: 50, folder: "archived_sessions")
+        try rollout(c, cwd: app, days: 2)
+        try env.write(env.home + "/.codex/auth.json", "{}")
+
+        let found = codex(await scan(SessionScanner(), ctx()))
+        XCTAssertEqual(found.count, 1)
+        let one = try XCTUnwrap(found.first)
+        XCTAssertEqual(one.safety, .review, "never safe, so never cleaned automatically")
+        XCTAssertEqual(one.title, "Codex · app")
+        XCTAssertEqual(one.action, .trash([archived, old]))
+        XCTAssertNil(one.tag)
+        XCTAssertNil(PathAllowlist(home: env.home).refusal(.trash([archived, old])))
+        XCTAssertEqual(ScanEngine.walkPaths(one), [archived, old])
+
+        // Used again since the scan: the list is another one now.
+        try age(old, days: 0)
+        guard case .current(let now) = SessionScanner().recheck(one, ctx()) else { return XCTFail() }
+        XCTAssertEqual(now.action, .trash([archived]))
+        try age(archived, days: 0)
+        guard case .unverifiable = SessionScanner().recheck(one, ctx()) else { return XCTFail() }
+    }
+
+    func testAChangedListIsSkipped() async throws {
+        let old = try rollout(a, cwd: env.home + "/gone", days: 40)
+        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        XCTAssertEqual(one.tag, L("Deleted"))
+        try rollout(b, cwd: env.home + "/gone", days: 45)
+        let ops = RecordingFileOps()
+        let rechecker = DefaultRechecker()
+        rechecker.custom[.sessions] = { [c = ctx()] in SessionScanner().recheck($0, c) }
+        XCTAssertEqual(env.executor(rechecker: rechecker, fileOps: ops).execute([one], trigger: .manual).first?.result, .skipped)
+        XCTAssertTrue(ops.touched.isEmpty)
+        XCTAssertTrue(FS.exists(old))
+    }
+
+    func testARecentForkOrSubagentKeepsWhatItContinuesFrom() async throws {
+        let app = try env.mkdir(env.home + "/projects/app")
+        try rollout(a, cwd: app, days: 60)
+        try rollout(b, cwd: app, days: 50, refs: ["forked_from_id": a])
+        try rollout(c, cwd: app, days: 1, refs: ["history_base": ["thread_id": b, "ordinal": 4]])
+        XCTAssertTrue(codex(await scan(SessionScanner(), ctx())).isEmpty)
+    }
+
+    func testAFamilyGoesWithTheFolderItStartedIn() async throws {
+        let app = try env.mkdir(env.home + "/projects/app")
+        let root = try rollout(b, cwd: app, days: 60)
+        let child = try rollout(a, cwd: env.home + "/elsewhere", days: 50, refs: ["session_id": b, "parent_thread_id": b])
+        let found = codex(await scan(SessionScanner(), ctx()))
+        XCTAssertEqual(found.map(\.title), ["Codex · app"])
+        XCTAssertEqual(found.first?.action, .trash([child, root].sorted()))
+    }
+
+    func testNothingIsOfferedWhenASessionCannotBeRead() async throws {
+        try rollout(a, cwd: env.home + "/gone", days: 60)
+        try rollout(b, cwd: env.home + "/gone", days: 60, ext: "jsonl.zst")
+        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        XCTAssertEqual(one.safety, .keep)
+        XCTAssertNil(one.action)
+    }
+}
+
 final class SessionScannerTests: ScannerTestCase {
     func transcript(_ encoded: String, cwd: String, name: String = "s1") throws -> String {
         let dir = env.home + "/.claude/projects/" + encoded

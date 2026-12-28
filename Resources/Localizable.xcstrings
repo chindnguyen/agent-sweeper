@@ -17902,6 +17902,50 @@
           }
         }
       }
+    },
+    "%@ sessions not used for %@+ days": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session không dùng %@+ ngày"
+          }
+        }
+      }
+    },
+    "Some Codex sessions could not be read": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được một số session của Codex"
+          }
+        }
+      }
+    },
+    "Older sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Session cũ"
+          }
+        }
+      }
+    },
+    "old Codex sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "session Codex cũ"
+          }
+        }
+      }
     }
   },
   "version": "1.0"

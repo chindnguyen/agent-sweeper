@@ -9,6 +9,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Added
 
 - MCP servers: each server says which config file declares it (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop it from starting: remove it there, then quit and reopen the app or restart the sessions. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
+- Session history: Codex sessions not used for 30 days are listed to review, one item per working folder, and go to the Trash. Codex never removes them itself. A session that a recent one continues from is left alone.
 
 ### Changed
 
