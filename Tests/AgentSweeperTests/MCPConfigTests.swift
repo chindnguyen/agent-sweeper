@@ -140,6 +140,12 @@ final class MCPConfigTests: XCTestCase {
         XCTAssertEqual(names("npm exec fs-tool /Users/me/other", all), [])
     }
 
+    func testAnEntryOfOnlyVariablesIsLeftOut() {
+        for command in ["${CMD}", "${A}/${B}"] {
+            XCTAssertEqual(MCPConfigReader.entries(["x": ["command": command, "args": ["--flag"]]], scope: .user, path: "/c.json"), [])
+        }
+    }
+
     func testTwoNamesForOnePackageAreNotGuessed() {
         let all = [declaration("a", "npx docs-tool --x"), declaration("b", "npx docs-tool --y")]
         XCTAssertEqual(names("npm exec docs-tool --y", all), ["b"])
@@ -154,7 +160,8 @@ final class MCPConfigTests: XCTestCase {
         for args in ["npx tsx src/index.ts", "node --import tsx server.ts", "uv run --with mcp server.py", "npm run mcp", "pnpm mcp"] {
             XCTAssertNotEqual(key(args, "/a"), key(args, "/b"), args)
         }
-        for args in ["npx docs-tool", "npm exec docs-tool --stdio", "pnpm dlx docs-tool", "bun x docs-tool", "python3 -m docs_mcp"] {
+        for args in ["npx docs-tool", "npm exec docs-tool --stdio", "pnpm dlx docs-tool", "bun x docs-tool", "python3 -m docs_mcp",
+                     "bun run /srv/index.ts", "npm --prefix /srv run mcp", "yarn --cwd /srv mcp", "bun run --cwd /srv start"] {
             XCTAssertEqual(key(args, "/a"), key(args, "/b"), args)
         }
         XCTAssertNotEqual(key("npx ssh-mcp me@one"), key("npx ssh-mcp me@two"))

@@ -87,8 +87,10 @@ enum MCPCommand {
         let words = RunningClassifier.commandWords(args)
         guard let first = words.first,
               ["npm", "pnpm", "yarn", "bun"].contains(RunningClassifier.displayName(first).lowercased()) else { return false }
-        let verb = words.dropFirst().first { !$0.hasPrefix("-") }
-        return verb.map { !["exec", "dlx", "x"].contains($0) && !isScript($0) } ?? false
+        guard let verb = words.dropFirst().first(where: { !$0.hasPrefix("-") }), !["exec", "dlx", "x"].contains(verb) else { return false }
+        // A script file names itself, and a folder given by its whole path (`npm --prefix /a run mcp`) comes first.
+        guard let target = stripped(args).words.first else { return false }
+        return !target.hasPrefix("/") && !isScript(target)
     }
 
     /// The same command, where `${VAR}` in a config stands for any text.
@@ -253,7 +255,10 @@ final class MCPConfigReader: MCPConfigReading {
             if let pluginRoot { line = line.replacingOccurrences(of: "${CLAUDE_PLUGIN_ROOT}", with: pluginRoot) }
             let words = MCPCommand.words(line)
             // Nothing but variables and flags would match any server.
-            guard words.contains(where: { !$0.hasPrefix("-") && !$0.contains("${") }) else { return nil }
+            guard words.contains(where: { word in
+                !word.hasPrefix("-") && word.replacingOccurrences(of: #"\$\{[^}]*\}"#, with: "", options: .regularExpression)
+                    .contains { $0.isLetter || $0.isNumber }
+            }) else { return nil }
             return MCPDeclaration(source: MCPSource(name: String(SecretMasker.mask(name).prefix(80)), scope: scope, path: path),
                                   words: words)
         }
