@@ -55,7 +55,8 @@ struct ItemDetail: Equatable {
             let extra = a.paths.filter { $0 != item.path && $0 != item.repoPath }
             if !extra.isEmpty {
                 facts.append(Fact(label: L("Also touches"),
-                                  value: extra.map { Fmt.abbreviate($0, home: home) }.joined(separator: "\n"), mono: true))
+                                  value: (extra.prefix(5).map { Fmt.abbreviate($0, home: home) }
+                                            + (extra.count > 5 ? [L("+\(extra.count - 5) more")] : [])).joined(separator: "\n"), mono: true))
             }
         }
 

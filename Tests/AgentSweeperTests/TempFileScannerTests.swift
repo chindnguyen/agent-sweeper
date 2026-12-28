@@ -1,0 +1,272 @@
+import XCTest
+
+/// Claude Code's temporary files (SPEC §5.6) and Xcode's export folders (§5.4). The temporary folders are
+/// made inside the TestEnv, and the process list is always faked.
+final class TempFileScannerTests: ScannerTestCase {
+    private struct FakeDetails: ProcessDetailsReading {
+        var folders: [Int32: String] = [:]
+        var starts: [Int32: Date] = [:]
+        var open: [Int32: [String]] = [:]
+        func openFiles(_ pid: Int32) -> [String] { open[pid] ?? [] }
+        func startTime(_ pid: Int32) -> Date? { starts[pid] }
+        func workingDirectory(_ pid: Int32) -> String? { folders[pid] ?? (pid == getpid() ? "/" : nil) }
+    }
+
+    private var root: String { env.base + "/claude-501" }
+    private var temp: String { env.base + "/T" }
+    private let id = "0b0e5a52-1111-4222-8333-444455556666"
+    private let project = "-w-app"
+
+    /// `ps` rows besides the test's own; nil = `ps` fails.
+    private func tmpCtx(_ rows: [String]? = [], folders: [Int32: String] = [:], starts: [Int32: Date] = [:],
+                     open: [Int32: [String]] = [:], running: Set<String> = []) -> ScanContext {
+        let runner = RecordingRunner()
+        runner.fake = { args in
+            guard args.contains("pid=,ppid=,args=") else { return nil }
+            guard let rows else { return ShellResult(out: "", err: "no", code: 1) }
+            return ShellResult(out: (["\(getpid()) 1 xctest"] + rows).joined(separator: "\n"), err: "", code: 0)
+        }
+        var c = ctx(running: running, runner: runner)
+        c.claudeTempDir = root
+        c.userTempDir = temp
+        c.processDetails = FakeDetails(folders: folders, starts: starts, open: open)
+        return c
+    }
+
+    @discardableResult
+    private func session(_ id: String? = nil, days: Double = 5, bytes: Int = 1_500_000) throws -> String {
+        let p = root + "/" + project + "/" + (id ?? self.id)
+        try env.write(p + "/scratchpad/result.txt", String(repeating: "x", count: bytes))
+        try age(root, days: days)
+        return p
+    }
+
+    private func only(_ c: ScanContext, file: StaticString = #file, line: UInt = #line) async throws -> CleanItem {
+        let items = await scan(AgentDataScanner(), c)
+        XCTAssertEqual(items.count, 1, file: file, line: line)
+        return try XCTUnwrap(items.first, file: file, line: line)
+    }
+
+    private func daysAgo(_ d: Double) -> Date { Date().addingTimeInterval(-d * 86400) }
+
+    // MARK: Claude Code
+
+    func testOldSessionIsToReviewAndGoesToTheTrash() async throws {
+        let p = try session()
+        let it = try await only(tmpCtx())
+        XCTAssertEqual(it.safety, .review)
+        XCTAssertEqual(it.action, .trash([p]))
+        XCTAssertEqual(it.title, "-w-app · 0b0e5a52")
+        XCTAssertFalse(it.sensitive)
+        XCTAssertTrue(it.reason.hasSuffix(" · result.txt"), it.reason)
+        XCTAssertNotNil(CLICleanSelector.refusal(it, categories: [.agentData]))
+        XCTAssertNotNil(AutoCleanSelector.refusal(it, categories: Set(Category.allCases)))
+        // No sign-in warning: that sheet is for agent folders.
+        XCTAssertEqual(ConfirmModel(items: [it]).kind, .bulk)
+        XCTAssertEqual(ConfirmModel(items: [it, env.pathItem(env.home + "/.kiro", category: .agentData, safety: .review, trash: true)]).kind, .agentData)
+        XCTAssertEqual(FolderGrouping.defaultHint(for: it, home: env.home).id, "dir:" + root)
+    }
+
+    func testRecentSmallAndForeignFoldersAreNotOffered() async throws {
+        try session(days: 2)
+        var it = try await only(tmpCtx())
+        XCTAssertEqual(it.safety, .keep)
+        // An old folder whose transcript was written today, in another project's folder.
+        try age(root, days: 5)
+        try env.write(env.home + "/.claude/projects/-w-other/\(id).jsonl", "{\"cwd\":\"/w/other\"}\n")
+        it = try await only(tmpCtx())
+        XCTAssertEqual(it.safety, .keep)
+        XCTAssertEqual(it.title, "other · 0b0e5a52")
+
+        try session("1b0e5a52-1111-4222-8333-444455556666", bytes: 10)      // too small to matter
+        try session("shared-cache")                                          // not a session
+        let outside = try env.mkdir(env.outside + "/2b0e5a52-1111-4222-8333-444455556666")
+        try env.write(outside + "/x", String(repeating: "x", count: 1_500_000))
+        try FileManager.default.createSymbolicLink(atPath: root + "/" + project + "/2b0e5a52-1111-4222-8333-444455556666", withDestinationPath: outside)
+        _ = try await only(tmpCtx())
+    }
+
+    func testRunningSessionsKeepTheirFiles() async throws {
+        let p = try session()
+        let old = daysAgo(1), before = daysAgo(9)
+        func safety(_ rows: [String]?, folders: [Int32: String] = [:], starts: [Int32: Date] = [:]) async throws -> Safety {
+            try await only(tmpCtx(rows, folders: folders, starts: starts)).safety
+        }
+        let named = try await safety(["20 1 claude --resume \(id)"], folders: [20: "/w/x"], starts: [20: old])
+        XCTAssertEqual(named, .keep, "its own id")
+        let sameProject = try await safety(["20 1 claude"], folders: [20: "/w/app"], starts: [20: old])
+        XCTAssertEqual(sameProject, .keep, "an unnamed session of the same project")
+        let longRunning = try await safety(["20 1 claude --resume 9b0e5a52-1111-4222-8333-444455556666"], folders: [20: "/w/x"], starts: [20: before])
+        XCTAssertEqual(longRunning, .keep, "used while that process was already running")
+        let noStart = try await safety(["20 1 claude"], folders: [20: "/w/x"])
+        XCTAssertEqual(noStart, .keep, "start time unknown")
+        let noFolder = try await safety(["20 1 claude"], starts: [20: old])
+        XCTAssertEqual(noFolder, .keep, "working folder unknown")
+        let shell = try await safety(["20 1 zsh"], folders: [20: p + "/scratchpad"])
+        XCTAssertEqual(shell, .keep, "a shell in it")
+        let server = try await safety(["20 1 node \(p)/scratchpad/server.js"])
+        XCTAssertEqual(server, .keep, "a program from it")
+        let unreadable = try await safety(nil)
+        XCTAssertEqual(unreadable, .keep, "processes unknown")
+
+        let elsewhere = try await safety(["20 1 claude", "21 1 claude --resume 9b0e5a52-1111-4222-8333-444455556666"],
+                                         folders: [20: "/w/x", 21: "/w/app"], starts: [20: old, 21: old])
+        XCTAssertEqual(elsewhere, .review, "neither can be this session")
+    }
+
+    func testNumberedScratchpads() async throws {
+        let p = root + "/s/123456789012"
+        try env.write(p + "/scratchpad/a/b/c/d/e/f/g/old", String(repeating: "x", count: 1_500_000))
+        try env.write(root + "/bash-edit-diff/123456789012/big", String(repeating: "x", count: 1_500_000))
+        try age(root, days: 5)
+        try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSince1970: 500_000_000)],
+                                              ofItemAtPath: p + "/scratchpad/a/b/c/d/e/f/g/old")
+        let claude = "20 1 claude --args-from-env"
+        let it = try await only(tmpCtx([claude], folders: [20: "/w/app"], starts: [20: daysAgo(1)]))
+        XCTAssertEqual(it.safety, .review, it.reason)
+        XCTAssertEqual(it.action, .trash([p]))
+        XCTAssertEqual(it.title, "Scratchpad 123456789012")
+
+        let running = try await only(tmpCtx([claude], folders: [20: "/w/app"], starts: [20: daysAgo(6)]))
+        XCTAssertEqual(running.safety, .keep, "that process was there when it was last used")
+        let writing = try await only(tmpCtx(["20 1 esbuild"], open: [20: [p + "/scratchpad/out.log"]]))
+        XCTAssertEqual(writing.safety, .keep)
+        XCTAssertEqual(writing.reason, "In use by esbuild")
+        let neighbour = try await only(tmpCtx(["20 1 esbuild"], open: [20: [p + "3/scratchpad/out.log"]]))
+        XCTAssertEqual(neighbour.safety, .review)
+
+        try env.write(p + "/scratchpad/a/b/c/d/e/f/g/new")
+        let deep = try await only(tmpCtx())
+        XCTAssertEqual(deep.safety, .keep, "a change at any depth counts")
+    }
+
+    func testFolderLayouts() {
+        let r = "/private/tmp/claude-501/"
+        XCTAssertEqual(ClaudeTempFiles.folder(r + "s/123456789012"), .numbered("123456789012"))
+        XCTAssertEqual(ClaudeTempFiles.folder(r + "-w-app/" + id.uppercased()), .session(id: id, project: "-w-app"))
+        for p in [r + "s", r + "s/12", r + "s/1234567890ab", r + "s/123456789012/scratchpad", r + "-w-app/123456789012",
+                  r + "bash-edit-diff/1-2-abc", "/private/tmp/claude-/s/123456789012", "/private/tmp/other/s/123456789012"] {
+            XCTAssertNil(ClaudeTempFiles.folder(p), p)
+        }
+    }
+
+    /// The real reader, on this process.
+    func testOpenFilesOfAProcess() throws {
+        let p = try env.write(env.base + "/open.txt")
+        let h = try XCTUnwrap(FileHandle(forReadingAtPath: p))
+        XCTAssertTrue(DarwinProcessDetails().openFiles(getpid()).contains(p))
+        try h.close()
+        XCTAssertFalse(DarwinProcessDetails().openFiles(getpid()).contains(p))
+    }
+
+    func testSessionStartedAfterTheScanIsKeptByTheRecheck() async throws {
+        let p = try session()
+        let it = try await only(tmpCtx())
+        let busy = tmpCtx(["20 1 claude --resume=\(id)"], folders: [20: "/w/app"], starts: [20: Date()])
+        guard case .current(let cur) = AgentDataScanner().recheck(it, busy) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+        guard case .current(let same) = AgentDataScanner().recheck(it, tmpCtx()) else { return XCTFail() }
+        XCTAssertEqual(same.action, it.action)
+        try FileManager.default.removeItem(atPath: p)
+        guard case .gone = AgentDataScanner().recheck(it, tmpCtx()) else { return XCTFail() }
+    }
+
+    func testGitLinksThatCrossTheFolderKeepIt() async throws {
+        let git = GitFixture(env: env)
+        let p = try session()
+        func makeRepo(_ path: String) throws {
+            try env.mkdir(path)
+            try git.git(path, "init", "-q", "-b", "main")
+            try git.git(path, "commit", "-q", "--allow-empty", "-m", "init")
+        }
+        // A clone of its own, with a worktree next to it: both move together.
+        try makeRepo(p + "/scratchpad/clone")
+        try git.git(p + "/scratchpad/clone", "worktree", "add", "-q", "-b", "inner", p + "/scratchpad/wt")
+        try age(root, days: 5)
+        let own = try await only(tmpCtx())
+        XCTAssertEqual(own.safety, .review, own.reason)
+
+        // That clone with a worktree elsewhere.
+        try git.git(p + "/scratchpad/clone", "worktree", "add", "-q", "-b", "outer", env.outside + "/wt")
+        try age(root, days: 5)
+        let linkedOut = try await only(tmpCtx())
+        XCTAssertEqual(linkedOut.safety, .keep)
+        XCTAssertNil(linkedOut.action)
+
+        // A worktree of a repo elsewhere.
+        try FileManager.default.removeItem(atPath: p)
+        try session()
+        try makeRepo(env.outside + "/repo")
+        try git.git(env.outside + "/repo", "worktree", "add", "-q", "-b", "agent", p + "/scratchpad/deep/wt")
+        try age(root, days: 5)
+        let linkedIn = try await only(tmpCtx())
+        XCTAssertEqual(linkedIn.safety, .keep)
+        XCTAssertTrue(linkedIn.reason.contains("scratchpad/deep/wt"), linkedIn.reason)
+    }
+
+    // MARK: Xcode
+
+    private func export(_ name: String, days: Double) throws -> String {
+        let p = temp + "/XcodeDistPipeline.~~~" + name
+        try env.write(p + "/Root/Payload/x")
+        try age(p, days: days)
+        return p
+    }
+
+    func testExportLeftoversAreOneItemToReview() async throws {
+        let a = try export("aaaaaa", days: 3), b = try export("bbbbbb", days: 2)
+        _ = try export("cccccc", days: 0.2)   // may still be going on
+        try age(env.mkdir(temp + "/OtherTool.abc"), days: 9)
+        let found = await scan(DerivedDataScanner(), tmpCtx())
+        let it = try XCTUnwrap(found.first)
+        XCTAssertEqual(found.count, 1)
+        XCTAssertEqual(it.safety, .review)
+        XCTAssertEqual(it.action, .delete([a, b]))
+        XCTAssertNotNil(AutoCleanSelector.refusal(it, categories: [.build]))
+
+        for busy in [tmpCtx(["20 1 /usr/bin/xcodebuild -exportArchive"]), tmpCtx(nil), tmpCtx(["20 1 ditto"], open: [20: [a + "/Root/x"]]), tmpCtx(running: [KnownApp.xcode.bundleID])] {
+            let kept = await scan(DerivedDataScanner(), busy)
+            XCTAssertEqual(kept.first?.safety, .keep)
+            XCTAssertNil(kept.first?.action)
+        }
+
+        // Written to since the scan: the whole item is skipped.
+        try env.write(b + "/Root/new")
+        guard case .current(let cur) = DerivedDataScanner().recheck(it, tmpCtx()) else { return XCTFail() }
+        XCTAssertEqual(cur.safety, .keep)
+    }
+
+    func testOnlyExportFoldersInTheTemporaryFolderAreAllowed() throws {
+        let a = try export("aaaaaa", days: 3)
+        let other = try env.mkdir(temp + "/OtherTool.abc")
+        let link = temp + "/XcodeDistPipeline.~~~linked"
+        try FileManager.default.createSymbolicLink(atPath: link, withDestinationPath: other)
+        let list = PathAllowlist(home: env.home, userTemp: temp)
+        XCTAssertTrue(list.check(a).isAllowed)
+        for p in [other, link, temp, a + "/Root", try env.write(temp + "/XcodeDistPipeline.~~~file00"), try env.mkdir(other + "/XcodeDistPipeline.~~~inside"), try env.mkdir(temp + "/XcodeDistPipeline.x")] {
+            XCTAssertFalse(list.check(p).isAllowed, p)
+        }
+        XCTAssertFalse(PathAllowlist(home: env.home).check(a).isAllowed)
+    }
+
+    func testExecutorDeletesOnlyTheListedExports() async throws {
+        let a = try export("aaaaaa", days: 3), fresh = try export("cccccc", days: 0)
+        let c = tmpCtx()
+        let found = await scan(DerivedDataScanner(), c)
+        let rechecker = DefaultRechecker(idleDays: 0)
+        rechecker.custom[.build] = { DerivedDataScanner().recheck($0, c) }
+        let ex = Executor(policy: ExecutorPolicy(home: env.home, userTempDir: temp), rechecker: rechecker, runningApps: FakeRunningApps(),
+                          history: env.history, isRoot: { false })
+        let out = ex.execute(found, trigger: .manual)
+        XCTAssertEqual(out.map(\.result), [.done], out.first?.reason ?? "")
+        XCTAssertFalse(FS.exists(a))
+        XCTAssertTrue(FS.exists(fresh))
+    }
+
+    /// A fake HOME never shows this Mac's own temporary files.
+    func testFakeHomeHasNoTemporaryFolders() {
+        XCTAssertNil(TempFolders.claude(home: env.home))
+        XCTAssertNil(TempFolders.user(home: env.home))
+        XCTAssertEqual(TempFolders.user(home: NSHomeDirectory())?.hasPrefix("/private/var/folders/"), true)
+    }
+}

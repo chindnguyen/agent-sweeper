@@ -1,6 +1,83 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "Claude Code temporary files": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File tạm của Claude Code"
+          }
+        }
+      }
+    },
+    "A running Claude Code session may be using it": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thể một session Claude Code đang chạy đang dùng"
+          }
+        }
+      }
+    },
+    "A git worktree links to %@, so it cannot be moved": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có git worktree liên kết với %@ nên không thể di chuyển"
+          }
+        }
+      }
+    },
+    "Could not read %@": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được %@"
+          }
+        }
+      }
+    },
+    "Claude Code files not changed for %@+ days; may hold results you still need": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File của Claude Code không đổi từ %@ ngày trở lên; có thể còn kết quả bạn cần"
+          }
+        }
+      }
+    },
+    "Xcode export leftovers": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "File sót lại khi Xcode export"
+          }
+        }
+      }
+    },
+    "Working copies of finished app exports; archives and exported apps are not in here": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bản sao tạm của các lần export app đã xong; không chứa archive hay app đã export"
+          }
+        }
+      }
+    },
     "Left over from a %@ run that has ended · started %@ ago": {
       "extractionState": "manual",
       "localizations": {

@@ -91,6 +91,25 @@ enum FS {
         return newest
     }
 
+    /// Newest mtime of `path` and everything below it, at any depth: for folders whose age alone decides. Files
+    /// unpacked from an archive carry old dates, so only the newest says something. A folder that cannot be
+    /// read counts with its own date. Symlinks are not followed.
+    static func newestMtimeInTree(_ path: String) -> Date? {
+        guard var newest = mtime(path) else { return nil }
+        guard let dup = strdup(path) else { return newest }
+        defer { free(dup) }
+        var argv: [UnsafeMutablePointer<CChar>?] = [dup, nil]
+        guard let fts = fts_open(&argv, FTS_PHYSICAL | FTS_NOCHDIR | FTS_XDEV, nil) else { return newest }
+        defer { fts_close(fts) }
+        while let e = fts_read(fts) {
+            let info = Int32(e.pointee.fts_info)
+            guard info != FTS_DP, info != FTS_ERR, info != FTS_NS, let sp = e.pointee.fts_statp else { continue }
+            let t = sp.pointee.st_mtimespec
+            newest = max(newest, Date(timeIntervalSince1970: TimeInterval(t.tv_sec) + TimeInterval(t.tv_nsec) / 1e9))
+        }
+        return newest
+    }
+
     /// One walk of `path` (like `allocatedSize`) that also notes, for growth watching (SPEC §9.2),
     /// the largest regular files taking ≥ `bigFileMin` on disk and the size of each top-level child.
     /// Sizes are allocated bytes (`st_blocks × 512`): a sparse file counts what it really takes.
@@ -260,12 +279,15 @@ struct PathAllowlist {
     let roots: [String]
     /// Folders whose top-level regular files are allowed (SPEC §4.8), even outside `roots`.
     let fileFolders: [String]
+    /// The user's temporary folder, for Xcode's export folders directly in it (SPEC §4.2) and nothing else.
+    let userTemp: String?
 
     /// - Parameters:
     ///   - home: the user's home folder (injectable for tests).
     ///   - projectFolders: folders the user chose; ignored if they are system locations or too short.
     ///   - allowTmp: whether `/private/tmp` is a root (orphaned worktrees live there).
-    init(home: String, projectFolders: [String] = [], allowTmp: Bool = true, fileFolders: [String] = []) {
+    init(home: String, projectFolders: [String] = [], allowTmp: Bool = true, fileFolders: [String] = [],
+         userTemp: String? = nil) {
         let h = FS.resolvedOrSelf(home)
         // Under HOME, or anywhere but a system location (a screenshot folder on another drive).
         self.fileFolders = fileFolders.map(FS.resolvedOrSelf).filter { f in
@@ -274,6 +296,7 @@ struct PathAllowlist {
             return !Self.systemPrefixes.contains(where: { f == $0 || f.hasPrefix($0 + "/") })
         }
         self.home = h
+        self.userTemp = userTemp.map(FS.resolvedOrSelf)
         var r = [h]
         for f in projectFolders {
             let c = FS.resolvedOrSelf(f)
@@ -310,6 +333,7 @@ struct PathAllowlist {
         if fileFolders.contains((c as NSString).deletingLastPathComponent), FS.kind(c) == .file {
             return .allowed(c)
         }
+        if let userTemp, XcodeExportFiles.isExportFolder(c, in: userTemp) { return .allowed(c) }
         guard roots.contains(where: { c.hasPrefix($0 + "/") }) else {
             return .denied(L("Outside the allowed folders"))
         }

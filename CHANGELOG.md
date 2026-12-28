@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Added
+
+- Unused agent data: the temporary files Claude Code sessions leave in `/private/tmp` (scratchpad and task output) are listed to review once nothing in them changed for 3 days. They go to the Trash, and are kept while a running session may be using them.
+- Xcode build cache: folders Xcode leaves in the temporary folder when it exports an app are listed to review as one item.
+
 ## [1.2.2] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).
