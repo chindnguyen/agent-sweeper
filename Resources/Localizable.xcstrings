@@ -17913,6 +17913,17 @@
           }
         }
       }
+    },
+    "Check these worktrees first: what git ignores in them is deleted for good.": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hãy xem lại các worktree này trước: những gì git bỏ qua trong đó sẽ bị xoá vĩnh viễn."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

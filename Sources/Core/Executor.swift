@@ -375,7 +375,7 @@ final class Executor {
         }
         // Picked as safe, now something to look at first (a `.env` only this worktree has).
         if scanned.safety == .safe, current.safety != .safe { return L("State changed since the scan: \(current.reason)") }
-        // The files it names were agreed to, no others.
+        // What its reason names was agreed to, nothing else.
         if scanned.category == .worktrees, current.safety == .review, current.reason != scanned.reason {
             return L("State changed since the scan: \(current.reason)")
         }
