@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- Xcode build cache: DerivedData that builds leave inside a repo or a worktree (`xcodebuild -derivedDataPath build/dd`) is now found, when git ignores it. In a worktree it is safe after the worktree idle days (7), in a main checkout after the "not used" days (30); from 3 days on it can be picked by hand. Only what Xcode wrote is deleted: archives, exports, logs and test results next to it stay. It is kept while a process uses that checkout, and checked again right before it is deleted.
+- Xcode build cache: DerivedData that builds leave inside a repo or a worktree (`xcodebuild -derivedDataPath build/dd`) is now found, when git ignores it. In a worktree it is safe after the worktree idle days (7), in a main checkout after the "not used" days (30); from 3 days on it can be picked by hand. Only what Xcode wrote is deleted: archives, exports, logs and test results next to it stay. It is kept while a process uses that checkout, and checked again right before it is deleted. If automatic cleaning is on for Xcode build cache, the safe ones are cleaned automatically too.
 
 ### Fixed
 

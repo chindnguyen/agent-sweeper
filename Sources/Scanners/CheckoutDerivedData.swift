@@ -27,8 +27,13 @@ enum CheckoutDerivedData {
         let rows = Parallel.map(found) { f in item(f.path, in: f.checkout, ctx, using).map { (f.checkout, $0) } }.compactMap { $0 }
         // A worktree that is offered for removal takes its build data with it: listing both would count
         // the same bytes twice.
-        guard ctx.listsWorktrees, rows.contains(where: { $0.0.isLinked && $0.1.action != nil }) else { return rows.map { $0.1 } }
-        let infos = ctx.worktreeInfos.read(for: .build) { WorktreeInspector(runner: ctx.runner).scan(repos: ctx.repoIndex.repos.map(\.path)) }
+        let linked = rows.map { $0.0 }.filter(\.isLinked)
+        guard ctx.listsWorktrees, !linked.isEmpty else { return rows.map { $0.1 } }
+        let inspector = WorktreeInspector(runner: ctx.runner)
+        // Every worktree when that is read for its own category anyway, else only those that matter here.
+        let infos = ctx.sharesWorktrees
+            ? ctx.worktreeInfos.read(for: .build) { inspector.scan(repos: ctx.repoIndex.repos.map(\.path)) }
+            : inspector.scan(repos: Set(linked.map(\.repo)).sorted(), only: Set(linked.map(\.path)))
         let removable = Set(infos.compactMap { info -> String? in
             guard case .gitWorktreeRemove? = info.cleanItem(idleDays: ctx.idleDays, mergedIdleDays: ctx.mergedIdleDays).action,
                   using.reason(for: [info.path]) == nil else { return nil }
@@ -47,13 +52,15 @@ enum CheckoutDerivedData {
         guard let owner else { return .gone }
         // Reads the whole folder, so only here: someone may have cloned or edited something in it.
         let inner = WorktreeInspector(runner: ctx.runner).innerCheckout(in: item.path)
-        // Last, on processes read now.
         guard var now = Self.item(item.path, in: owner, ctx, ctx.inUse) else { return .gone }
         switch inner {
-        case .none: break
+        case .none:
+            if case .delete(let paths)? = now.action, paths.contains(where: { holdsArchive($0, levels: .max) }) { keep(&now, archiveReason) }
         case .found(let rel): keep(&now, L("contains git checkout \(rel)"))
         case .unreadable(let rel): keep(&now, L("could not look inside \(rel)"))
         }
+        // Last, on processes read now: the search above can take a while.
+        if now.action != nil, let why = inUse(owner, ctx, ctx.inUse) { keep(&now, why) }
         return .current(now)
     }
 
@@ -108,27 +115,34 @@ enum CheckoutDerivedData {
     // MARK: Classifying
 
     /// What Xcode writes at the top of a DerivedData folder. Anything else there is someone's (`-resultBundlePath`,
-    /// a log, an archive) and stays. `info.plist` last: until all is gone, the folder is still recognized.
-    static let xcodeEntries = ["Build", "Index", "Index.noindex", "TextIndex", "Logs", "SourcePackages",
+    /// a log, an archive) and stays. `Build` and `info.plist` last: until the rest is gone, the folder is still
+    /// recognized.
+    static let xcodeEntries = ["Index", "Index.noindex", "TextIndex", "Logs", "SourcePackages",
                                "ModuleCache", "ModuleCache.noindex", "SDKStatCaches.noindex",
-                               "SDKExplicitPrecompiledModules", "CompilationCache.noindex", "info.plist"]
+                               "SDKExplicitPrecompiledModules", "CompilationCache.noindex", "Build", "info.plist"]
 
     /// The item as it is now; nil when it is not DerivedData of this checkout that git ignores.
     static func item(_ path: String, in c: Checkout, _ ctx: ScanContext, _ using: InUseChecking) -> CleanItem? {
         let real = FS.resolvedOrSelf(path)
         guard FS.isDirectory(path), real != c.path, WalkCache.within(real, c.path), FS.isDirectory(path + "/Build"),
-              let info = workspace(path, in: c.path) else { return nil }
+              let info = workspace(path, in: c.path),
+              // A build of another checkout inside this one: what runs there would not count as using it.
+              !c.nested.contains(where: { workspace(path, in: $0) != nil }) else { return nil }
         let rel = String(real.dropFirst(c.path.count + 1))
         guard Shell.git(["check-ignore", "-q", "--", "./" + rel], in: c.path, runner: ctx.runner).code == 0 else { return nil }
-        let tracked = Shell.git(["ls-files", "--", ":(literal)" + rel], in: c.path, runner: ctx.runner)
+        let tracked = Shell.git(["ls-files", "--", ":(literal,icase)" + rel], in: c.path, runner: ctx.runner)
         guard tracked.code == 0, tracked.out.isEmpty else { return nil }
 
         var lastUsed = FS.newestMtime(path, maxDepth: 2)
         if let opened = info["LastAccessedDate"] as? Date, opened > (lastUsed ?? .distantPast) { lastUsed = opened }
 
         let entries = ScanUtil.list(path).filter { $0 != ".DS_Store" }
-        let onlyXcode = entries.allSatisfy(xcodeEntries.contains)
-        let paths = onlyXcode ? [path] : xcodeEntries.filter(entries.contains).map { path + "/" + $0 }
+        // Test results can't be made again.
+        let logs = ScanUtil.list(path + "/Logs"), results = logs.filter { holdsResults(path + "/Logs/" + $0) }
+        let paths = results.isEmpty && entries.allSatisfy(xcodeEntries.contains) ? [path]
+            : xcodeEntries.filter(entries.contains).flatMap { e in
+                e == "Logs" && !results.isEmpty ? logs.filter { !results.contains($0) }.map { path + "/Logs/" + $0 } : [path + "/" + e]
+            }
 
         // A linked worktree is left behind sooner than the main checkout.
         let safeDays = c.isLinked ? min(ctx.idleDays, ctx.staleDays) : ctx.staleDays
@@ -148,10 +162,9 @@ enum CheckoutDerivedData {
         guard safety != .keep else { return item }
         if c.isLocked {
             keep(&item, L("Locked"))
-        } else if holdsArchive(path + "/Build") {
-            keep(&item, L("Holds an Xcode archive or an exported app"))
-        } else if let why = using.reason(for: [c.path], except: c.nested) {
-            // The whole checkout, not only this folder: a build names it relative to where it runs.
+        } else if paths.contains(where: { holdsArchive($0, levels: 4) }) {
+            keep(&item, archiveReason)
+        } else if let why = inUse(c, ctx, using) {
             keep(&item, why)
         }
         return item
@@ -163,17 +176,45 @@ enum CheckoutDerivedData {
         item.reason = why
     }
 
-    /// An archive (needed to read crash logs) or an exported app someone put with the build products.
-    private static func holdsArchive(_ build: String) -> Bool {
-        var queue = [(build, 2)]
+    /// Why the checkout is in use, or nil. The whole checkout, not only the folder: a build names that
+    /// relative to where it runs.
+    private static func inUse(_ c: Checkout, _ ctx: ScanContext, _ using: InUseChecking) -> String? {
+        using.reason(for: spellings(c.path, ctx), except: c.nested.flatMap { spellings($0, ctx) })
+    }
+
+    /// A resolved path as a command line may give it: through a project folder that is a link, or without
+    /// the `/private` in front of `/tmp` and `/var`.
+    static func spellings(_ path: String, _ ctx: ScanContext) -> [String] {
+        var out = [path]
+        for folder in ctx.projectFolders.map(WalkCache.normalize) {
+            let real = FS.resolvedOrSelf(folder)
+            if real != folder, WalkCache.within(path, real) { out.append(folder + path.dropFirst(real.count)) }
+        }
+        for p in ["/private/tmp/", "/private/var/"] where path.hasPrefix(p) { out.append(String(path.dropFirst("/private".count))) }
+        return out
+    }
+
+    private static var archiveReason: String { L("Holds an Xcode archive or an exported app") }
+
+    /// An archive (needed to read crash logs), a disk image or a package someone put with the build data,
+    /// at most `levels` folders down. Not looked for in dependencies, whose test files include some.
+    private static func holdsArchive(_ path: String, levels: Int) -> Bool {
+        if path.hasSuffix("/SourcePackages") { return false }
+        var queue = [(path: path, left: levels)]
         while let (dir, left) = queue.popLast() {
             for name in ScanUtil.list(dir) {
                 let ext = (name as NSString).pathExtension.lowercased()
-                if ext == "xcarchive" || ext == "ipa" { return true }
-                if left > 0, ext.isEmpty || ext == "noindex", FS.isDirectory(dir + "/" + name) { queue.append((dir + "/" + name, left - 1)) }
+                if ["xcarchive", "ipa", "dmg", "pkg"].contains(ext) { return true }
+                if name == "SourcePackages" || ["app", "framework", "xcframework", "bundle", "xctest", "appex", "dsym", "xcresult"].contains(ext) { continue }
+                if left > 0, FS.isDirectory(dir + "/" + name) { queue.append((dir + "/" + name, left - 1)) }
             }
         }
         return false
+    }
+
+    /// `Logs/Test` holds a result bundle per test run.
+    private static func holdsResults(_ path: String) -> Bool {
+        path.hasSuffix(".xcresult") || (FS.isDirectory(path) && ScanUtil.list(path).contains { $0.hasSuffix(".xcresult") })
     }
 }
 

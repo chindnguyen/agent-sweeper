@@ -124,11 +124,11 @@ struct CLI {
     }
 
     /// What the scanners need, from Settings. Built where it is used: finding the repos runs git.
-    func scanContext() -> @Sendable () -> ScanContext {
+    func scanContext(_ cats: [Category]) -> @Sendable () -> ScanContext {
         let folders = projectFolders.filter(FS.isDirectory)
         let files = settings.userFileOptions
         let idle = settings.worktreeIdleDays, merged = settings.worktreeMergedIdleDays, stale = settings.staleDays
-        let listsWorktrees = settings.enabledCategories.contains(.worktrees)
+        let listsWorktrees = cats.contains(.worktrees)
         return { [environment, runner, runningApps, inUse] in
             var ctx = ScanContext(home: environment.home, projectFolders: folders, idleDays: idle, staleDays: stale,
                                   runner: runner, runningApps: runningApps, files: files)
@@ -166,7 +166,7 @@ struct CLI {
         engine.sizeQoS = .utility
         engine.walks = walkCache
         progress(o.sizes ? "Scanning and measuring folders. The first time can take a few minutes…" : "Scanning…")
-        var result = CLIScanner.collect(scanContext(), engine: engine, deadline: deadline)
+        var result = CLIScanner.collect(scanContext(cats), engine: engine, deadline: deadline)
         images.stop()
         addFolderProblems(&result, cats)
         let output = CLIScanOutput(result, categories: cats, all: o.all, now: Date(), devBuild: environment.isDev)

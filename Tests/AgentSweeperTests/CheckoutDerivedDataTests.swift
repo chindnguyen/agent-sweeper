@@ -91,7 +91,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         try age(dd, days: 40)
         let c = context()
         let one = try item(await found(c), "app/build/dd")
-        XCTAssertEqual(one.action, .delete(["Build", "Logs", "SourcePackages", "ModuleCache.noindex", "info.plist"].map { dd + "/" + $0 }))
+        XCTAssertEqual(one.action, .delete(["Logs", "SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }))
         let out = run([one], c)
         XCTAssertEqual(out.first?.result, .done, out.first?.reason ?? "")
         XCTAssertFalse(FS.exists(dd + "/Build"))
@@ -102,12 +102,66 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertTrue(after.isEmpty)
     }
 
-    func testArchiveAmongTheProductsKeepsIt() async throws {
+    func testArchivesKeepIt() async throws {
+        for (n, place) in ["Build/Products/App.xcarchive/Info.plist", "Build/Archives/1.2.2/App.xcarchive/Info.plist", "Logs/App.ipa"].enumerated() {
+            let dd = try derived(repo, "build/dd\(n)", days: 40)
+            try env.write(dd + "/" + place)
+            try age(dd, days: 40)
+        }
+        let deep = try derived(repo, "build/deep", days: 40)
+        try env.write(deep + "/Build/a/b/c/d/e/f/App.xcarchive/Info.plist")
+        try derived(repo, "build/package", days: 40)
+        try env.write(repo + "/build/package/SourcePackages/checkouts/kit/Tests/fixture.dmg")
+        try age(repo + "/build", days: 40)
+        let c = context()
+        let items = await found(c)
+        for n in 0..<3 {
+            XCTAssertEqual(try item(items, "app/build/dd\(n)").reason, "Holds an Xcode archive or an exported app", "\(n)")
+        }
+        XCTAssertEqual(try item(items, "app/build/package").safety, .safe, "a dependency's test file")
+        // Too deep for the scan; the check before deleting looks everywhere.
+        XCTAssertEqual(run([try item(items, "app/build/deep")], c).first?.result, .skipped)
+        XCTAssertTrue(FS.exists(deep + "/Build"))
+    }
+
+    func testTestResultsStay() async throws {
         let dd = try derived(repo, "build/dd", days: 40)
-        try env.write(dd + "/Build/Products/App.xcarchive/Info.plist")
+        try env.write(dd + "/Logs/Test/Run.xcresult/Info.plist")
         try age(dd, days: 40)
-        let items = await found(context())
-        XCTAssertEqual(try item(items, "app/build/dd").safety, .keep)
+        let c = context()
+        let one = try item(await found(c), "app/build/dd")
+        XCTAssertEqual(one.action, .delete(["Logs/Build", "SourcePackages", "ModuleCache.noindex", "Build", "info.plist"].map { dd + "/" + $0 }))
+        XCTAssertEqual(run([one], c).first?.result, .done)
+        XCTAssertTrue(FS.exists(dd + "/Logs/Test/Run.xcresult/Info.plist"))
+        XCTAssertFalse(FS.exists(dd + "/Build"))
+    }
+
+    /// Agents' usual place, inside the main checkout: each counts for itself.
+    func testWorktreeInsideTheMainCheckout() async throws {
+        let inner = repo + "/.claude/worktrees/x"
+        try GitFixture(env: env).git(repo, "worktree", "add", "-q", "-b", "x", inner)
+        try env.write(inner + "/new.txt")
+        try derived(inner, "build/dd", days: 40)
+        try derived(repo, "build/dd", days: 40)
+        try derived(repo, "build/from-x", days: 40, workspace: inner + "/App.xcodeproj")
+        let pid = try env.sleeper(in: inner)
+        defer { kill(pid, SIGKILL) }
+        let items = await found(context(ProcessInUseChecker()))
+        XCTAssertEqual(Set(items.map(\.title)), ["x/build/dd", "app/build/dd"], "a build of x is not one of the main checkout")
+        XCTAssertEqual(try item(items, "x/build/dd").safety, .keep)
+        XCTAssertEqual(try item(items, "app/build/dd").safety, .safe)
+    }
+
+    /// One read of the worktrees for both categories, with the same outcome.
+    func testScanOfBothCategories() async throws {
+        try derived(wt, "build/dd", days: 40)
+        var c = context()
+        c.idleDays = 0
+        var items = await ScanEngine(categories: [.worktrees, .build]).scanAll(c)
+        XCTAssertEqual(items.map(\.category), [.worktrees])
+        try keepWorktree()
+        items = await ScanEngine(categories: [.worktrees, .build]).scanAll(c)
+        XCTAssertEqual(Set(items.map(\.category)), [.worktrees, .build])
     }
 
     func testCheckoutInUseIsKept() async throws {
@@ -138,7 +192,7 @@ final class CheckoutDerivedDataTests: ScannerTestCase {
         XCTAssertTrue(items.isEmpty)
         c.listsWorktrees = false
         items = await found(c)
-        XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe, "Git worktrees is off")
+        XCTAssertEqual(try item(items, "feature/build/dd").safety, .safe, "worktrees are not listed")
         c.listsWorktrees = true
         try keepWorktree()
         items = await found(c)

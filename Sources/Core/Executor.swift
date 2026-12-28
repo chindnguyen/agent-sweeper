@@ -362,6 +362,8 @@ final class Executor {
         if current.action?.kind != scanned.action?.kind || !current.safety.isSelectable {
             return L("State changed since the scan: \(current.reason)")
         }
+        // Build data in a checkout stands next to the user's files: never act on an old list of what to delete.
+        if scanned.category == .build, current.action?.paths != scanned.action?.paths { return L("Modified since the scan") }
         if trigger != .manual, current.safety != .safe {
             return L("No longer safe")
         }

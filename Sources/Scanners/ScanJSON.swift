@@ -164,6 +164,7 @@ enum ScanJSON {
                               staleDays: opts.staleDays ?? s.staleDays,
                               files: fileOptions())
         ctx.mergedIdleDays = min(ctx.idleDays, s.mergedIdleDays)
+        ctx.listsWorktrees = opts.categories.contains(.worktrees)
         var engine = ScanEngine(categories: opts.categories)
         if let file = opts.walkCache { engine.walks = WalkCache(fileURL: URL(fileURLWithPath: file)) }
         var output = scan(ctx, engine: engine, sizes: opts.sizes,

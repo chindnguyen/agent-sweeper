@@ -348,14 +348,16 @@ struct WorktreeInspector {
         return inspect(repo: repo, raw: raws[n], main: mainRef(repo: repo), now: now, nested: Self.nestedNames(raws)[n])
     }
 
-    func scan(repos: [String]) -> [WorktreeInfo] {
+    /// `only`: resolved paths of the worktrees to look at; nil = all.
+    func scan(repos: [String], only: Set<String>? = nil) -> [WorktreeInfo] {
         let now = Date().timeIntervalSince1970
         let perRepo = Parallel.map(repos) { repo -> [(repo: String, raw: RawWT, main: String, facts: RepoFacts, nested: String?)] in
             let raws = listWorktrees(repo: repo)
             guard !raws.isEmpty else { return [] }
             let main = mainRef(repo: repo)
             let facts = repoFacts(repo: repo, main: main, heads: raws.map(\.head))
-            return zip(raws, Self.nestedNames(raws)).map { (repo, $0, main, facts, $1) }
+            return zip(raws, Self.nestedNames(raws)).filter { raw, _ in only?.contains(FS.resolvedOrSelf(raw.path)) ?? true }
+                .map { (repo, $0, main, facts, $1) }
         }
         let jobs = perRepo.flatMap { $0 }
         return Parallel.map(jobs) { j in inspect(repo: j.repo, raw: j.raw, main: j.main, now: now, facts: j.facts, nested: j.nested) }
