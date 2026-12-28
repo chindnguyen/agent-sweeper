@@ -157,7 +157,7 @@ struct RunningOverview: Equatable {
         } else if n > 1 {
             title = L("\(p.title) · \(String(n)) left running")
         } else {
-            title = p.title
+            title = p.configName ?? p.title
         }
         let reason = first.reason.components(separatedBy: " · ").first ?? first.reason
         let detail = [place, n == 1 ? reason : ""].filter { !$0.isEmpty }.joined(separator: " · ")

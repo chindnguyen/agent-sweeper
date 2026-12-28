@@ -318,6 +318,9 @@ enum MCPSources {
         let words = MCPCommand.words(command)
         guard !words.isEmpty else { return [] }
         var found = declarations.filter { MCPCommand.matches($0.words, words) }
+        // An entry with this very command beats one of another name that only fits through a `${VAR}`.
+        let exact = Set(found.filter { $0.words == words }.map(\.source.name))
+        if !exact.isEmpty { found.removeAll { !exact.contains($0.source.name) } }
         if found.isEmpty {
             let near = declarations.filter { MCPCommand.nearlyMatches($0.words, words) }
             if Set(near.map(\.source.name)).count == 1 { found = near }
