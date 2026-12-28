@@ -77,23 +77,25 @@ final class UILogicTests: XCTestCase {
 
     // MARK: Grouping
 
-    func testRepoGroupingFiltersRowsAndKeepsKeptGroupsAsCollapsedContext() {
+    func testRepoGroupingFiltersRowsAndDropsGroupsWithNoMatch() {
         let scan = CategoryScan(category: .simulators, items: [
             item("s1", .review, category: .simulators, repo: "/r/demo-app"),
             item("s2", .keep, category: .simulators, repo: "/r/demo-app"),
             item("k1", .keep, category: .simulators),
             item("k2", .keep, category: .simulators),
         ], noRepoTitle: "No repo")
-        let groups = CategoryGrouping.groups(for: scan, filter: .review, groupBy: .repo, home: home)
+        let review = CategoryGrouping.groups(for: scan, filter: .review, groupBy: .repo, home: home)
+        XCTAssertEqual(review.map(\.title), ["demo-app"], "an all-kept group is not under To review")
+        XCTAssertEqual(review[0].rows.map(\.id), ["s1"], "rows follow the filter")
+        XCTAssertEqual(review[0].allItems.count, 2)
+        XCTAssertEqual(CategoryGrouping.groups(for: scan, filter: .safe, groupBy: .repo, home: home), [])
+        let kept = CategoryGrouping.groups(for: scan, filter: .keep, groupBy: .repo, home: home)
+        XCTAssertEqual(kept.map { $0.rows.map(\.id) }, [["s2"], ["k1", "k2"]])
+
+        let groups = CategoryGrouping.groups(for: scan, filter: .all, groupBy: .repo, home: home)
         XCTAssertEqual(groups.map(\.title), ["demo-app", "No repo"])
-        XCTAssertEqual(groups[0].rows.map(\.id), ["s1"], "rows follow the filter")
-        XCTAssertEqual(groups[0].allItems.count, 2)
-        XCTAssertFalse(groups[0].isContext)
-        XCTAssertTrue(groups[1].isContext, "an all-kept group stays visible as context")
-        XCTAssertFalse(groups[1].hasSelectable)
         let state = PageState(category: .simulators, items: scan.items)
         XCTAssertFalse(state.isCollapsed(groups[0], at: 0), "the first three groups start open")
-        XCTAssertTrue(state.isCollapsed(groups[1], at: 1), "a kept-only context group starts collapsed")
         XCTAssertTrue(state.isCollapsed(groups[0], at: PageState.openByDefault), "later groups start collapsed")
         var seeded = state
         XCTAssertTrue(seeded.seedDefaults(groups))
@@ -125,8 +127,7 @@ final class UILogicTests: XCTestCase {
         XCTAssertEqual(amount, "1 simulator · " + Fmt.groupBytes(3_000_000_000))
         let line = CategoryCopy.filteredOutLine(review[0])
         XCTAssertEqual(line, "Not shown here: 2 kept · " + Fmt.groupBytes(10_000_000_000))
-        XCTAssertTrue(review[1].isContext)
-        XCTAssertNil(CategoryCopy.filteredOutLine(review[1]), "a context group shows every row")
+        XCTAssertEqual(review.count, 1, "the all-kept group is hidden")
 
         let all = CategoryGrouping.groups(for: scan, filter: .all, groupBy: .repo, home: home)
         XCTAssertEqual(CategoryCopy.groupAmount(.simulators, all[0]), "3 simulators · " + Fmt.groupBytes(13_000_000_000))
@@ -141,6 +142,24 @@ final class UILogicTests: XCTestCase {
         let safe = CategoryGrouping.groups(for: scan, filter: .safe, groupBy: .folder, home: home)
         XCTAssertEqual(CategoryCopy.groupAmount(.caches, safe[0]), Fmt.groupBytes(2_000_000))
         XCTAssertEqual(CategoryCopy.filteredOutLine(safe[0]), "Not shown here: 1 to review · " + Fmt.groupBytes(5_000_000))
+    }
+
+    /// A page with only kept items shows nothing under Safe and To review, however it is grouped.
+    func testKeptOnlyPageIsEmptyUnderSafeAndToReview() {
+        let scan = CategoryScan(category: .worktrees, items: [
+            item("k1", .keep, category: .worktrees, repo: "/r/demo-app"),
+            item("k2", .keep, category: .worktrees, repo: "/r/web-app"),
+        ])
+        for groupBy in GroupBy.allCases {
+            for filter in [ItemFilter.safe, .review] {
+                XCTAssertEqual(CategoryGrouping.groups(for: scan, filter: filter, groupBy: groupBy, home: home), [],
+                               "\(filter) by \(groupBy)")
+            }
+            for filter in [ItemFilter.keep, .all] {
+                XCTAssertEqual(CategoryGrouping.groups(for: scan, filter: filter, groupBy: groupBy, home: home).flatMap(\.rows).count, 2)
+            }
+        }
+        XCTAssertEqual(ItemFilter.defaultFor(scan.items), .keep, "the page opens on what it has")
     }
 
     func testKeepFilterDropsGroupsWithoutKeptItems() {
@@ -183,7 +202,7 @@ final class UILogicTests: XCTestCase {
 
     func testGroupBadge() {
         func g(_ items: [CleanItem]) -> DisplayGroup {
-            DisplayGroup(id: "g", kind: .folder, title: "g", repo: nil, subtitle: nil, rows: items, allItems: items, isContext: false)
+            DisplayGroup(id: "g", kind: .folder, title: "g", repo: nil, subtitle: nil, rows: items, allItems: items)
         }
         XCTAssertEqual(g([item("a", .safe), item("b", .review)]).badge.text, "1 safe")
         XCTAssertEqual(g([item("a", .review), item("b", .keep)]).badge.text, "1 to review")
@@ -219,7 +238,7 @@ final class UILogicTests: XCTestCase {
 
     func testGroupCheckboxSelectsOnlySelectableRows() {
         let rows = [item("a", .safe), item("b", .review), item("k", .keep)]
-        let g = DisplayGroup(id: "g", kind: .folder, title: "g", repo: nil, subtitle: nil, rows: rows, allItems: rows, isContext: false)
+        let g = DisplayGroup(id: "g", kind: .folder, title: "g", repo: nil, subtitle: nil, rows: rows, allItems: rows)
         var s = Selection()
         XCTAssertEqual(s.state(of: g), .off)
         s.toggle(group: g)
@@ -235,7 +254,7 @@ final class UILogicTests: XCTestCase {
 
     func testAllKeptGroupCheckboxDoesNothing() {
         let rows = [item("k1", .keep), item("k2", .keep)]
-        let g = DisplayGroup(id: "g", kind: .noRepo, title: "g", repo: nil, subtitle: nil, rows: rows, allItems: rows, isContext: true)
+        let g = DisplayGroup(id: "g", kind: .noRepo, title: "g", repo: nil, subtitle: nil, rows: rows, allItems: rows)
         var s = Selection()
         s.toggle(group: g)
         XCTAssertTrue(s.isEmpty)

@@ -146,14 +146,11 @@ struct DisplayGroup: Identifiable, Equatable {
     var rows: [CleanItem]
     /// Every item of the group (for totals and the badge).
     var allItems: [CleanItem]
-    /// True when nothing in the group matches the filter and it is shown only as context
-    /// (kept groups under the Safe/To review filters).
-    var isContext: Bool
 
     var totalBytes: Int64 { allItems.reduce(0) { $0 + ($1.bytes ?? 0) } }
     /// Size of the rows shown under the current filter: what the header's amount reports.
     var shownBytes: Int64 { rows.reduce(0) { $0 + ($1.bytes ?? 0) } }
-    /// Items of the group the current filter hides (none for a context group, which shows them all).
+    /// Items of the group the current filter hides.
     var filteredOut: [CleanItem] {
         let shown = Set(rows.map(\.id))
         return allItems.filter { !shown.contains($0.id) }
@@ -184,39 +181,28 @@ struct DisplayGroup: Identifiable, Equatable {
 enum CategoryGrouping {
     /// Builds the group cards for a page.
     ///
-    /// - Rows are the items matching `filter`; groups with no matching row are dropped, except that
-    ///   under Safe / To review, groups made only of kept items stay at the end as context, starting collapsed
-    ///   (as in the design: "No repo · 22 kept", "Cursor is open").
+    /// - Rows are the items matching `filter`; groups with no matching row are dropped.
     static func groups(for scan: CategoryScan, filter: ItemFilter, groupBy: GroupBy, home: String) -> [DisplayGroup] {
-        let buckets = bucket(scan, groupBy: groupBy, home: home)
-        var main: [DisplayGroup] = []
-        var context: [DisplayGroup] = []
-        for var g in buckets {
+        bucket(scan, groupBy: groupBy, home: home).compactMap { group in
+            var g = group
             g.rows = g.allItems.filter(filter.matches)
-            if !g.rows.isEmpty {
-                main.append(g)
-            } else if (filter == .safe || filter == .review), g.allItems.allSatisfy({ $0.safety == .keep }) {
-                g.rows = g.allItems
-                g.isContext = true
-                context.append(g)
-            }
+            return g.rows.isEmpty ? nil : g
         }
-        return main + context
     }
 
     private static func bucket(_ scan: CategoryScan, groupBy: GroupBy, home: String) -> [DisplayGroup] {
         switch groupBy {
         case .none:
             return scan.items.isEmpty ? [] : [DisplayGroup(id: "all", kind: .flat, title: scan.category.title, repo: nil,
-                                                           subtitle: nil, rows: [], allItems: scan.items, isContext: false)]
+                                                           subtitle: nil, rows: [], allItems: scan.items)]
         case .repo:
             return ItemGroup.byRepo(scan.items, repos: scan.repos).map { g in
                 if let repo = g.repo {
                     return DisplayGroup(id: g.id, kind: .repo, title: repo.name, repo: repo,
-                                        subtitle: scan.groupNotes[repo.path], rows: [], allItems: g.items, isContext: false)
+                                        subtitle: scan.groupNotes[repo.path], rows: [], allItems: g.items)
                 }
                 return DisplayGroup(id: g.id, kind: .noRepo, title: scan.noRepoTitle ?? g.title, repo: nil,
-                                    subtitle: scan.noRepoSubtitle, rows: [], allItems: g.items, isContext: false)
+                                    subtitle: scan.noRepoSubtitle, rows: [], allItems: g.items)
             }
         case .folder:
             var order: [String] = []
@@ -230,7 +216,7 @@ enum CategoryGrouping {
             return order.map { id in
                 let h = hints[id]!
                 return DisplayGroup(id: "folder:" + id, kind: .folder, title: h.title, repo: nil, subtitle: h.subtitle,
-                                    rows: [], allItems: items[id]!, isContext: false)
+                                    rows: [], allItems: items[id]!)
             }
         }
     }

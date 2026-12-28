@@ -65,7 +65,7 @@ final class RunningPageTests: XCTestCase {
 
     // MARK: Groups
 
-    func testSessionGroupsPutTheSessionFirstAndKeptOnlyGroupsLastAsContext() {
+    func testSessionGroupsPutTheSessionFirstAndFollowTheFilter() {
         let items = state.items(on: .sessions)
         let all = RunningGrouping.groups(items, page: .sessions, filter: .all, groupBy: .session, home: SampleScanProvider.sampleHome)
         XCTAssertEqual(all.count, 4)
@@ -73,19 +73,16 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(first.rows.first?.process?.group, .session)
         XCTAssertEqual(first.rows.last?.title, "less")
         XCTAssertEqual(first.title, "demo-app")
-        XCTAssertFalse(all.contains { $0.isContext })
 
         let review = RunningGrouping.groups(items, page: .sessions, filter: .review, groupBy: .session, home: SampleScanProvider.sampleHome)
-        XCTAssertEqual(review.count, 4)
-        XCTAssertEqual(review.last?.isContext, true, "the kept session stays as context")
-        XCTAssertTrue(review.last?.rows.allSatisfy { $0.safety == .keep } ?? false)
-        XCTAssertTrue(review.dropLast().allSatisfy { !$0.isContext })
+        XCTAssertEqual(review.count, 3, "the kept session is not under To review")
+        XCTAssertTrue(review.allSatisfy { $0.rows.allSatisfy { $0.safety == .review } })
         let keptOnly = items.filter { $0.safety == .keep }
         XCTAssertEqual(RunningGrouping.groups(keptOnly, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome), [],
                        "nothing safe: no kept groups shown as if they were")
 
         let safe = RunningGrouping.groups(items, page: .sessions, filter: .safe, groupBy: .session, home: SampleScanProvider.sampleHome)
-        XCTAssertEqual(safe, [], "no session is safe: kept ones are not shown as context on their own")
+        XCTAssertEqual(safe, [], "no session is safe")
     }
 
     func testRowsWithoutAListedSessionGoUnderTheirAgentOrTheOrphanGroup() {
@@ -323,7 +320,7 @@ final class RunningPageTests: XCTestCase {
         XCTAssertEqual(RunningCopy.compact(2 * 3600 + 60), "2h")
         XCTAssertEqual(RunningCopy.compact(50 * 3600), "2d")
         let kept = sessions.first { $0.safety == .keep }!
-        let group = DisplayGroup(id: "s", kind: .flat, title: "demo-app", repo: nil, subtitle: nil, rows: [kept], allItems: [kept], isContext: false)
+        let group = DisplayGroup(id: "s", kind: .flat, title: "demo-app", repo: nil, subtitle: nil, rows: [kept], allItems: [kept])
         XCTAssertNotNil(RunningCopy.groupTime(group), "a kept session group shows its time")
         if case .activeRecently(let ago)? = kept.process?.reason {
             XCTAssertEqual(RunningCopy.groupTime(group), "active \(RunningCopy.compact(ago)) ago")

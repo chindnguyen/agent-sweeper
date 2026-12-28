@@ -28,7 +28,7 @@ struct PageState: Equatable {
     static let openByDefault = 3
 
     static func startsCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
-        g.kind != .flat && (g.isContext || index >= openByDefault)
+        g.kind != .flat && index >= openByDefault
     }
 
     init(category: Category, items: [CleanItem]) {
@@ -38,10 +38,10 @@ struct PageState: Equatable {
         sort = ColumnSort.defaultFor(category)
     }
 
-    /// The first `openByDefault` groups start open, the rest collapsed, and so do kept-only context
-    /// groups; the single group of "No grouping" always starts open (DESIGN §4). A group's start state is
-    /// fixed the first time it shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a
-    /// filter change) never opens or closes a group by itself; what the user opens or closes is kept.
+    /// The first `openByDefault` groups start open, the rest collapsed; the single group of
+    /// "No grouping" always starts open (DESIGN §4). A group's start state is fixed the first time it
+    /// shows (`seedDefaults`), so re-sorting (the Running pages' refresh, a filter change) never opens
+    /// or closes a group by itself; what the user opens or closes is kept.
     func isCollapsed(_ g: DisplayGroup, at index: Int) -> Bool {
         collapsed[g.id] ?? PageState.startsCollapsed(g, at: index)
     }
