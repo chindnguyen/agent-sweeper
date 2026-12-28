@@ -487,7 +487,7 @@ final class SettingsModel: ObservableObject {
         set { settings.screenshotsIncludeRecordings = newValue; changed(); onFileOptionsChanged(.screenshots) }
     }
 
-    /// "Automatically move to Trash" (SPEC §5.8, §9). Shown off in the dev build, like auto clean.
+    /// "Also move old screenshots to the Trash" in Settings › Automatic (SPEC §5.8, §9). Shown off in the dev build, like auto clean.
     var screenshotsAutoTrash: Bool { settings.screenshotsAutoTrash && !autoCleanLocked }
 
     /// Turning on asks first (SPEC §8). Turning off never asks.
@@ -506,9 +506,18 @@ final class SettingsModel: ObservableObject {
     var screenshotsAutoTrashHint: String? {
         if autoCleanLocked { return autoCleanLockReason }
         guard settings.screenshotsAutoTrash else { return nil }
-        if !isEnabled(.screenshots) { return L("Has no effect while screenshots are not scanned.") }
-        if !settings.autoCleanEnabled { return L("Automatic cleaning is off: nothing moves until you turn it on in Settings › Automatic.") }
+        if !isEnabled(.screenshots) { return L("Has no effect: screenshots are not scanned. Turn that on in Settings › Your files.") }
+        if !settings.autoCleanEnabled { return L("Has no effect while automatic cleaning is off. Turn on the switch above.") }
         return nil
+    }
+
+    /// The read-only line in Settings › Your files: whether the switch is on, and why it does nothing if so.
+    var screenshotsAutoTrashStatus: String {
+        if autoCleanLocked { return autoCleanLockReason }
+        guard settings.screenshotsAutoTrash else { return L("Off · old screenshots wait for you") }
+        if !isEnabled(.screenshots) { return L("On, but screenshots are not scanned: nothing moves") }
+        if !settings.autoCleanEnabled { return L("On, but automatic cleaning is off: nothing moves") }
+        return L("On · safe screenshots only, when automatic cleaning runs")
     }
 
     /// An option of an enabled file category changed: rescan it.

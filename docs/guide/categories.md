@@ -75,7 +75,7 @@ Off until you turn them on. macOS asks for access the first time.
 - **Safe** if you never opened them again, **To review** if you did.
 - Tagged or renamed screenshots are **Kept**.
 - Screenshots synced by iCloud, for example with Desktop & Documents Folders on, are **To review**, because the Trash removes them on every device.
-- Moved to the Trash automatically only if you turn on **Move to Trash automatically**.
+- Moved to the Trash automatically only if you turn on **Also move old screenshots to the Trash** in **Settings › Automatic**. See [Automatic cleaning](./automatic-cleaning).
 
 ## Not covered
 
