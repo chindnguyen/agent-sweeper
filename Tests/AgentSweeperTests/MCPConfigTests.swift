@@ -164,6 +164,21 @@ final class MCPConfigTests: XCTestCase {
         for name in ["", "-x", "a b", "docs\n", "a;b", "$(x)"] { XCTAssertFalse(MCPOrigin.isPlainName(name), name) }
     }
 
+    func testARowIsNamedAfterItsConfigEntryOnlyWhenThereIsOneName() throws {
+        func title(_ change: (inout RunningItem) -> Void) throws -> String {
+            var s = state(snapshot(desktop: 1), config: nil)
+            let i = try XCTUnwrap(s.items.firstIndex { $0.title == "docs-tool" })
+            change(&s.items[i].process!)
+            return s.items(on: .mcp)[try XCTUnwrap(s.items(on: .mcp).firstIndex { $0.process?.title == "docs-tool" })].title
+        }
+        let a = MCPSource(name: "a", scope: .user, path: "/a.json"), b = MCPSource(name: "b", scope: .desktop, path: "/b.json")
+        XCTAssertEqual(try title { $0.mcpSources = [a, MCPSource(name: "a", scope: .desktop, path: "/b.json")] }, "a")
+        XCTAssertEqual(try title { $0.mcpSources = [a, b] }, "docs-tool")
+        XCTAssertEqual(try title { $0.mcpSources = [a]; $0.someUndeclared = true }, "docs-tool")
+        XCTAssertEqual(try title { $0.mcpSources = [] }, "docs-tool")
+        XCTAssertEqual(try title { $0.mcpSources = nil }, "docs-tool")
+    }
+
     func testTheSummaryNamesTheServerWithMostCopies() throws {
         let rows = state(snapshot(desktop: 3), config: nil).items(on: .mcp).filter { $0.safety == .keep }
         var many = try XCTUnwrap(rows.first { $0.title == "docs-tool" }), large = try XCTUnwrap(rows.first { $0.title == "sample-mcp" })
@@ -233,22 +248,22 @@ final class MCPConfigTests: XCTestCase {
         let s = state(snapshot(desktop: 5), config: r)
         XCTAssertEqual(s.items.filter { $0.process?.group == .mcpServer }.count, 11, "one item per process underneath")
         let rows = s.items(on: .mcp)
-        XCTAssertEqual(rows.map(\.title).sorted(), ["docs-mcp-orphan", "docs-tool", "sample-mcp"])
+        XCTAssertEqual(rows.map(\.title).sorted(), ["docs", "docs-mcp-orphan", "sample server"])
 
-        let docs = try XCTUnwrap(rows.first { $0.title == "docs-tool" })
+        let docs = try XCTUnwrap(rows.first { $0.title == "docs" })
         XCTAssertEqual(docs.bytes, 500 * mb)
         XCTAssertEqual(docs.process?.processCount, 5)
         XCTAssertEqual(docs.safety, .keep)
         XCTAssertNil(docs.action)
         XCTAssertFalse(docs.isSelectable)
-        XCTAssertEqual(RunningCopy.detail(docs), "Used by 5 live sessions · in 3 folders: demo-app, w1, w3")
+        XCTAssertEqual(RunningCopy.detail(docs), "docs-tool · Used by 5 live sessions · in 3 folders: demo-app, w1, w3")
         let origin = try XCTUnwrap(MCPOrigin.of(try XCTUnwrap(docs.process), home: home))
         XCTAssertEqual(origin.text, "Declared as “docs” in ~/.claude.json (every project), claude_desktop_config.json (Claude Desktop).")
         XCTAssertEqual(origin.advice, "Not using it? Remove it from each of them. Copies already running stay until you quit and reopen Claude. That interrupts tasks in progress.")
         XCTAssertEqual(origin.paths, [r.claudePath, r.desktopPath])
         XCTAssertEqual(origin.command, "claude mcp remove docs --scope user")
 
-        let sample = try XCTUnwrap(rows.first { $0.title == "sample-mcp" }?.process)
+        let sample = try XCTUnwrap(rows.first { $0.title == "sample server" }?.process)
         let other = try XCTUnwrap(MCPOrigin.of(sample, home: home))
         XCTAssertTrue(other.advice.hasPrefix("Not using it? Remove it there."))
         XCTAssertNil(other.command, "a name with a space is never put in a command")

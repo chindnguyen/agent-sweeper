@@ -135,7 +135,14 @@ struct RunningState: Equatable {
     /// (per repo when grouped by repo).
     func items(on page: RunningPage, groupBy: RunningGroupBy = .session) -> [CleanItem] {
         let rows = items.filter(page.contains)
-        return page == .mcp ? MCPCopies.merged(rows, byRepo: groupBy == .repo) : rows
+        guard page == .mcp else { return rows }
+        // People know a server by the name they gave it in the config; the process goes on the second line.
+        return MCPCopies.merged(rows, byRepo: groupBy == .repo).map { row in
+            guard let name = row.process?.configName else { return row }
+            var row = row
+            row.title = name
+            return row
+        }
     }
 
     /// RAM held by `safe` and `review` rows: the sidebar figure (sessions already hold their children).
@@ -474,6 +481,8 @@ enum RunningCopy {
     static func detail(_ item: CleanItem) -> String {
         var parts = [item.reason]
         if let p = item.process {
+            // Named after its config entry: the process comes first here.
+            if p.group == .mcpServer, item.title != p.title { parts.insert(p.title, at: 0) }
             if let place = p.sessionPlace, p.group == .mcpServer { parts.append(L("session in \(place)")) }
             if let places = p.sessionPlaces, !places.isEmpty {
                 let list = places.prefix(3).joined(separator: ", ") + (places.count > 3 ? ", …" : "")

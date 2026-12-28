@@ -28,7 +28,7 @@ An MCP server a session started says which session uses it (its folder), and is 
 
 ### Where an MCP server comes from
 
-A server declared for every project is started by each Claude Code session, whether the session uses it or not, so many open sessions mean many copies. For servers of Claude Code and Claude Desktop, the row says which config declares it:
+A server declared for every project is started by each Claude Code session, whether the session uses it or not, so many open sessions mean many copies. For servers of Claude Code and Claude Desktop, the row carries the name you gave the server in the config, with the process name below it, and says which config declares it. When the copies match no config or several names, the row keeps the process name.
 
 | Config | What it covers | How to remove a server |
 |---|---|---|

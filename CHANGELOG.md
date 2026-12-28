@@ -8,7 +8,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 
-- MCP servers: servers of Claude Code and Claude Desktop say which config file declares them (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop them from starting: remove them there, then quit and reopen the app or restart the sessions. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
+- MCP servers: servers of Claude Code and Claude Desktop say which config file declares them (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop them from starting: remove them there, then quit and reopen the app or restart the sessions. The row is titled with the server's name in the config, with the process name below it. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
 
 ### Changed
 

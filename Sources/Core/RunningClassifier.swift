@@ -172,6 +172,13 @@ struct RunningItem: Hashable, Codable, Identifiable {
     /// Such a row: some of its copies match no config entry.
     var someUndeclared: Bool? = nil
 
+    /// MCP servers: the name its config gives it, when every copy comes from entries of that one name.
+    var configName: String? {
+        guard group == .mcpServer, someUndeclared != true else { return nil }
+        let names = Set((mcpSources ?? []).map(\.name))
+        return names.count == 1 ? names.first.flatMap { $0.isEmpty ? nil : $0 } : nil
+    }
+
     var isSelectable: Bool { safety.isSelectable && canStop }
 
     static func id(_ identity: ProcessIdentity) -> String {
