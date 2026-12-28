@@ -69,13 +69,15 @@ extension WorktreeInspector {
 
     private static func localFiles(inFolder top: String, of wt: String, repo: String, limit: Int) -> [String] {
         var out: [String] = []
-        // Build output waits, with its own limit: it must never use up the look at everything else. In it, only
-        // what is meant to be shipped counts. Nearest first: an archive lies near the top of a build folder.
-        var queue = [top], output: [String] = []
-        var seen = 0, seenOutput = 0
-        while let rel = queue.first ?? output.first {
+        // Build output waits, each build folder with its own limit: it must never use up the look at anything
+        // else. In it, only what is meant to be shipped counts. Nearest first: an archive lies near the top.
+        var queue = [top], output: [(rel: String, root: String)] = []
+        var seen = 0, seenOutput: [String: Int] = [:]
+        while !queue.isEmpty || !output.isEmpty {
             var built = queue.isEmpty
-            if built { output.removeFirst() } else { queue.removeFirst() }
+            let (rel, buildRoot) = built ? output.removeFirst() : (rel: queue[0], root: queue[0])
+            if built, seenOutput[buildRoot, default: 0] > limit * 10 { continue }
+            if !built { queue.removeFirst() }
             let path = wt + "/" + rel, name = (rel as NSString).lastPathComponent
             guard FS.isDirectory(path) else { continue }   // a link: what it points to stays
             if shippedExtensions.contains(ext(name)) { out.append(rel + "/"); continue }
@@ -89,8 +91,8 @@ extension WorktreeInspector {
                 let child = rel + "/" + n
                 // Too much to look at. Build output is what it is; anything else is named as a whole.
                 if built {
-                    seenOutput += 1
-                    if seenOutput > limit * 10 { output = []; break }
+                    seenOutput[buildRoot, default: 0] += 1
+                    if seenOutput[buildRoot, default: 0] > limit * 10 { break }
                 } else {
                     seen += 1
                     if seen > limit { return out.filter { !$0.hasPrefix(top + "/") } + [top + "/"] }
@@ -99,7 +101,7 @@ extension WorktreeInspector {
                 case .directory:
                     // Products and dependencies: their own files are never the user's.
                     if built, rebuiltFolderExtensions.contains(ext(n)) || ["node_modules", "SourcePackages", "checkouts"].contains(n) { continue }
-                    if built { output.append(child) } else { queue.append(child) }
+                    if built { output.append((child, buildRoot)) } else { queue.append(child) }
                 case .file:
                     if built ? shippedExtensions.contains(ext(n)) : isLocal(child, in: wt, repo: repo) { out.append(child) }
                 default: break
