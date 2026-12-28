@@ -795,6 +795,43 @@ final class CodexSessionTests: ScannerTestCase {
         let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
         XCTAssertEqual(one.safety, .keep)
         XCTAssertNil(one.action)
+        XCTAssertTrue(one.reason.contains(b), "names the file")
+    }
+
+    func testFilesCodexIgnoresChangeNothing() async throws {
+        let old = try rollout(a, cwd: env.home + "/gone", days: 60)
+        let day = env.home + "/.codex/sessions/2026/05/07"
+        try env.write(env.home + "/.codex/sessions/rollout-2025-04-20-\(b).json", "{}")   // the first Codex
+        try env.write(day + "/rollout-2026-05-07T17-24-22-\(b).jsonl", "")
+        try env.write(day + "/rollout-2026-05-07T17-24-23-\(c).jsonl", "{\"type\":\"session_me")
+        let one = try XCTUnwrap(codex(await scan(SessionScanner(), ctx())).first)
+        XCTAssertEqual(one.safety, .review)
+        XCTAssertEqual(one.action, .trash([old]))
+    }
+
+    func testASessionOpenInCodexIsKept() async throws {
+        struct Open: ProcessDetailsReading {
+            var pid: Int32, path: String
+            func executablePath(_ pid: Int32) -> String? { nil }
+            func startTime(_ pid: Int32) -> Date? { nil }
+            func workingDirectory(_ pid: Int32) -> String? { "/" }
+            func openFiles(_ pid: Int32) -> [String] { pid == self.pid ? [path] : [] }
+        }
+        let old = try rollout(a, cwd: env.home + "/gone", days: 60)
+        let runner = RecordingRunner()
+        runner.fake = { _ in ShellResult(out: "\(getpid()) 1 agent-sweeper\n99999 1 codex", err: "", code: 0) }
+        var c = ctx(runner: runner)
+        c.processDetails = Open(pid: 99999, path: FS.resolvedOrSelf(old))
+        let kept = try XCTUnwrap(codex(await scan(SessionScanner(), c)).first)
+        XCTAssertEqual(kept.safety, .keep)
+        XCTAssertNil(kept.action)
+
+        c.processDetails = Open(pid: 99999, path: "/other")
+        let free = try XCTUnwrap(codex(await scan(SessionScanner(), c)).first)
+        XCTAssertEqual(free.safety, .review)
+        c.processDetails = Open(pid: 99999, path: FS.resolvedOrSelf(old))
+        guard case .current(let now) = SessionScanner().recheck(free, c) else { return XCTFail() }
+        XCTAssertNil(now.action, "opened since the scan")
     }
 }
 

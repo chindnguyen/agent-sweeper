@@ -17903,28 +17903,6 @@
         }
       }
     },
-    "%@ sessions not used for %@+ days": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "%@ session không dùng %@+ ngày"
-          }
-        }
-      }
-    },
-    "Some Codex sessions could not be read": {
-      "extractionState": "manual",
-      "localizations": {
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Không đọc được một số session của Codex"
-          }
-        }
-      }
-    },
     "Older sessions": {
       "extractionState": "manual",
       "localizations": {
@@ -17954,6 +17932,39 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ đang cần nó; tải lại bằng playwright install"
+          }
+        }
+      }
+    },
+    "1 session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 session"
+          }
+        }
+      }
+    },
+    "%@ sessions": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ session"
+          }
+        }
+      }
+    },
+    "Could not read a Codex session": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không đọc được một session của Codex"
           }
         }
       }

@@ -22,8 +22,8 @@ enum CodexSessions {
     /// What the session folders hold.
     struct Found {
         var rollouts: [Rollout] = []
-        /// Something could not be read (a folder, a first line, a compressed session): what it needs is unknown.
-        var unreadable = false
+        /// The first thing that could not be read (a folder, a compressed session): what it needs is unknown.
+        var unreadable: String?
     }
 
     /// `$CODEX_HOME` when it points inside the scanned home, else `~/.codex`.
@@ -36,15 +36,28 @@ enum CodexSessions {
     }
 
     static func scan(_ ctx: ScanContext) -> [CleanItem] {
-        items(read(root(ctx)), ctx)
+        let found = items(read(root(ctx)), ctx)
+        return found.contains { $0.action != nil } ? keepOpen(found, ctx) : found
+    }
+
+    /// A session open in Codex keeps its file open, and only writes to it with the next message: moved to the
+    /// Trash meanwhile, everything that follows would go there.
+    static func keepOpen(_ items: [CleanItem], _ ctx: ScanContext) -> [CleanItem] {
+        let use = TempFolderUse(ctx, root: FS.resolvedOrSelf(root(ctx)))
+        return items.map { item in
+            guard let paths = item.action?.paths, let why = use.reason(for: paths.map(FS.resolvedOrSelf)) else { return item }
+            var kept = item
+            kept.safety = .keep; kept.reason = why; kept.action = nil; kept.tag = nil
+            return kept
+        }
     }
 
     static func recheck(_ item: CleanItem, _ ctx: ScanContext) -> RecheckResult {
         guard item.action?.paths.contains(where: FS.exists) == true else { return .gone }
-        guard let current = scan(ctx).first(where: { $0.id == item.id }) else {
+        guard let current = items(read(root(ctx)), ctx).first(where: { $0.id == item.id }) else {
             return .unverifiable(L("Modified since the scan"))
         }
-        return .current(current)
+        return .current(keepOpen([current], ctx)[0])
     }
 
     // MARK: Reading
@@ -53,14 +66,23 @@ enum CodexSessions {
         var found = Found()
         func visit(_ dir: String, depth: Int) {
             guard FS.presence(dir) != .gone, !FS.isSymlink(dir) else { return }
-            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { found.unreadable = true; return }
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else {
+                found.unreadable = found.unreadable ?? dir
+                return
+            }
             for name in names.sorted() {
                 let path = dir + "/" + name
                 if FS.isDirectory(path) {
                     if depth > 0 { visit(path, depth: depth - 1) }
                 } else if name.hasPrefix("rollout-"), FS.kind(path) == .file {
-                    guard let id = sessionID(name), let r = rollout(path, id: id) else { found.unreadable = true; continue }
-                    found.rollouts.append(r)
+                    // Anything else (the `.json` files of the first Codex) is no session Codex opens or builds on.
+                    guard name.hasSuffix(".jsonl") || name.hasSuffix(".jsonl.zst") else { continue }
+                    guard let id = sessionID(name) else { found.unreadable = found.unreadable ?? path; continue }
+                    switch cached(path, id: id) {
+                    case .session(let r): found.rollouts.append(r)
+                    case .damaged: continue
+                    case .unreadable: found.unreadable = found.unreadable ?? path
+                    }
                 }
             }
         }
@@ -76,25 +98,52 @@ enum CodexSessions {
         return UUID(uuidString: id) != nil ? id : nil
     }
 
+    enum Reading {
+        case session(Rollout)
+        /// Empty, or cut off in the first line: Codex skips it, so it needs nothing.
+        case damaged
+        case unreadable
+    }
+
+    /// Every item's re-check reads all sessions again: an unchanged file is read once.
+    private static let cacheLock = NSLock()
+    private static var cache: [String: (size: Int64, modified: Date, reading: Reading)] = [:]
+
+    private static func cached(_ path: String, id: String) -> Reading {
+        var st = stat()
+        guard lstat(path, &st) == 0, let modified = FS.mtime(path) else { return .unreadable }
+        let size = Int64(st.st_size)
+        cacheLock.lock()
+        let hit = cache[path]
+        cacheLock.unlock()
+        if let hit, hit.size == size, hit.modified == modified { return hit.reading }
+        let reading = rollout(path, id: id, modified: modified)
+        if case .unreadable = reading { return reading }
+        cacheLock.lock()
+        cache[path] = (size, modified, reading)
+        cacheLock.unlock()
+        return reading
+    }
+
     /// From the first line: `{"type":"session_meta","payload":{"id":…,"cwd":…}}`; the oldest versions wrote the
     /// payload alone, without a working folder.
-    static func rollout(_ path: String, id: String) -> Rollout? {
-        guard let modified = FS.mtime(path), let line = firstLine(path),
-              let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return nil }
+    static func rollout(_ path: String, id: String, modified: Date) -> Reading {
+        guard let line = firstLine(path) else { return .unreadable }
+        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return .damaged }
         let meta: [String: Any]
         if json["type"] as? String == "session_meta", let payload = json["payload"] as? [String: Any] {
             meta = payload
         } else if json["type"] == nil, json["id"] is String {
             meta = json
         } else {
-            return nil
+            return .unreadable   // a format this version does not know
         }
         var refs: Set<String> = []
         // Its own id too: after a revert the file is named after another one.
         for key in ["id", "session_id", "forked_from_id", "parent_thread_id", "history_base", "source"] { collectIDs(meta[key], into: &refs) }
         refs.remove(id)
         let cwd = (meta["cwd"] as? String).flatMap { $0.hasPrefix("/") ? $0 : nil }
-        return Rollout(path: path, id: id, modified: modified, refs: refs, cwd: cwd)
+        return .session(Rollout(path: path, id: id, modified: modified, refs: refs, cwd: cwd))
     }
 
     private static func collectIDs(_ value: Any?, into out: inout Set<String>) {
@@ -106,18 +155,21 @@ enum CodexSessions {
         }
     }
 
-    /// The first line, which holds the instructions of the session too, so it can be long. nil when longer than 8 MB.
+    /// The first line, which holds the instructions of the session too, so it can be long. nil when it cannot
+    /// be read or is longer than 8 MB.
     private static func firstLine(_ path: String) -> Data? {
         autoreleasepool {
             guard let h = FileHandle(forReadingAtPath: path) else { return nil }
             defer { try? h.close() }
             var data = Data()
             while data.count < 8 * 1024 * 1024 {
-                guard let chunk = try? h.read(upToCount: 64 * 1024), !chunk.isEmpty else { break }
+                let chunk: Data
+                do { chunk = try h.read(upToCount: 64 * 1024) ?? Data() } catch { return nil }
+                if chunk.isEmpty { return data }
                 if let end = chunk.firstIndex(of: UInt8(ascii: "\n")) { return data + chunk[chunk.startIndex..<end] }
                 data += chunk
             }
-            return data.count < 8 * 1024 * 1024 && !data.isEmpty ? data : nil
+            return nil
         }
     }
 
@@ -154,16 +206,17 @@ enum CodexSessions {
         }
     }
 
-    private static func item(cwd: String, _ rollouts: [Rollout], unreadable: Bool, _ ctx: ScanContext) -> CleanItem? {
+    private static func item(cwd: String, _ rollouts: [Rollout], unreadable: String?, _ ctx: ScanContext) -> CleanItem? {
         guard let first = rollouts.first else { return nil }
         let presence = cwd.isEmpty ? FS.Presence.unknown : FS.presence(cwd)
-        let unused = L("\(rollouts.count) sessions not used for \(ctx.staleDays)+ days")
+        let n = rollouts.count
+        let unused = L("Not used for \(ctx.staleDays)+ days") + " · " + (n == 1 ? L("1 session") : L("\(n) sessions"))
         var safety = Safety.review
         var reason = unused
         if cwd.isEmpty {
             safety = .keep; reason = L("No working folder recorded")
-        } else if unreadable {
-            safety = .keep; reason = L("Some Codex sessions could not be read")
+        } else if let unreadable {
+            safety = .keep; reason = L("Could not read a Codex session") + " · " + Fmt.abbreviate(unreadable, home: ctx.home)
         } else if presence == .unknown {
             safety = .keep; reason = L("Drive not connected")
         } else if presence == .gone {

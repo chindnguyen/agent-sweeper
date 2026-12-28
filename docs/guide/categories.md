@@ -71,7 +71,7 @@ Moved to the Trash:
 - Claude Code transcripts in `~/.claude/projects` whose working folders are all gone (**Safe**; **To review** if the folder has saved memory or some transcripts could not be checked), or unused for **30 days** (**To review**).
   - A session in Claude Desktop's list is never offered for cleaning, even when its worktree is gone: Claude Desktop makes a new worktree when you reopen it. Archive the session in Claude Desktop to be able to clean it: it is then **To review**, never Safe. Sessions that share a folder are kept until all of them are archived.
   - If Claude Desktop's list cannot be read, these folders are **To review** instead of Safe.
-- Codex sessions in `~/.codex` not used for **30 days**, one item per working folder (**To review**). Codex never removes them itself. Codex no longer lists a session that is in the Trash; put its file back to get it back. A session that a recent one was forked from, or started by, stays. If some sessions cannot be read, they are all **Kept**.
+- Codex sessions in `~/.codex` not used for **30 days**, one item per working folder (**To review**). Codex never removes them itself. Codex no longer lists a session that is in the Trash; put its file back to get it back. A session that a recent one was forked from, or started by, stays. A session open in Codex is **Kept**, and if one cannot be read they all are.
 - Cursor, VS Code and Windsurf workspace storage for folders that are gone, while the app is closed.
 
 Old Claude Code sessions in a folder you still use are not listed, and neither are Gemini CLI's: both tools delete their own after 30 days, unless you changed that setting. Claude Code leaves out the sessions of Claude Desktop, which you manage there.
