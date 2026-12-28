@@ -48,13 +48,21 @@ final class TestEnv {
                   deleteMergedBranches: Bool = false,
                   idleDays: Int = 0,
                   fileOps: FileOperating = SystemFileOps(),
-                  environment: AppEnvironment = .current) -> Executor {
+                  environment: AppEnvironment = .current,
+                  inUse: InUseChecking? = ProcessInUseChecker()) -> Executor {
         Executor(policy: ExecutorPolicy(home: home, projectFolders: projectFolders,
                                         autoCleanCategories: autoCleanCategories,
                                         deleteMergedBranches: deleteMergedBranches),
                  rechecker: rechecker ?? DefaultRechecker(idleDays: idleDays, runner: runner),
                  runningApps: runningApps, history: history, runner: runner, fileOps: fileOps, isRoot: isRoot,
-                 environment: environment)
+                 environment: environment, inUse: inUse)
+    }
+
+    /// Starts `sleep` in `folder`, not as a child of the tests (those do not count as use). Kill it when done.
+    func sleeper(in folder: String) throws -> Int32 {
+        let r = ProcessRunner().run("/bin/sh", ["-c", "cd \"$0\" && { /bin/sleep 60 >/dev/null 2>&1 </dev/null & echo $!; }", folder],
+                                    environment: ProcessInfo.processInfo.environment)
+        return try XCTUnwrap(Int32(r.out.trimmingCharacters(in: .whitespacesAndNewlines)), r.err)
     }
 
     /// A path item as a scanner would produce it (lastUsed = newest mtime now).
@@ -76,6 +84,16 @@ final class RecordingFileOps: FileOperating {
     func remove(_ path: String) throws { removed.append(path) }
     func removeEmptyDirectory(_ path: String) throws { removed.append(path) }
     var touched: [String] { trashed + removed }
+}
+
+/// Uses the given paths; `why` answers for every path.
+final class FakeInUse: InUseChecking {
+    var paths: Set<String>
+    var why: String?
+    private(set) var reads = 0
+    init(_ paths: Set<String> = [], why: String? = nil) { self.paths = paths; self.why = why }
+    func reason(for asked: [String]) -> String? { why ?? (paths.isDisjoint(with: asked) ? nil : "In use by claude") }
+    func snapshot() -> InUseChecking { reads += 1; return self }
 }
 
 struct FakeRunningApps: RunningAppsChecking {
@@ -111,6 +129,8 @@ final class RecordingRunner: CommandRunning {
 /// the user's global config switched off, so hooks or signing settings cannot interfere.
 struct GitFixture {
     let env: TestEnv
+    /// When its commits and checkouts say they were made; nil = now.
+    var daysAgo: Double? = nil
 
     static var gitEnv: [String: String] {
         var e = ProcessInfo.processInfo.environment
@@ -124,7 +144,12 @@ struct GitFixture {
 
     @discardableResult
     func git(_ dir: String, _ args: String...) throws -> String {
-        let r = ProcessRunner().run(Shell.gitPath, ["-C", dir] + args, environment: Self.gitEnv)
+        var vars = Self.gitEnv
+        if let daysAgo {
+            let date = "@\(Int(Date().timeIntervalSince1970 - daysAgo * 86_400)) +0000"
+            vars["GIT_AUTHOR_DATE"] = date; vars["GIT_COMMITTER_DATE"] = date
+        }
+        let r = ProcessRunner().run(Shell.gitPath, ["-C", dir] + args, environment: vars)
         guard r.code == 0 else { throw NSError(domain: "git", code: Int(r.code), userInfo: [NSLocalizedDescriptionKey: "git \(args): \(r.err)"]) }
         return r.out
     }

@@ -72,7 +72,7 @@ In **Settings › Running**:
 | Tell me what is still running on battery | On | |
 | Check again while on battery every | 30 minutes | 10 to 120 minutes |
 
-- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read, the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
+- **Find what agents left running** reads the command line of your own processes, the ports they listen on and, on the Docker page, its list of containers. Turn it off and none of this is read for these pages (a scan still checks that what it offers to clean is not [in use](./privacy)), the **Free up RAM & energy** group leaves the sidebar, and the battery reminder does nothing.
 - **Session idle after**: a session with no activity for longer is listed to review. A more recent session is kept.
 - **Task stuck after no progress for**: a command whose CPU time has not moved for this long is listed as making no progress. Watch mode and dev servers are not counted.
 - **Tell me when agent processes hold too much RAM**: posts the notification described above. Turn it off and the warning still shows on Sessions & tasks.

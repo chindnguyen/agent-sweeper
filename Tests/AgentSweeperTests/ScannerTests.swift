@@ -71,6 +71,70 @@ final class WorktreeScannerTests: ScannerTestCase {
         }
         XCTAssertEqual(cur.safety, .keep)
     }
+
+    func testWorktreeInUseIsKept() async throws {
+        L10n.override = .en
+        defer { L10n.override = nil }
+        let git = GitFixture(env: env)
+        let (repo, wt) = try git.repoWithWorktree()
+        let path = FS.resolvedOrSelf(wt)
+        try git.git(repo, "worktree", "add", "-q", "-b", "free", env.home + "/worktrees/free")
+        var c = ctx(folders: [env.home + "/projects"], idleDays: 0)
+        let using = FakeInUse([path])
+        c.inUse = using
+        var items = await scan(WorktreeScanner(), c)
+        let busy = try item(items, "/feature")
+        XCTAssertEqual(busy.safety, .keep)
+        XCTAssertNil(busy.action)
+        XCTAssertEqual(busy.reason, "In use by claude")
+        XCTAssertEqual(try item(items, "/free").safety, .safe)
+        XCTAssertEqual(using.reads, 1, "processes are read once per scan")
+
+        c.inUse = FakeInUse(why: "Could not check what is running")
+        items = await scan(WorktreeScanner(), c)
+        XCTAssertTrue(items.allSatisfy { $0.safety == .keep && $0.action == nil }, "not knowing counts as in use")
+
+        // `clean` from the command line checks by itself, to name what it leaves out.
+        c.keepsWorktreesInUse = false
+        items = await scan(WorktreeScanner(), c)
+        XCTAssertTrue(items.allSatisfy { $0.safety == .safe })
+    }
+
+    /// The real check, with a real process: at the scan and, for one that starts after it, at the removal.
+    func testProcessStartedInAWorktreeStopsItsRemoval() async throws {
+        L10n.override = .en
+        defer { L10n.override = nil }
+        let (_, wt) = try GitFixture(env: env).repoWithWorktree()
+        let c = ctx(folders: [env.home + "/projects"], idleDays: 0)
+        let scanned = try item(await scan(WorktreeScanner(), c), "/feature")
+        XCTAssertEqual(scanned.safety, .safe, scanned.reason)
+
+        let pid = try env.sleeper(in: wt)
+        defer { kill(pid, SIGKILL) }
+        let now = try item(await scan(WorktreeScanner(), c), "/feature")
+        XCTAssertEqual(now.safety, .keep)
+        XCTAssertEqual(now.reason, "In use by sleep")
+        for trigger in [Trigger.manual, .auto] {
+            let out = env.executor(autoCleanCategories: [.worktrees]).execute([scanned], trigger: trigger)
+            XCTAssertEqual(out.first?.result, .skipped, "\(trigger)")
+            XCTAssertEqual(out.first?.reason, "In use by sleep", "\(trigger)")
+        }
+        XCTAssertTrue(FS.exists(wt))
+    }
+
+    func testRemovalNeedsTheProcessCheck() async throws {
+        L10n.override = .en
+        defer { L10n.override = nil }
+        let (_, wt) = try GitFixture(env: env).repoWithWorktree()
+        let scanned = try item(await scan(WorktreeScanner(), ctx(folders: [env.home + "/projects"], idleDays: 0)), "/feature")
+        let runner = RecordingRunner()
+        XCTAssertEqual(env.executor(runner: runner, inUse: nil).execute([scanned], trigger: .manual).first?.reason,
+                       "Could not check what is running")
+        XCTAssertFalse(runner.gitArgs.contains { $0.starts(with: ["worktree", "remove"]) })
+        XCTAssertTrue(FS.exists(wt))
+        XCTAssertEqual(env.executor(inUse: FakeInUse()).execute([scanned], trigger: .manual).first?.result, .done)
+        XCTAssertFalse(FS.exists(wt))
+    }
 }
 
 // MARK: - Simulators

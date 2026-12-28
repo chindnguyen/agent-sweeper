@@ -17,6 +17,11 @@ struct ScanContext: @unchecked Sendable {
     var now: Date = Date()
     var runner: CommandRunning = ProcessRunner()
     var runningApps: RunningAppsChecking = SystemRunningApps()
+    /// What running processes use, read anew on every call (`snapshot()` for a long list).
+    var inUse: InUseChecking = ProcessInUseChecker()
+    /// Worktrees in use are listed as kept. False where the caller checks them itself and says so
+    /// (`agent-sweeper clean` names what it left out).
+    var keepsWorktreesInUse = true
     var repoIndex: RepoIndex
     /// Settings of the "Your files" categories (SPEC §5.7, §5.8).
     var files = UserFileOptions()
