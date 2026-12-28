@@ -547,6 +547,43 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(WorktreeInspector().listWorktrees(repo: repo).count, 2, "nothing pruned")
     }
 
+    /// `git worktree remove` stopped halfway: `.git` is gone, the rest is not. Never "folder is gone".
+    func testFolderLeftByAStoppedRemovalGoesToTheTrash() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try FileManager.default.removeItem(atPath: wt + "/.git")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt, idleDays: 7).safety, .keep, "used just now")
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .review)
+        XCTAssertEqual(item.action, .trash([wt]))
+        XCTAssertEqual(WorktreeInspector().scan(repos: [repo]).first?.isLeftover, true)
+
+        let ops = RecordingFileOps()
+        XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse([wt]))
+            .execute([item], trigger: .manual).first?.result, .skipped, "something runs in it")
+        XCTAssertEqual(env.executor(fileOps: ops, inUse: FakeInUse()).execute([item], trigger: .auto).first?.result, .skipped)
+        XCTAssertTrue(ops.touched.isEmpty)
+        XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse())
+            .execute([item], trigger: .manual).first?.result, .done)
+        XCTAssertEqual(ops.trashed, [wt])
+
+        // Someone's repo inside: left alone.
+        try env.mkdir(wt + "/clone/.git")
+        XCTAssertEqual(try scanItem(repo: repo, wt: wt).safety, .keep)
+    }
+
+    /// A project folder that is a repo: its worktrees can be removed, the folder itself never.
+    func testAProjectFolderMayBeTheRepo() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        XCTAssertEqual(RepoIndex.findRepos(root: repo), [repo])
+        let item = try scanItem(repo: repo, wt: wt)
+        // Temporary folders are never project roots, so the check is made with one that may be.
+        let allowed = PathAllowlist(home: env.home, projectFolders: ["/Users/Shared"])
+        XCTAssertNil(allowed.refusal(.gitWorktreePrune(repo: "/Users/Shared", path: "/Users/Shared/x")))
+        XCTAssertNotNil(allowed.refusal(.delete(["/Users/Shared"])))
+        XCTAssertNotNil(allowed.refusal(.gitWorktreePrune(repo: env.home, path: wt)))
+        XCTAssertNil(allowed.refusal(try XCTUnwrap(item.action)))
+    }
+
     func testMainCheckoutIsNeverRemoved() throws {
         let (repo, _) = try git.repoWithWorktree()
         var item = try scanItem(repo: repo, wt: env.home + "/worktrees/feature")

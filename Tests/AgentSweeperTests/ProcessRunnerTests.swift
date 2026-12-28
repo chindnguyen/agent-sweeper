@@ -24,4 +24,12 @@ final class ProcessRunnerTests: XCTestCase {
         let r = ProcessRunner(timeout: 1).run("/bin/sleep", ["30"], environment: [:])
         XCTAssertEqual(r.code, -2)
     }
+
+    /// Stopped halfway, a removal leaves a folder git no longer knows.
+    func testRemovingAWorktreeGetsMoreTime() {
+        let git = Shell.safeGitConfig + ["-C", "/r", "worktree"]
+        XCTAssertEqual(Shell.timeLimit(Shell.gitPath, git + ["remove", "/w"], usual: 120), 3600)
+        XCTAssertEqual(Shell.timeLimit(Shell.gitPath, git + ["list"], usual: 120), 120)
+        XCTAssertEqual(Shell.timeLimit("/bin/sleep", ["worktree", "remove"], usual: 120), 120)
+    }
 }

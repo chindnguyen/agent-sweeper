@@ -9,7 +9,7 @@ In the sidebar, the categories sit under **Free up disk**, which shows how much 
 
 ## Git worktrees
 
-Linked worktrees of the repos in your project folders (the folder itself and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
+Linked worktrees of the repos in your project folders (the folder itself when it is a repo, the folders in it and one level below), including ones agents put elsewhere, such as `.claude/worktrees/`, `~/orca/workspaces/` or `/private/tmp/claude-*`.
 
 - **Kept** while it has modified or untracked files, unpushed commits, is not merged, is locked, has another git checkout inside its folder, or was used in the last **7 days** (**3 days** for a worktree that is merged and clean).
 - A branch that was **squash merged** counts as merged when a commit in the remote's main branch is exactly what squash merging it gives. A branch with one more commit, or whose squash was edited by hand, is kept. This needs git 2.38 or later, and is off when your git config sets a merge driver. Agent Sweeper never fetches, so run `git fetch` if a recent merge does not show yet.
@@ -18,6 +18,8 @@ Linked worktrees of the repos in your project folders (the folder itself and one
 - **Another checkout inside** means a clone (bare ones too) or a worktree of any repo, at any depth, git-ignored folders included: removing the outer worktree would delete it with its uncommitted files. A folder that cannot be read keeps the worktree too. Clones a package manager made (`node_modules`, SwiftPM's `.build/checkouts`, Xcode's `SourcePackages/checkouts`, `.terraform/modules`) do not count, as long as nobody changed, added or committed anything in them.
 - Files agents write into every worktree, such as `.claude/settings.local.json` and `.DS_Store`, do not count as work. A clean, merged worktree with only those files is **Safe**. Cleaning removes those files and the folders they leave empty, then the worktree.
 - A worktree whose folder is gone is pruned from git (**To review** if it had a detached HEAD).
+- A worktree folder without its `.git` file, as an interrupted removal leaves behind, is **To review** once it was not touched for the idle days, and goes to the Trash.
+- A worktree outside your home folder, your project folders and `/tmp` is **Kept**, because Agent Sweeper never removes anything there. Add the folder it is in to your project folders to clean it.
 - A worktree on a drive that is not connected is **Kept**, never treated as gone.
 - Removing a worktree also deletes its git-ignored files. A worktree that is otherwise safe is **To review** when one of them would be lost for good: a `.env` or a local database, for example, or an archive or installer in a build folder (`.xcarchive`, `.ipa`, `.dmg`, `.pkg`). The reason names the files. Build output, dependencies and caches (such as `node_modules`, `dist` or `.venv`), logs, and files that are the same in the main checkout do not count.
 - Merged branches are only deleted if you turn that on, and only with `git branch -d`; squash-merged branches always stay, because main does not have their own commits.

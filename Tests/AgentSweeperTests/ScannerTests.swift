@@ -72,6 +72,19 @@ final class WorktreeScannerTests: ScannerTestCase {
         XCTAssertEqual(cur.safety, .keep)
     }
 
+    /// The Executor would refuse it for where it is, so it is not offered.
+    func testWorktreeOutsideTheAllowedFoldersIsKept() async throws {
+        let git = GitFixture(env: env)
+        let (repo, _) = try git.repoWithWorktree()
+        try git.git(repo, "worktree", "add", "-q", "-b", "far", env.outside + "/far")
+        let items = await scan(WorktreeScanner(), ctx(folders: [env.home + "/projects"], idleDays: 0))
+        let far = try item(items, "/far")
+        XCTAssertEqual(far.safety, .keep)
+        XCTAssertNil(far.action)
+        XCTAssertEqual(far.reason, L("Not in your home or project folders, so it is never cleaned"))
+        XCTAssertEqual(try item(items, "/feature").safety, .safe)
+    }
+
     func testWorktreeInUseIsKept() async throws {
         L10n.override = .en
         defer { L10n.override = nil }
@@ -1002,6 +1015,14 @@ final class FolderSuggesterTests: ScannerTestCase {
         XCTAssertEqual(r.suggestions.map(\.path), [env.home + "/Developer"])
         XCTAssertTrue(r.suggestions.first?.recommended ?? false)
         XCTAssertNotNil(r.skipped[env.home + "/Sites"])
+    }
+
+    /// $HOME is never suggested, so a repo directly in it is suggested itself.
+    func testRepoDirectlyInHomeIsSuggestedItself() throws {
+        for r in ["myapp", "Documents"] { try env.mkdir(env.home + "/\(r)/.git") }
+        XCTAssertEqual(FolderSuggester.parentFolder(of: env.home + "/myapp/src", home: env.home, blocked: []), env.home + "/myapp")
+        XCTAssertNil(FolderSuggester.parentFolder(of: env.home + "/Documents", home: env.home, blocked: []))
+        XCTAssertEqual(RepoIndex.findRepos(root: env.home + "/myapp"), [env.home + "/myapp"])
     }
 
     func testNothingFound() {

@@ -352,7 +352,8 @@ enum ScanUtil {
     /// where a session is about to start its next task. So is a cache something runs from (an MCP server
     /// started by `npx`). Processes are read once, and only when something could be removed.
     static func keepInUse(_ items: [CleanItem], _ inUse: InUseChecking) -> [CleanItem] {
-        func checked(_ a: CleanAction) -> Bool { a.kind == .gitWorktreeRemove || a.kind == .delete }
+        // A worktree's record whose folder is gone has nothing to be in use.
+        func checked(_ a: CleanAction) -> Bool { a.kind != .gitWorktreePrune }
         guard items.contains(where: { $0.action.map(checked) == true }) else { return items }
         let using = inUse.snapshot()
         return items.map { item in
@@ -362,6 +363,19 @@ enum ScanUtil {
             kept.safety = .keep
             kept.action = nil
             kept.reason = why
+            return kept
+        }
+    }
+
+    /// Items the Executor would refuse for where they are: kept, and not counted as space to free.
+    static func keepOutside(_ items: [CleanItem], _ ctx: ScanContext) -> [CleanItem] {
+        let allowed = PathAllowlist(home: ctx.home, projectFolders: ctx.projectFolders, userTemp: ctx.userTempDir)
+        return items.map { item in
+            guard let action = item.action, allowed.refusal(action) != nil else { return item }
+            var kept = item
+            kept.safety = .keep
+            kept.action = nil
+            kept.reason = L("Not in your home or project folders, so it is never cleaned")
             return kept
         }
     }

@@ -4,7 +4,7 @@ import Foundation
 // worktree can be turned into a CleanItem.
 
 enum WTStatus {
-    case safe, missing, hasWork, locked, active, offline
+    case safe, missing, hasWork, locked, active, offline, leftover
 
     var title: String {
         switch self {
@@ -14,6 +14,7 @@ enum WTStatus {
         case .locked: return L("Locked")
         case .active: return L("Recently used")
         case .offline: return L("Drive not connected")
+        case .leftover: return L("Left over")
         }
     }
 }
@@ -33,6 +34,9 @@ struct WorktreeInfo: Identifiable, Hashable {
     /// The folder could not be checked (its drive is not mounted, or stat failed for another reason
     /// than "no such file"): it may well still exist, so nothing is done to it.
     var isOffline: Bool = false
+    /// The folder is there without its `.git` file: a removal that was stopped halfway, or someone deleted
+    /// the file. git only has a record left to prune, which says nothing about what is in the folder.
+    var isLeftover: Bool = false
     /// Newest activity signal (seconds since 1970), 0 if unknown or missing.
     var lastActivity: TimeInterval = 0
     /// Untracked files a coding agent writes into every worktree (`.claude/settings.local.json`…),
@@ -69,6 +73,7 @@ struct WorktreeInfo: Identifiable, Hashable {
         if idle < threshold(idleDays: n, mergedIdleDays: mergedIdleDays) { return .active }
         if locked { return .locked }
         if changed > 0 || untracked > 0 || unpushed > 0 || !merged || nested != nil || inner != .none { return .hasWork }
+        if isLeftover { return .leftover }
         return .safe
     }
 
@@ -119,6 +124,11 @@ struct WorktreeInfo: Identifiable, Hashable {
             }
         case .offline:
             safety = .keep; action = nil; reason = detail
+        case .leftover:
+            // Nobody can tell what in it is the user's: to the Trash, chosen by hand. The record is pruned once
+            // the folder is gone.
+            safety = .review; action = .trash([path])
+            reason = L("No longer a git worktree, its .git file is gone; the folder goes to the Trash")
         case .safe:
             // Never "safe" with files that would be lost for good: chosen by hand, their names in the reason.
             safety = localFiles.isEmpty ? .safe : .review
@@ -270,7 +280,14 @@ struct WorktreeInspector {
         case .unknown:
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: 0, changed: 0, untracked: 0,
                                 unpushed: 0, merged: false, locked: raw.locked, isMissing: false, isOffline: true)
-        case .present, .gone:
+        case .present:
+            let last = FS.newestMtime(raw.path, maxDepth: 2)?.timeIntervalSince1970 ?? 0
+            let inside = nested ?? Self.checkoutInside(raw.path)
+            return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: last > 0 ? Int((now - last) / 86400) : 9999,
+                                changed: 0, untracked: 0, unpushed: 0, merged: true, locked: raw.locked, isMissing: false,
+                                isLeftover: true, lastActivity: last, nested: inside,
+                                inner: inside == nil ? innerCheckout(in: raw.path) : .none)
+        case .gone:
             return WorktreeInfo(repo: repo, path: raw.path, branch: raw.branch, idle: 0, changed: 0, untracked: 0,
                                 unpushed: 0, merged: true, locked: raw.locked, isMissing: true)
         }

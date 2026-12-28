@@ -15,7 +15,8 @@ struct WorktreeScanner: Scanner {
                 if info.isMissing { item.bytes = 0 }
                 return item
             }
-            return ctx.keepsItemsInUse ? ScanUtil.keepInUse(items, ctx.inUse) : items
+            let reachable = ScanUtil.keepOutside(items, ctx)
+            return ctx.keepsItemsInUse ? ScanUtil.keepInUse(reachable, ctx.inUse) : reachable
         }
     }
 

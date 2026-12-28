@@ -302,7 +302,8 @@ final class Executor {
 
         // Last, on processes read now: a session may have started in the worktree since the scan, or an MCP
         // server from its `npx` folder.
-        if trigger == .cli || action.kind == .gitWorktreeRemove || item.category == .caches {
+        if trigger == .cli || item.category == .caches
+            || (item.category == .worktrees && action.kind != .gitWorktreePrune) {
             guard let inUse else { return skip(item, L("Could not check what is running")) }
             if let why = inUse.reason(for: CLICleanSelector.mustBeUnused(item, action)) { return skip(item, why) }
         }
@@ -402,9 +403,7 @@ final class Executor {
     }
 
     private func staticCheck(_ action: CleanAction) -> String? {
-        for p in action.paths {
-            if case .denied(let why) = allowlist.check(p) { return "\(why): \(p)" }
-        }
+        if let why = allowlist.refusal(action) { return why }
         if gate.isConfined {
             // Simulators are shared machine-wide; a fake HOME does not isolate them.
             if case .simctlDelete = action { return L("The dev build never deletes simulators") }

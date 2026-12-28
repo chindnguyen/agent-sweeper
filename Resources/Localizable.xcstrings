@@ -17803,6 +17803,39 @@
           }
         }
       }
+    },
+    "Left over": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Còn sót lại"
+          }
+        }
+      }
+    },
+    "No longer a git worktree, its .git file is gone; the folder goes to the Trash": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không còn là git worktree vì đã mất file .git; thư mục sẽ vào Thùng rác"
+          }
+        }
+      }
+    },
+    "Not in your home or project folders, so it is never cleaned": {
+      "extractionState": "manual",
+      "localizations": {
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nằm ngoài thư mục home và các thư mục dự án nên không bao giờ dọn"
+          }
+        }
+      }
     }
   },
   "version": "1.0"
