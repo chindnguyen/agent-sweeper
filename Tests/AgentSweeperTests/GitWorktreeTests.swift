@@ -454,6 +454,28 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertTrue(WorktreeInspector().localFiles(in: env.outside, repo: repo).isUnknown)
     }
 
+    /// A huge build folder must not hide a database next to it.
+    func testBuildOutputDoesNotUseUpTheLook() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "data/\n")
+        for n in 0..<60 { try env.write(wt + "/data/build/\(n).o") }
+        try env.write(wt + "/data/db/pg/dev.sqlite")
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo, limit: 4).names, ["data/db/pg/dev.sqlite"])
+        let item = try scanItem(repo: repo, wt: wt)
+        XCTAssertEqual(item.safety, .review)
+        let sheet = ConfirmModel(items: [item])
+        XCTAssertTrue(try XCTUnwrap(sheet.localFilesWarning).contains("data/db/pg/dev.sqlite"), "said before it is deleted")
+    }
+
+    func testSymbolsKeptOutsideBuildOutputAreNamed() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try env.write(repo + "/.git/info/exclude", "symbols/\nbuild/\n")
+        try env.write(wt + "/build/Release/App.app.dSYM/Contents/Info.plist")
+        XCTAssertTrue(WorktreeInspector().localFiles(in: wt, repo: repo).isEmpty, "every build writes one")
+        try env.write(wt + "/symbols/App.app.dSYM/Contents/Info.plist")
+        XCTAssertEqual(WorktreeInspector().localFiles(in: wt, repo: repo).names, ["symbols/App.app.dSYM/"])
+    }
+
     func testDirtyWorktreeIsKeptByScan() throws {
         let (repo, wt) = try git.repoWithWorktree()
         try env.write(wt + "/new.txt")
@@ -555,7 +577,9 @@ final class GitWorktreeTests: XCTestCase {
         let item = try scanItem(repo: repo, wt: wt)
         XCTAssertEqual(item.safety, .review)
         XCTAssertEqual(item.action, .trash([wt]))
-        XCTAssertEqual(WorktreeInspector().scan(repos: [repo]).first?.isLeftover, true)
+        let info = try XCTUnwrap(WorktreeInspector().scan(repos: [repo]).first)
+        XCTAssertTrue(info.isLeftover)
+        XCTAssertEqual(info.threshold(idleDays: 7, mergedIdleDays: 3), 7, "nobody knows its work is done")
 
         let ops = RecordingFileOps()
         XCTAssertEqual(env.executor(rechecker: PassThroughRechecker(), fileOps: ops, inUse: FakeInUse([wt]))

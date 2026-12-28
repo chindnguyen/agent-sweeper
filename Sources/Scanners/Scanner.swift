@@ -373,11 +373,13 @@ enum ScanUtil {
     static func keepOutside(_ items: [CleanItem], _ ctx: ScanContext) -> [CleanItem] {
         let allowed = PathAllowlist(home: ctx.home, projectFolders: ctx.projectFolders, userTemp: ctx.userTempDir)
         return items.map { item in
-            guard let action = item.action, allowed.refusal(action) != nil else { return item }
+            guard let action = item.action, let why = allowed.refusal(action) else { return item }
             var kept = item
             kept.safety = .keep
             kept.action = nil
-            kept.reason = L("Not in your home or project folders, so it is never cleaned")
+            // Or a folder that is never cleaned wherever it is, such as a project folder itself.
+            kept.reason = why.hasPrefix(L("Outside the allowed folders"))
+                ? L("Not in your home or project folders, so it is never cleaned") : why
             return kept
         }
     }

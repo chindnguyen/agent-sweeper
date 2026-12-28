@@ -25,7 +25,7 @@ enum CheckoutDerivedData {
         guard !found.isEmpty else { return [] }
         let using = ctx.inUse.snapshot()
         let rows = Parallel.map(found) { f in item(f.path, in: f.checkout, ctx, using).map { (f.checkout, $0) } }.compactMap { $0 }
-        // A worktree that is offered for removal takes its build data with it: listing both would count
+        // A worktree that is safe to remove takes its build data with it: listing both would count
         // the same bytes twice.
         let linked = rows.map { $0.0 }.filter(\.isLinked)
         guard ctx.listsWorktrees, !linked.isEmpty else { return rows.map { $0.1 } }
@@ -35,7 +35,9 @@ enum CheckoutDerivedData {
             ? ctx.worktreeInfos.read(for: .build) { inspector.scan(repos: ctx.repoIndex.repos.map(\.path)) }
             : inspector.scan(repos: Set(linked.map(\.repo)).sorted(), only: Set(linked.map(\.path)))
         let removable = Set(infos.compactMap { info -> String? in
-            guard case .gitWorktreeRemove? = info.cleanItem(idleDays: ctx.idleDays, mergedIdleDays: ctx.mergedIdleDays).action,
+            let item = info.cleanItem(idleDays: ctx.idleDays, mergedIdleDays: ctx.mergedIdleDays)
+            // One to review may well stay, for its `.env`: its build data can go without it.
+            guard item.safety == .safe, case .gitWorktreeRemove? = item.action,
                   using.reason(for: [info.path]) == nil else { return nil }
             return FS.resolvedOrSelf(info.path)
         })
