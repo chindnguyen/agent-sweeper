@@ -100,7 +100,7 @@ enum CodexSessions {
 
     enum Reading {
         case session(Rollout)
-        /// Empty, or cut off in the first line: Codex skips it, so it needs nothing.
+        /// Empty, or cut off in the first line, and not just being written: Codex skips it, so it needs nothing.
         case damaged
         case unreadable
     }
@@ -128,8 +128,10 @@ enum CodexSessions {
     /// From the first line: `{"type":"session_meta","payload":{"id":…,"cwd":…}}`; the oldest versions wrote the
     /// payload alone, without a working folder.
     static func rollout(_ path: String, id: String, modified: Date) -> Reading {
-        guard let line = firstLine(path) else { return .unreadable }
-        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else { return .damaged }
+        guard let (line, isWhole) = firstLine(path) else { return .unreadable }
+        guard let json = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] else {
+            return isWhole || modified.timeIntervalSinceNow > -3600 ? .unreadable : .damaged
+        }
         let meta: [String: Any]
         if json["type"] as? String == "session_meta", let payload = json["payload"] as? [String: Any] {
             meta = payload
@@ -157,7 +159,7 @@ enum CodexSessions {
 
     /// The first line, which holds the instructions of the session too, so it can be long. nil when it cannot
     /// be read or is longer than 8 MB.
-    private static func firstLine(_ path: String) -> Data? {
+    private static func firstLine(_ path: String) -> (line: Data, isWhole: Bool)? {
         autoreleasepool {
             guard let h = FileHandle(forReadingAtPath: path) else { return nil }
             defer { try? h.close() }
@@ -165,8 +167,10 @@ enum CodexSessions {
             while data.count < 8 * 1024 * 1024 {
                 let chunk: Data
                 do { chunk = try h.read(upToCount: 64 * 1024) ?? Data() } catch { return nil }
-                if chunk.isEmpty { return data }
-                if let end = chunk.firstIndex(of: UInt8(ascii: "\n")) { return data + chunk[chunk.startIndex..<end] }
+                if chunk.isEmpty { return (data, false) }
+                if let end = chunk.firstIndex(of: UInt8(ascii: "\n")) {
+                    return (data + chunk[chunk.startIndex..<end], true)
+                }
                 data += chunk
             }
             return nil

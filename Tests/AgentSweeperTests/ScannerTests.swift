@@ -807,10 +807,20 @@ final class CodexSessionTests: ScannerTestCase {
         try env.write(env.home + "/.codex/sessions/rollout-2025-04-20-\(b).json", "{}")   // the first Codex
         try env.write(day + "/rollout-2026-05-07T17-24-22-\(b).jsonl", "")
         try env.write(day + "/rollout-2026-05-07T17-24-23-\(c).jsonl", "{\"type\":\"session_me")
-        let oneItems = codex(await scan(SessionScanner(), ctx()))
-        let one = try XCTUnwrap(oneItems.first)
+        // Codex may be writing them right now.
+        var items = codex(await scan(SessionScanner(), ctx()))
+        XCTAssertEqual(items.first?.safety, .keep)
+        for name in try FileManager.default.contentsOfDirectory(atPath: day) { try age(day + "/" + name, days: 60) }
+        items = codex(await scan(SessionScanner(), ctx()))
+        let one = try XCTUnwrap(items.first)
         XCTAssertEqual(one.safety, .review)
         XCTAssertEqual(one.action, .trash([old]))
+        // A whole first line that says nothing is no file cut off: what it needs is unknown.
+        let odd = day + "/rollout-2026-05-07T17-24-22-\(b).jsonl"
+        try env.write(odd, "\n{}\n")
+        try age(odd, days: 60)
+        items = codex(await scan(SessionScanner(), ctx()))
+        XCTAssertEqual(items.first?.safety, .keep)
     }
 
     func testASessionOpenInCodexIsKept() async throws {
