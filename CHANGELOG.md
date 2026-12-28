@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Running processes: a dev server an agent started with `pnpm dev` (or `bun run dev`, `npx vite`, `flask run`…) was listed as an MCP server when the port was held by a child process. It is now on the Dev servers page.
+
 ## [1.2.2] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.2.md](docs/release-notes/1.2.2.md).

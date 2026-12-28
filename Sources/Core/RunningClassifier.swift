@@ -554,6 +554,46 @@ enum RunningClassifier {
         return nil
     }
 
+    /// Dev servers and the tools that run them, by command name. `tsx` and `ts-node` are not here: MCP
+    /// servers in development are started with them too.
+    static let devServerTools: Set<String> = ["next", "vite", "nuxt", "nuxi", "astro", "webpack", "webpack-dev-server", "turbo",
+                                              "concurrently", "nodemon", "uvicorn", "gunicorn", "flask", "fastapi"]
+    static let packageManagers: Set<String> = ["pnpm", "npm", "npm-cli", "yarn", "bun"]
+    /// Options of package managers followed by a value (`pnpm --filter web dev`).
+    static let managerOptionsWithValue: Set<String> = ["--filter", "-F", "-C", "--dir", "--cwd"]
+    static let scriptFileExtensions: Set<String> = ["js", "mjs", "cjs", "jsx", "ts", "mts", "cts", "tsx"]
+
+    /// A command that is a dev server once something below it listens on a port: a script of the
+    /// project's package.json (`pnpm dev`, `bun run start`) or a known dev tool (`npx vite`). Packages
+    /// and script files (`npx some-server`, `node index.js`) are not: an MCP server may open a port of
+    /// its own in a child process.
+    static func startsDevServer(_ args: String) -> Bool {
+        let words = commandWords(args)
+        var projectScript = false
+        var i = 0
+        while i < words.count {
+            let w = words[i]
+            if w.hasPrefix("-") {
+                i += launcherOptionsWithValue.contains(w) || managerOptionsWithValue.contains(w) ? 2 : 1
+                continue
+            }
+            let name = (displayName(w) as NSString).deletingPathExtension.lowercased()
+            if packageManagers.contains(name) { projectScript = true }
+            else if name == "task", i > 0, displayName(words[i - 1]).lowercased() == "deno" { projectScript = true }
+            else if name == "x", i > 0, displayName(words[i - 1]).lowercased() == "bun" { projectScript = false }
+            else if name == "run" { /* `pnpm run dev`, `uv run flask`: as before it */ }
+            else if launchers.contains(name) { projectScript = false }   // npx, node, exec, dlx…: a package or a file
+            else {
+                if devServerTools.contains(name) { return true }
+                if name == "manage" { return words.contains("runserver") }
+                return projectScript && !w.contains("/") && !w.lowercased().contains("mcp")
+                    && !scriptFileExtensions.contains((w as NSString).pathExtension.lowercased())
+            }
+            i += 1
+        }
+        return false
+    }
+
     /// The same server started several times gets the same key: launchers and flags dropped, paths
     /// and packages by name, secrets masked.
     static func mcpKey(_ args: String) -> (key: String, title: String) {
@@ -716,7 +756,7 @@ enum RunningClassifier {
             for (pid, p) in procs where !excluded.contains(pid) && apps[pid] == nil && sessionAgent[pid] == nil {
                 let parentIsSession = sessions.contains(p.ppid)
                 let runner = RunningClassifier.stdioRunners.contains(p.executableName) || RunningClassifier.isNpx(p.args)
-                let stdioChild = parentIsSession && runner && snap.ports(of: pid).isEmpty
+                let stdioChild = parentIsSession && runner && snap.ports(of: pid).isEmpty && !runsDevServer(p, stopAt: sessions)
                 guard RunningClassifier.looksLikeMCP(p.args) || stdioChild else { continue }
                 var aboveIsMCP = false
                 for up in snap.chain(from: pid).dropFirst() {
@@ -928,6 +968,16 @@ enum RunningClassifier {
                 queue.append(contentsOf: snap.children[next] ?? [])
             }
             return out
+        }
+
+        /// `pnpm dev` does not listen itself, the server it starts does (SPEC §15.2 c). A reloader
+        /// (`flask run`, `python3 manage.py runserver`) runs its own command again as the child that listens.
+        func runsDevServer(_ p: RunningProcess, stopAt sessions: Set<Int32>) -> Bool {
+            let listeners = subtree(p, stopAt: sessions).dropFirst().filter { !snap.ports(of: $0.pid).isEmpty }
+            guard !listeners.isEmpty else { return false }
+            if RunningClassifier.startsDevServer(p.args) { return true }
+            let words = RunningClassifier.commandWords(p.args)
+            return listeners.contains { $0.ppid == p.pid && RunningClassifier.commandWords($0.args) == words }
         }
 
         func baseItem(_ p: RunningProcess, group: RunningGroup, title: String, stopAt: Set<Int32> = []) -> RunningItem {
