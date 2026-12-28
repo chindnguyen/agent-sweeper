@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.3] - 2026-12-28
+
+Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
+
 ### Added
 
 - MCP servers: servers of Claude Code and Claude Desktop say which config file declares them (`~/.claude.json`, `.mcp.json`, Claude Desktop's config, a plugin or an organization's `managed-mcp.json`) and how to stop them from starting: remove them there, then quit and reopen the app or restart the sessions. The row is titled with the server's name in the config, with the process name below it. The app never changes those files. It only uses each entry's name, command and arguments, and never keeps or shows `env` or secrets.
@@ -24,8 +28,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Git worktrees: a worktree with git-ignored files that exist nowhere else (a `.env`, a local database, an app archive) is now to review and names them, instead of safe. It is no longer cleaned automatically or from the command line.
 - iOS simulators: when macOS returns an empty list of runtimes, unavailable simulators are to review instead of safe.
 - Project folders: a folder that is a git repo itself is now found, as documented. A repo directly in your home folder is suggested too.
-- Git worktrees: removing a very large worktree is no longer stopped after 2 minutes, which left part of its folder behind. Such a leftover folder is now listed to review and goes to the Trash, instead of being reported as gone.
-- Git worktrees and DerivedData outside your home and project folders are now kept, instead of listed as safe and then always skipped.
+- Git worktrees: removing a very large worktree is no longer stopped after 2 minutes, which could leave part of its folder behind. A folder left without its `.git` file is now listed to review once untouched for the idle days, and goes to the Trash, instead of being reported as gone.
+- Git worktrees and DerivedData outside your home folder, project folders and `/tmp` are now kept, instead of listed as safe and then always skipped.
 - Caches: Puppeteer's browsers, and older Playwright browsers that a project on this Mac still needs, are now to review instead of safe. They do not come back by themselves; the reason names the command that downloads them again.
 - Xcode build cache: a project on a drive that is not connected no longer counts as deleted, so its recent build data is kept.
 - Automatic cleaning: when macOS blocks the app's notifications it never runs, and nothing said so. Settings › Automatic and the menu bar now do, with a button to System Settings.
@@ -186,7 +190,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...HEAD
+[1.2.3]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/chindnguyen/agent-sweeper/compare/v1.1.2...v1.2.0

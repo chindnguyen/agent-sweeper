@@ -29,7 +29,7 @@ Warnings about a category sit above that summary. Right above the list, the filt
 |---|---|---|
 | Caches that rebuild themselves (npm, `npx`, old Playwright browsers, DerivedData…) | Deleted | No, but they are downloaded or built again when needed |
 | Your data (transcripts, agent folders, installers, screenshots) | Moved to the Trash | Yes, restore it from the Trash |
-| Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `node_modules` are lost; a worktree with a `.env` or other file found nowhere else is To review, and the confirmation names it |
+| Git worktrees | `git worktree remove`, never `--force` | The branch stays, unless you turned on deleting merged branches. Git-ignored files such as `node_modules` are lost; a worktree with a `.env` or other file found nowhere else is To review, and the reason names it |
 | What is left of a worktree without its `.git` file | Moved to the Trash | Yes, restore it from the Trash |
 | Worktree records whose folder is gone | `git worktree prune` | Nothing to undo |
 | iOS simulators | `xcrun simctl delete` | No |
