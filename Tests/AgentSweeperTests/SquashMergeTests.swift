@@ -170,6 +170,14 @@ final class SquashMergeTests: XCTestCase {
         XCTAssertFalse(i.merged)
     }
 
+    func testOutOfTimeMeansNotMerged() throws {
+        try squash()
+        XCTAssertTrue(WorktreeInspector().isSquashMerged(wt, into: "origin/main"))
+        var inspector = WorktreeInspector()
+        inspector.squashTime = 0
+        XCTAssertFalse(inspector.isSquashMerged(wt, into: "origin/main"))
+    }
+
     func testCustomMergeDriverIsNotTrustedOrRun() throws {
         try squash()
         let ran = env.base + "/driver-ran"

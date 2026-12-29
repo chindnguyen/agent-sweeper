@@ -65,7 +65,31 @@ final class HistoryStore {
         }
     }
 
-    /// All entries, oldest first. Lines that do not parse are skipped.
+    /// The last `limit` entries, oldest first, read from the end of the file: nothing is ever removed from the
+    /// history, and the window reads this on its main thread.
+    func loadRecent(_ limit: Int) -> [HistoryEntry] {
+        lock.lock(); defer { lock.unlock() }
+        guard let h = try? FileHandle(forReadingFrom: fileURL) else { return [] }
+        defer { try? h.close() }
+        guard let size = try? h.seekToEnd() else { return [] }
+        var window: UInt64 = 256 * 1024
+        while true {
+            let start = size > window ? size - window : 0
+            guard (try? h.seek(toOffset: start)) != nil, let data = try? h.read(upToCount: Int(size - start)) else { return [] }
+            var lines = data.split(separator: 0x0A)
+            // The window may begin inside a line.
+            if start > 0, !lines.isEmpty { lines.removeFirst() }
+            var out: [HistoryEntry] = []
+            for line in lines.reversed() where out.count < limit {
+                if let e = try? Self.decoder.decode(HistoryEntry.self, from: Data(line)) { out.append(e) }
+            }
+            if out.count >= limit || start == 0 { return out.reversed() }
+            window *= 8
+        }
+    }
+
+    /// All entries, oldest first. Lines that do not parse are skipped. Slow for a long history: call it off
+    /// the main thread.
     func load() -> [HistoryEntry] {
         lock.lock(); defer { lock.unlock() }
         guard let s = try? String(contentsOf: fileURL, encoding: .utf8) else { return [] }

@@ -223,11 +223,72 @@ final class HdiutilInspector: DiskImageInspecting {
         return try? PropertyListSerialization.propertyList(from: Data(text[start.lowerBound...].utf8), format: nil)
     }
 
-    func mountedImages() -> Set<String> {
+    /// A disk image attached right now, with what it can be detached by.
+    private struct Attached {
+        var image: String
+        var device: String?
+        var mounts: [String]
+    }
+
+    private func attached() -> [Attached] {
         let r = hdiutil(["info", "-plist"])
         guard r.code == 0, let root = Self.plist(r.out) as? [String: Any],
               let images = root["images"] as? [[String: Any]] else { return [] }
-        return Set(images.compactMap { $0["image-path"] as? String }.map(FS.resolvedOrSelf))
+        return images.compactMap { i in
+            guard let path = i["image-path"] as? String else { return nil }
+            let entities = i["system-entities"] as? [[String: Any]] ?? []
+            return Attached(image: FS.resolvedOrSelf(path), device: entities.compactMap { $0["dev-entry"] as? String }.first,
+                            mounts: entities.compactMap { $0["mount-point"] as? String }.map(FS.resolvedOrSelf))
+        }
+    }
+
+    func mountedImages() -> Set<String> {
+        var images = attached()
+        let old = images.flatMap(\.mounts).filter(isLeftover)
+        if !old.isEmpty {
+            for m in old {
+                detach(m)
+                rmdir((m as NSString).deletingLastPathComponent)
+            }
+            images = attached()
+        }
+        return Set(images.map(\.image))
+    }
+
+    /// Each image is attached in a folder of its own with this name, so a mount of ours is never taken for
+    /// one the user opened.
+    static let mountFolderPrefix = "agent-sweeper-image-"
+    /// No reading takes this long: an older mount of ours was left by a run that stopped halfway.
+    static let leftoverAge: TimeInterval = 600
+    /// Wait between two looks for an image that `hdiutil` may still be attaching.
+    var settle: TimeInterval = 1
+
+    private func isLeftover(_ mount: String) -> Bool {
+        let folder = (mount as NSString).deletingLastPathComponent
+        guard (folder as NSString).lastPathComponent.hasPrefix(Self.mountFolderPrefix),
+              (folder as NSString).deletingLastPathComponent == WalkCache.normalize(FS.resolvedOrSelf(mountRoot)),
+              let made = FS.mtime(folder) else { return false }
+        return Date().timeIntervalSince(made) > Self.leftoverAge
+    }
+
+    private func detach(_ mount: String) {
+        if hdiutil(["detach", mount]).code != 0 { _ = hdiutil(["detach", mount, "-force"]) }
+    }
+
+    /// After an `attach` that failed or ran out of time: macOS may have attached the image all the same, or
+    /// do so a moment later. `image` was not attached before, so one without any mount is ours too.
+    private func detachUnfinished(_ image: String, in folder: String, timedOut: Bool) {
+        let image = FS.resolvedOrSelf(image), folders = [folder + "/", FS.resolvedOrSelf(folder) + "/"]
+        var found = false
+        for look in 0..<(timedOut ? 5 : 1) {
+            if look > 0 { Thread.sleep(forTimeInterval: settle) }
+            let ours = attached().filter { $0.image == image }.flatMap { a -> [String] in
+                a.mounts.isEmpty ? [a.device].compactMap { $0 } : a.mounts.filter { m in folders.contains { m.hasPrefix($0) } }
+            }
+            if ours.isEmpty, found { return }
+            found = found || !ours.isEmpty
+            ours.forEach(detach)
+        }
     }
 
     func inspect(_ path: String) -> DiskImageContent {
@@ -246,14 +307,19 @@ final class HdiutilInspector: DiskImageInspecting {
             if Self.find("Software License Agreement", in: d) == true { return .licenseAgreement }
             if Self.find("Encrypted", in: d) == true { return .encrypted }
         }
+        let folder = (mountRoot as NSString).appendingPathComponent(Self.mountFolderPrefix + UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)) != nil else { return .unreadable }
+        // Only ever an empty folder: with something still mounted in it, it stays.
+        defer { rmdir(folder) }
         let attach = hdiutil(["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify",
-                              "-mountrandom", mountRoot, "-plist", path])
+                              "-mountrandom", folder, "-plist", path])
         guard attach.code == 0, let d = Self.plist(attach.out) as? [String: Any],
-              let entities = d["system-entities"] as? [[String: Any]] else { return .unreadable }
-        let mounts = entities.compactMap { $0["mount-point"] as? String }
-        defer {
-            for m in mounts where hdiutil(["detach", m]).code != 0 { _ = hdiutil(["detach", m, "-force"]) }
+              let entities = d["system-entities"] as? [[String: Any]] else {
+            detachUnfinished(path, in: folder, timedOut: attach.code == -2)
+            return .unreadable
         }
+        let mounts = entities.compactMap { $0["mount-point"] as? String }
+        defer { mounts.forEach(detach) }
         for m in mounts {
             for name in ScanUtil.list(m) where name.hasSuffix(".app") {
                 if let app = InstalledApps.read(m + "/" + name) {

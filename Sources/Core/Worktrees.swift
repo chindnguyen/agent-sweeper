@@ -166,6 +166,8 @@ struct WorktreeInspector {
     }
 
     var runner: CommandRunning = ProcessRunner()
+    /// Longest the check for a squash merge may take for one worktree, in seconds; then it counts as not merged.
+    var squashTime: TimeInterval = 60
 
     private func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
 

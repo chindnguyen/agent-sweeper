@@ -178,6 +178,26 @@ final class HistoryTests: XCTestCase {
         let raw = try String(contentsOf: h.fileURL, encoding: .utf8)
         XCTAssertEqual(raw.split(separator: "\n").count, 2, "one JSON object per line")
     }
+
+    /// The end of a long history is read without the rest, and gives what the whole file would.
+    func testRecentEntriesOfALongHistory() throws {
+        let env = try TestEnv()
+        defer { env.cleanup() }
+        let h = env.history
+        XCTAssertEqual(h.loadRecent(5), [])
+        for i in 0..<5 {
+            h.append(HistoryEntry(date: Date(timeIntervalSince1970: 1_800_000_000 + Double(i)), category: .caches, path: "/é/\(i)",
+                                  action: .delete, bytes: 1, result: .done, reason: "ok", trigger: .manual))
+        }
+        XCTAssertEqual(h.loadRecent(200), h.load())
+        XCTAssertEqual(h.loadRecent(2), Array(h.load().suffix(2)))
+        // Past the first window, with a line that does not parse and one longer than the window.
+        let lines = try String(contentsOf: h.fileURL, encoding: .utf8)
+        let text = String(repeating: lines, count: 1000) + "not json\n" + lines + String(repeating: "x", count: 300_000) + "\n" + lines
+        try text.write(to: h.fileURL, atomically: true, encoding: .utf8)
+        XCTAssertEqual(h.loadRecent(200), Array(h.load().suffix(200)))
+        XCTAssertEqual(h.loadRecent(3000), Array(h.load().suffix(3000)))
+    }
 }
 
 final class ModelTests: XCTestCase {

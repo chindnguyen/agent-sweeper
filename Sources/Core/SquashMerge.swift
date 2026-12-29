@@ -5,7 +5,8 @@ import Foundation
 ///
 /// "Yes" means that a commit of main is exactly what squash merging HEAD onto that commit's parent gives:
 /// same tree, to the byte. One more commit on the branch, a squash edited by hand, a conflict, a git too
-/// old for `merge-tree --write-tree` (before 2.38) or any command that fails means "no", so it is kept.
+/// old for `merge-tree --write-tree` (before 2.38), any command that fails or no answer within `squashTime`
+/// means "no", so it is kept.
 extension WorktreeInspector {
     /// Most commits of main tried for one worktree. Few get this far: they must change the same files.
     static let maxSquashCandidates = 20
@@ -15,8 +16,17 @@ extension WorktreeInspector {
     func isSquashMerged(_ wt: String, into main: String) -> Bool {
         // A partial clone must not go to the network for objects it does not have.
         let noFetch = ["GIT_NO_LAZY_FETCH": "1"]
+        // Not a limit for each command: there can be dozens, each slow in a very large repo.
+        let end = DispatchTime.now() + squashTime
         func git(_ args: [String], _ extra: [String: String] = [:]) -> ShellResult {
-            Shell.git(args, in: wt, runner: runner, extraEnvironment: noFetch.merging(extra) { $1 })
+            let now = DispatchTime.now()
+            guard now < end else { return ShellResult(out: "", err: "out of time", code: -2) }
+            var runner = runner
+            if var real = runner as? ProcessRunner {
+                real.timeout = min(real.timeout, Double(end.uptimeNanoseconds - now.uptimeNanoseconds) / 1_000_000_000)
+                runner = real
+            }
+            return Shell.git(args, in: wt, runner: runner, extraEnvironment: noFetch.merging(extra) { $1 })
         }
         // A merge driver from the config could drop the branch's side of a file, and is a program to run.
         guard git(["config", "--get-regexp", #"^merge\.(default|.*\.driver)$"#]).code == 1 else { return false }

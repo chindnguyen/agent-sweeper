@@ -969,6 +969,22 @@ final class SessionScannerTests: ScannerTestCase {
         XCTAssertNil(items.first { $0.path == dir })
     }
 
+    /// A few transcripts may take a long read; with more than that, the folder is not safe.
+    func testFolderWithManyLongTranscriptsIsNotSafe() async throws {
+        let filler = String(repeating: #"{"type":"x"}"# + "\n", count: 100_000)   // over 1 MB naming no folder
+        func fill(_ name: String, _ count: Int) throws -> String {
+            let dir = env.home + "/.claude/projects/" + name
+            for n in 0..<count { try env.write(dir + "/a\(n).jsonl", #"{"cwd":"\#(env.home)/gone/x"}"# + "\n" + filler) }
+            try age(dir, days: 3)
+            return dir
+        }
+        let few = try fill("-gone-few", SessionScanner.maxLongReads)
+        let many = try fill("-gone-many-long", SessionScanner.maxLongReads + 1)
+        let items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == few }?.safety, .safe)
+        XCTAssertEqual(items.first { $0.path == many }?.safety, .review)
+    }
+
     /// Only the newest transcripts are read; with some left out, the folder is not safe.
     func testFolderWithTooManyTranscriptsIsNotSafe() async throws {
         let live = try env.mkdir(env.home + "/projects/live")
