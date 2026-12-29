@@ -130,6 +130,61 @@ final class SettingsSnapshotTests: XCTestCase {
         XCTAssertEqual(en, vi)
     }
 
+    /// Step 2 grows with the folders found or added: it has to scroll inside the fixed window and leave
+    /// room for the footer, or Continue ends up below the window's edge.
+    func testLongFolderStepScrollsAboveTheFooter() throws {
+        for lang in [AppLanguage.en, .vi] {
+            L10n.override = lang
+            let o = onboarding(step: 2)
+            for i in 1...6 { o.addManual("/tmp/example/projects-\(i)") }
+            let scroll = try scrollView(of: o)
+            let document = try XCTUnwrap(scroll.documentView)
+            XCTAssertGreaterThan(document.frame.height, scroll.contentView.bounds.height, "the step scrolls (\(lang))")
+            _ = try render(OnboardingView(model: o, home: SampleScanProvider.sampleHome), palette: .light,
+                           to: outputDir.appendingPathComponent("16-onboarding-step2-long-\(lang).png"))
+        }
+    }
+
+    /// The other steps have a fixed content: they fit without scrolling.
+    func testFixedStepsFitWithoutScrolling() throws {
+        for lang in [AppLanguage.en, .vi] {
+            L10n.override = lang
+            for step in [1, 3] {
+                let scroll = try scrollView(of: onboarding(step: step))
+                let document = try XCTUnwrap(scroll.documentView)
+                XCTAssertLessThanOrEqual(document.frame.height, scroll.contentView.bounds.height + 1, "step \(step) (\(lang))")
+            }
+        }
+    }
+
+    /// Lays the onboarding out in a window of its own size (never shown) and returns the step's scroll
+    /// view, after checking that it sits between the title bar and the footer.
+    private func scrollView(of model: OnboardingModel) throws -> NSScrollView {
+        Typo.registerBundledFonts()
+        let host = NSHostingView(rootView: OnboardingView(model: model, home: SampleScanProvider.sampleHome)
+            .environment(\.palette, .light)
+            .environment(\.locale, L10n.locale()))
+        let size = OnboardingView.size
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.borderless], backing: .buffered, defer: true)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        host.frame = NSRect(origin: .zero, size: size)
+        host.layoutSubtreeIfNeeded()
+        RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+        host.layoutSubtreeIfNeeded()
+        func find(_ v: NSView) -> NSScrollView? {
+            (v as? NSScrollView) ?? v.subviews.lazy.compactMap(find).first
+        }
+        let scroll = try XCTUnwrap(find(host), "the step is in a scroll view")
+        let frame = scroll.convert(scroll.bounds, to: host)
+        let top = host.isFlipped ? frame.minY : size.height - frame.maxY
+        let bottom = host.isFlipped ? size.height - frame.maxY : frame.minY
+        XCTAssertGreaterThanOrEqual(top, 44 - 1, "below the title bar")
+        XCTAssertGreaterThanOrEqual(bottom, 40, "room for the footer")
+        XCTAssertLessThanOrEqual(bottom, 90, "only the footer is below")
+        return scroll
+    }
+
     private func render<V: View>(_ view: V, palette: Palette, to url: URL) throws -> CGSize {
         let renderer = ImageRenderer(content: view
             .environment(\.palette, palette)
