@@ -25,6 +25,15 @@ final class ProcessRunnerTests: XCTestCase {
         XCTAssertEqual(r.code, -2)
     }
 
+    /// `Process` raises an exception for more than 4096 arguments, which would quit the app.
+    func testTooManyArgumentsFailInsteadOfQuitting() {
+        let most = ProcessRunner().run("/bin/echo", Array(repeating: "x", count: ProcessRunner.maxArguments), environment: [:])
+        XCTAssertEqual(most.code, 0)
+        let r = ProcessRunner().run("/bin/echo", Array(repeating: "x", count: 5000), environment: [:])
+        XCTAssertEqual(r.code, -1)
+        XCTAssertEqual(r.out, "")
+    }
+
     /// Stopped halfway, a removal leaves a folder git no longer knows.
     func testRemovingAWorktreeGetsMoreTime() {
         let git = Shell.safeGitConfig + ["-C", "/r", "worktree"]

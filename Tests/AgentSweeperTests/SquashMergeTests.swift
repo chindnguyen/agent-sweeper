@@ -190,6 +190,18 @@ final class SquashMergeTests: XCTestCase {
         try assertKept()
     }
 
+    /// More changed files than one command takes: this used to quit the app during a scan. Each part is
+    /// checked, also the last one.
+    func testThousandsOfChangedFiles() throws {
+        let names = (1...4200).map { String(format: "many/%04d.txt", $0) }
+        try commit(wt, Dictionary(uniqueKeysWithValues: names.map { ($0, "x\n") }), "many")
+        try assertKept(nil, "before the merge: ")
+        try squash()
+        XCTAssertTrue(try info().squashMerged)
+        try env.write(repo + "/.git/info/attributes", "many/4200.txt merge=union\n")
+        try assertKept()
+    }
+
     /// git before 2.38 has no `merge-tree --write-tree`.
     func testOldGitKeepsIt() throws {
         try squash()
