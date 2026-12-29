@@ -245,6 +245,16 @@ final class SecretMaskerTests: XCTestCase {
         }
     }
 
+    /// One long word (a base64 argument) took time that grew with the square of its length: minutes for 40 KB.
+    func testAVeryLongArgumentIsMaskedQuickly() {
+        let word = String(repeating: "QUJDREVGR0hJSktM", count: 4000)
+        let start = Date()
+        XCTAssertEqual(SecretMasker.mask("node x \(word) my.API_KEY=abc https://me:pw@example.com"),
+                       "node x \(word) my.API_KEY=*** https://me:***@example.com")
+        XCTAssertEqual(SecretMasker.mask("\(word)-token=abc"), "\(word)-token=***")
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+    }
+
     func testSecretsNeverSurvive() {
         let secrets = ["abc123", "hunter2", "k-123", "t0p"]
         let lines = [

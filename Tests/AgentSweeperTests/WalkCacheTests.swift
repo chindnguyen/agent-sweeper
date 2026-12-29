@@ -199,7 +199,60 @@ final class WalkCacheTests: XCTestCase {
         XCTAssertEqual(engine.profiles?.take([item.id])[item.id], first)
     }
 
+    // MARK: Matching changes with items
+
+    private func entry(_ paths: [String], since: UInt64) -> WalkCache.Entry {
+        WalkCache.Entry(category: "caches", paths: paths, nodes: [], volumes: [], since: since, walked: Date(), bytes: 1)
+    }
+
+    /// The same answer as comparing every change with every folder.
+    func testTouchedAgreesWithComparingEverything() {
+        let folders = ["/", "/a", "/a/b", "/a/b/c", "/a/bc", "/a/b/c/d/e", "/x", "/x/y/"]
+        let changed = folders + ["/a/b/c/d", "/z", "/x/y/z/w", "/ab"]
+        var entries: [String: WalkCache.Entry] = [:]
+        for (i, f) in folders.enumerated() {
+            for since in [UInt64(10), 20, 30] { entries["\(f)@\(since)"] = entry([f, folders[(i + 3) % folders.count]], since: since) }
+        }
+        for a in changed {
+            for b in changed {
+                for subtree in [false, true] {
+                    let changes = [FolderChange(path: a, eventID: 15), FolderChange(path: b, eventID: 25, subtree: subtree)]
+                    let expected = Set(entries.filter { _, e in
+                        changes.contains { c in
+                            c.eventID > e.since && e.paths.contains {
+                                WalkCache.within(c.path, $0) || (c.subtree && WalkCache.within($0, c.path))
+                            }
+                        }
+                    }.keys)
+                    XCTAssertEqual(WalkCache.touched(entries, by: changes), expected, "\(a), \(b), \(subtree)")
+                }
+            }
+        }
+    }
+
+    /// 100,000 changes and 500 items: 50 million comparisons before, minutes with the scan waiting.
+    func testAVeryLongLogIsMatchedQuickly() {
+        var entries: [String: WalkCache.Entry] = [:]
+        for i in 0..<500 { entries["\(i)"] = entry(["/Users/me/Library/Caches/item-\(i)"], since: 1) }
+        let changes = (0..<100_000).map { i in
+            FolderChange(path: "/Users/me/Library/Caches/other-\(i % 700)/node_modules/pkg-\(i)/dist", eventID: UInt64(i + 2))
+        } + [FolderChange(path: "/Users/me/Library/Caches/item-7/a/b", eventID: 9)]
+        let start = Date()
+        XCTAssertEqual(WalkCache.touched(entries, by: changes), ["7"])
+        XCTAssertLessThan(Date().timeIntervalSince(start), 20)
+    }
+
     // MARK: Real FSEvents
+
+    /// Many replays at once, some that give up right away: nothing may still use one that has returned.
+    func testReplaysThatGiveUpAreSafe() throws {
+        let dir = try env.mkdir(env.home + "/watched")
+        let since = FSEventsFeed().currentEventID()
+        for i in 0..<20 { try env.write(dir + "/f\(i)", "data") }
+        DispatchQueue.concurrentPerform(iterations: 40) { i in
+            _ = FSEventsFeed(timeout: i % 2 == 0 ? 0 : 2).changes(under: [dir], since: since)
+        }
+    }
 
     func testRealFSEventsReportsAWriteDeepInsideTheFolder() throws {
         let real = FSEventsFeed()

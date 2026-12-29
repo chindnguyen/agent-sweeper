@@ -68,7 +68,8 @@ struct FSEventsFeed: FolderChangeFeed {
                 if f & kFSEventStreamEventFlagHistoryDone != 0 { box.done.signal(); continue }
                 if f & (kFSEventStreamEventFlagUserDropped | kFSEventStreamEventFlagKernelDropped
                         | kFSEventStreamEventFlagEventIdsWrapped) != 0 { box.failed = true; continue }
-                guard let raw = paths[i] as? String else { box.failed = true; continue }
+                guard var raw = paths[i] as? String else { box.failed = true; continue }
+                raw.makeContiguousUTF8()
                 let subtree = f & (kFSEventStreamEventFlagMustScanSubDirs | kFSEventStreamEventFlagMount
                                    | kFSEventStreamEventFlagUnmount | kFSEventStreamEventFlagRootChanged) != 0
                 box.changes.append(FolderChange(path: WalkCache.normalize(raw), eventID: ids[i], subtree: subtree))
@@ -77,15 +78,20 @@ struct FSEventsFeed: FolderChangeFeed {
         let flags = FSEventStreamCreateFlags(kFSEventStreamCreateFlagUseCFTypes | kFSEventStreamCreateFlagNoDefer)
         guard let stream = FSEventStreamCreate(nil, callback, &context, paths as CFArray,
                                                FSEventStreamEventId(since), 0, flags) else { return nil }
-        FSEventStreamSetDispatchQueue(stream, DispatchQueue.global(qos: .utility))
+        // The callback uses `box` without owning it. A queue of its own can be emptied once the stream is
+        // invalidated: on a shared one, a late callback could still run after `box` is gone.
+        let queue = DispatchQueue(label: "app.chind.AgentSweeper.folder-changes", qos: .utility)
+        FSEventStreamSetDispatchQueue(stream, queue)
         guard FSEventStreamStart(stream) else {
             FSEventStreamInvalidate(stream); FSEventStreamRelease(stream)
+            queue.sync {}
             return nil
         }
         let answered = box.done.wait(timeout: .now() + timeout) == .success
         FSEventStreamStop(stream)
         FSEventStreamInvalidate(stream)
         FSEventStreamRelease(stream)
+        queue.sync {}
         box.lock.lock(); defer { box.lock.unlock() }
         return answered && !box.failed ? box.changes : nil
     }
@@ -172,17 +178,46 @@ final class WalkCache: @unchecked Sendable {
         let since = candidates.values.map(\.since).min() ?? mark
         guard let changes = feed.changes(under: folders, since: since) else { return [:] }
 
+        let touched = Self.touched(candidates, by: changes)
         var out: [String: Hit] = [:]
         lock.lock()
-        for (id, e) in candidates {
-            let touched = changes.contains { c in
-                c.eventID > e.since && e.paths.contains { p in Self.within(c.path, p) || (c.subtree && Self.within(p, c.path)) }
-            }
-            guard !touched else { continue }
+        for (id, e) in candidates where !touched.contains(id) {
             out[id] = Hit(bytes: e.bytes, profile: e.profile)
             if var cur = entries[id], cur == e { cur.since = max(cur.since, mark); entries[id] = cur }
         }
         lock.unlock()
+        return out
+    }
+
+    /// The entries with a change in or under one of their folders since they were walked. The log can hold
+    /// a million changes and a scan hundreds of folders, so each changed folder is looked up through the
+    /// folders above it, never compared with every item.
+    static func touched(_ entries: [String: Entry], by changes: [FolderChange]) -> Set<String> {
+        var byFolder: [String: [(id: String, since: UInt64)]] = [:]
+        for (id, e) in entries {
+            for p in e.paths { byFolder[normalize(p), default: []].append((id, e.since)) }
+        }
+        var out = Set<String>()
+        // Newest first: a folder seen before was seen with a later change, and so were all above it.
+        var seen = Set<String>()
+        var rescans: [String: UInt64] = [:]
+        for c in changes.sorted(by: { $0.eventID > $1.eventID }) {
+            var folder: String? = normalize(c.path)
+            if c.subtree, let f = folder { rescans[f] = max(rescans[f] ?? 0, c.eventID) }
+            while let f = folder, seen.insert(f).inserted {
+                for e in byFolder[f] ?? [] where c.eventID > e.since { out.insert(e.id) }
+                folder = parent(f)
+            }
+        }
+        // Everything below these may have changed: so did an item with one of them above it.
+        guard !rescans.isEmpty else { return out }
+        for (start, owners) in byFolder {
+            var folder: String? = start
+            while let f = folder {
+                if let id = rescans[f] { for e in owners where id > e.since { out.insert(e.id) } }
+                folder = parent(f)
+            }
+        }
         return out
     }
 
@@ -225,8 +260,14 @@ final class WalkCache: @unchecked Sendable {
 
     static func normalize(_ path: String) -> String {
         var p = path
-        while p.count > 1, p.hasSuffix("/") { p.removeLast() }
+        while p.hasSuffix("/"), p.utf8.count > 1 { p.removeLast() }
         return p
+    }
+
+    /// The folder above a normalized path; nil at the top.
+    static func parent(_ path: String) -> String? {
+        guard path != "/", let slash = path.utf8.lastIndex(of: UInt8(ascii: "/")) else { return nil }
+        return slash == path.startIndex ? "/" : normalize(String(path[..<slash]))
     }
 
     /// `path` is `folder` or below it.

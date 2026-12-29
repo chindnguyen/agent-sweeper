@@ -188,36 +188,12 @@ protocol DiskImageInspecting {
     func inspect(_ path: String) -> DiskImageContent
 }
 
-/// Runs a process with a time limit; stdin is empty, so nothing can wait on a prompt.
+/// Runs a process with a short time limit; stdin is empty, so nothing can wait on a prompt.
 struct TimedProcessRunner: CommandRunning {
     var timeout: TimeInterval = 30
 
     func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: executable)
-        p.arguments = args
-        p.environment = environment
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
-        p.standardInput = FileHandle.nullDevice
-        let done = DispatchSemaphore(value: 0)
-        p.terminationHandler = { _ in done.signal() }
-        do { try p.run() } catch { return ShellResult(out: "", err: error.localizedDescription, code: -1) }
-        var outData = Data(), errData = Data()
-        let readers = DispatchGroup()
-        DispatchQueue.global().async(group: readers) { outData = out.fileHandleForReading.readDataToEndOfFile() }
-        DispatchQueue.global().async(group: readers) { errData = err.fileHandleForReading.readDataToEndOfFile() }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            p.terminate()
-            _ = done.wait(timeout: .now() + 5)
-            _ = readers.wait(timeout: .now() + 2)
-            return ShellResult(out: "", err: "timed out", code: -2)
-        }
-        _ = readers.wait(timeout: .now() + 5)
-        return ShellResult(out: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           err: String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           code: p.terminationStatus)
+        ProcessRunner(timeout: timeout).run(executable, args, environment: environment)
     }
 }
 
