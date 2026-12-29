@@ -71,28 +71,52 @@ struct OnboardingView: View {
 
     // MARK: Main
 
+    /// The step scrolls when it is taller than the window (step 2 grows with the folders found or
+    /// added); the footer stays in place, so Back and Continue are always reachable.
     private var main: some View {
-        VStack(alignment: .leading, spacing: 18) {
+        VStack(spacing: 0) {
+            Group {
+                if isSnapshot {
+                    // ImageRenderer draws no ScrollView content: show the top of the step, clipped.
+                    stepContent.frame(minHeight: 0, maxHeight: .infinity, alignment: .top).clipped()
+                } else {
+                    ScrollView(.vertical) { stepContent }
+                        .id(model.step)   // each step starts at its top
+                }
+            }
+            footer
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    private var stepContent: some View {
+        Group {
             switch model.step {
             case 1: StepLanguage(model: model.settings)
             case 2: StepFolders(model: model, home: home)
             default: StepSafety(model: model)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 10) {
-                Text(L("Step \(model.step)/\(OnboardingModel.stepCount)")).font(Typo.mono(11)).textCase(.uppercase).foregroundColor(p.muted)
-                Spacer()
-                if model.canGoBack {
-                    Button(L("Back")) { model.back() }.buttonStyle(.sweep(.secondary, large: true))
-                }
-                Button(model.isLastStep ? L("Start scanning") : L("Continue")) { model.next(onFinish: onFinish) }
-                    .buttonStyle(.sweep(.primary, large: true))
-                    .keyboardShortcut(.defaultAction)
-            }
         }
         .padding(.horizontal, 40)
-        .padding(.vertical, 32)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(.top, 32)
+        .padding(.bottom, 18)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Text(L("Step \(model.step)/\(OnboardingModel.stepCount)")).font(Typo.mono(11)).textCase(.uppercase).foregroundColor(p.muted)
+            Spacer()
+            if model.canGoBack {
+                Button(L("Back")) { model.back() }.buttonStyle(.sweep(.secondary, large: true))
+            }
+            Button(model.isLastStep ? L("Start scanning") : L("Continue")) { model.next(onFinish: onFinish) }
+                .buttonStyle(.sweep(.primary, large: true))
+                .keyboardShortcut(.defaultAction)
+        }
+        .padding(.horizontal, 40)
+        .padding(.vertical, 16)
+        .overlay(Rule(color: p.border), alignment: .top)
     }
 }
 
