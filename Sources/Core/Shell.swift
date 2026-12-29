@@ -18,6 +18,10 @@ struct ProcessRunner: CommandRunning {
     /// Longest a command may run before it is stopped (it then counts as failed).
     var timeout: TimeInterval = 120
 
+    /// `Process` raises an Objective-C exception for more than 4096 arguments. Swift cannot catch it, so
+    /// the app would quit: such a command is not started and counts as failed.
+    static let maxArguments = 4000
+
     /// `AGENT_SWEEPER_TRACE=1` (e.g. with `--scan-json`): every command and how long it took, on stderr.
     private static let trace = ProcessInfo.processInfo.environment["AGENT_SWEEPER_TRACE"] != nil
 
@@ -25,6 +29,9 @@ struct ProcessRunner: CommandRunning {
         // SPEC §4 invariant 19: signals go through kill(2) with one checked pid, never a command.
         if let why = Shell.forbiddenSignalCommandReason(executable, args) {
             return ShellResult(out: "", err: why, code: Shell.refusedCode)
+        }
+        guard args.count <= Self.maxArguments else {
+            return ShellResult(out: "", err: "too many arguments (\(args.count))", code: -1)
         }
         guard Self.trace else { return execute(executable, args, environment: environment) }
         let start = Date()

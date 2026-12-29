@@ -6,6 +6,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- Scan: the app no longer quits when a git worktree's branch changed more than about 4,000 files.
+- Session history: a transcript that cannot be read no longer makes the app quit; its folder is kept.
+
 ## [1.2.3] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).

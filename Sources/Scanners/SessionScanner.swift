@@ -62,8 +62,9 @@ struct SessionScanner: Scanner {
     private static func cwdIn(_ path: String, bytes maxBytes: Int) -> String? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
-        let data = h.readData(ofLength: maxBytes)
-        guard let r = data.range(of: cwdKey) else { return nil }
+        // Not `readData(ofLength:)`: it raises an Objective-C exception when the read fails (a folder with a
+        // transcript's name, a disk error), which Swift cannot catch, so the app would quit.
+        guard let data = try? h.read(upToCount: maxBytes), let r = data.range(of: cwdKey) else { return nil }
         return cwdValue(data, at: r.upperBound)
     }
 

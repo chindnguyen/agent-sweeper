@@ -1104,7 +1104,7 @@ final class SessionScannerTests: ScannerTestCase {
 
         try age(dir, days: 45)
         let items = await scan(SessionScanner(), ctx())
-        XCTAssertNotEqual(items.first { $0.path == dir }?.safety, .safe, "what it belongs to is unknown")
+        XCTAssertEqual(items.first { $0.path == dir }?.safety, .keep, "what it belongs to is unknown")
     }
 
     func testEditorWorkspaces() async throws {
