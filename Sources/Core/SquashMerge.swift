@@ -9,6 +9,8 @@ import Foundation
 extension WorktreeInspector {
     /// Most commits of main tried for one worktree. Few get this far: they must change the same files.
     static let maxSquashCandidates = 20
+    /// Few enough for `ProcessRunner.maxArguments` and, with long paths, for the system's limit on their size.
+    static let filesPerCommand = 500
 
     func isSquashMerged(_ wt: String, into main: String) -> Bool {
         // A partial clone must not go to the network for objects it does not have.
@@ -24,10 +26,6 @@ extension WorktreeInspector {
         let files = Set(Self.nulFields(diff.out))
         // No net change: nothing shows that its commits were merged rather than undone.
         guard diff.code == 0, let anyFile = files.min() else { return false }
-        // The built-in `union` keeps lines the branch deleted, so equal trees would prove less.
-        let attributes = git(["check-attr", "-z", "merge", "--"] + files.sorted())
-        guard attributes.code == 0, !Self.nulFields(attributes.out).contains("union") else { return false }
-
         // The squash commit changes the same files, so it is among the commits that change any one of them.
         // Fields: \u{1}<commit> <tree> <parent>, then its files.
         let log = git(["log", "--no-merges", "--no-follow", "--no-show-signature", "--full-diff", "--name-only", "-z",
@@ -41,6 +39,15 @@ extension WorktreeInspector {
             candidates.append((ids[1], ids[2]))
         }
         guard !candidates.isEmpty else { return false }
+
+        // The built-in `union` keeps lines the branch deleted, so equal trees would prove less.
+        // A branch can change thousands of files, more than one command takes: a part at a time.
+        let names = files.sorted()
+        for start in stride(from: 0, to: names.count, by: Self.filesPerCommand) {
+            let part = names[start..<min(start + Self.filesPerCommand, names.count)]
+            let attributes = git(["check-attr", "-z", "merge", "--"] + part)
+            guard attributes.code == 0, !Self.nulFields(attributes.out).contains("union") else { return false }
+        }
 
         // `merge-tree` writes the merged files as git objects: into a temporary folder, not the repo.
         let objects = git(["rev-parse", "--path-format=absolute", "--git-path", "objects"])

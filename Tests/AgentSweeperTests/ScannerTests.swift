@@ -1095,6 +1095,18 @@ final class SessionScannerTests: ScannerTestCase {
         XCTAssertEqual(SessionScanner.cwd(fromTranscript: f), "/Users/x/My \"Repo\"/aé")
     }
 
+    /// A folder named like a transcript opens, but reading it fails: the scan goes on without it.
+    func testTranscriptThatCannotBeRead() async throws {
+        let dir = env.home + "/.claude/projects/-gone-app"
+        let folder = try env.mkdir(dir + "/\(sessionID).jsonl")
+        XCTAssertNil(SessionScanner.cwd(fromTranscript: folder))
+        XCTAssertNil(SessionScanner.recentCwds(fromTranscript: folder), "cannot tell")
+
+        try age(dir, days: 45)
+        let items = await scan(SessionScanner(), ctx())
+        XCTAssertEqual(items.first { $0.path == dir }?.safety, .keep, "what it belongs to is unknown")
+    }
+
     func testEditorWorkspaces() async throws {
         let ws = env.home + "/Library/Application Support/Cursor/User/workspaceStorage"
         try env.write(ws + "/h1/workspace.json", #"{"folder":"file:///nowhere/My%20App"}"#)

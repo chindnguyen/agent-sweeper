@@ -268,7 +268,8 @@ enum DockerParse {
         guard lstat(path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_size <= 64 * 1024 else { return nil }
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
-        let data = h.readData(ofLength: 64 * 1024)
+        // `readData(ofLength:)` would raise an exception Swift cannot catch when the read fails.
+        guard let data = try? h.read(upToCount: 64 * 1024) ?? Data() else { return nil }
         return String(data: data, encoding: .utf8)
     }
 
