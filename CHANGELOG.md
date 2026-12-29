@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+### Fixed
+
+- First run: the setup steps now scroll, and Back and Continue stay in view. Before, with several project folders found or added, the Folders step was taller than its window and Continue could not be reached.
+
 ## [1.2.3] - 2026-12-28
 
 Full release notes: [docs/release-notes/1.2.3.md](docs/release-notes/1.2.3.md).
