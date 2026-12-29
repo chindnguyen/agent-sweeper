@@ -6,6 +6,10 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-29
+
+Full release notes: [docs/release-notes/1.2.4.md](docs/release-notes/1.2.4.md).
+
 ### Fixed
 
 - First run: the setup steps now scroll, and Back and Continue stay in view. Before, with several project folders found or added, the Folders step was taller than its window and Continue could not be reached.
@@ -17,7 +21,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 - Cleanup history: a long history no longer slows the window down. Nothing is removed from it.
 - Session history: a deleted project with many very large transcripts no longer means reading gigabytes on every scan. When some of them could not be checked, the folder is to review instead of safe.
 - Git worktrees: checking for a squash merge takes about a minute per worktree at most. One that needs longer, in a very large repo, counts as not merged and is kept.
-- Session history: a transcript that cannot be read no longer makes the app quit; its folder is kept.
+- Session history: a transcript that cannot be read no longer makes the app quit; its folder is never cleaned automatically.
 
 ## [1.2.3] - 2026-12-28
 
@@ -204,7 +208,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
