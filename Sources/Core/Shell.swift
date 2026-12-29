@@ -88,6 +88,8 @@ struct ProcessRunner: CommandRunning {
         }
         // `terminationStatus` raises an exception while the process runs: only read it after its end.
         if stopping || !exited || !readAll { return ShellResult(out: "", err: "timed out after \(Int(limit)) s", code: -2) }
+        // Part of an output must never pass for all of it (`git status` with nothing in it is a clean folder).
+        if output.failed || errors.failed { return ShellResult(out: "", err: "its output could not be read", code: -1) }
         return ShellResult(out: output.text, err: errors.text, code: p.terminationStatus)
     }
 
@@ -102,6 +104,8 @@ struct ProcessRunner: CommandRunning {
         let fd: Int32
         var data = Data()
         var ended = false
+        /// Ended by a read that failed: the rest is missing.
+        var failed = false
 
         init(fd: Int32) { self.fd = fd }
 
@@ -123,7 +127,14 @@ struct ProcessRunner: CommandRunning {
         private mutating func readOnce() {
             var buffer = [UInt8](repeating: 0, count: 65_536)
             let n = Darwin.read(fd, &buffer, buffer.count)
-            if n > 0 { data.append(contentsOf: buffer[0..<n]) } else if n == 0 || errno != EINTR { ended = true }
+            if n > 0 {
+                data.append(contentsOf: buffer[0..<n])
+            } else if n == 0 {
+                ended = true
+            } else if errno != EINTR, errno != EAGAIN {
+                ended = true
+                failed = true
+            }
         }
     }
 }
