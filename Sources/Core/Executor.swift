@@ -434,11 +434,12 @@ final class Executor {
 
     /// Name of another unlocked worktree of `repo` that `git worktree prune` would remove but that we
     /// would not prune on its own; nil when pruning only touches safe entries. With `listed` (resolved
-    /// paths), an entry that is not in it stops the prune too.
+    /// paths), an entry that is not in it stops the prune too. No list from git stops it as well.
     static func unsafePruneSibling(repo: String, except path: String, listed: Set<String>? = nil, runner: CommandRunning) -> String? {
         let inspector = WorktreeInspector(runner: runner)
         let target = FS.resolvedOrSelf(path)
-        for raw in inspector.listWorktrees(repo: repo)
+        guard let worktrees = inspector.readWorktrees(repo: repo) else { return (repo as NSString).lastPathComponent }
+        for raw in worktrees
         where !raw.locked && raw.path != path && FS.resolvedOrSelf(raw.path) != target {
             let presence = WorktreeInspector.presence(raw.path)
             guard raw.prunable || presence != .present else { continue }

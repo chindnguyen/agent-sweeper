@@ -6,18 +6,22 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ## [Unreleased]
 
+## [1.2.4] - 2026-12-29
+
+Full release notes: [docs/release-notes/1.2.4.md](docs/release-notes/1.2.4.md).
+
 ### Fixed
 
 - First run: the setup steps now scroll, and Back and Continue stay in view. Before, with several project folders found or added, the Folders step was taller than its window and Continue could not be reached.
 - Scan: the app no longer quits when a git worktree's branch changed more than about 4,000 files.
-- Scanning and cleaning: a command that does not stop when its time is up, or that leaves another program running behind it, no longer makes the app wait forever. This could happen with a git repo on a network drive that stopped answering. A git worktree whose changes could not be read in time is kept.
+- Scanning and cleaning: a command that does not stop when its time is up, or that leaves another program running behind it, no longer makes the app wait forever. This could happen with a git repo on a network drive that stopped answering. A git worktree whose changes or unpushed commits could not be read in time is kept, and missing worktrees are not pruned when git cannot list the repo's worktrees.
 - Scanning: checking which folders changed since the last scan stays fast after a very large number of file changes, and can no longer crash when macOS answers late.
 - Running processes: a process with a very long argument, such as a file passed as base64, no longer freezes the list.
-- Installers: a disk image that takes more than 30 seconds to open is detached again, at the latest by a later scan, instead of staying mounted. An image you opened yourself during a scan is never detached.
+- Installers: a disk image that takes more than 30 seconds to open is detached again, at the latest by a later scan, instead of staying mounted. An image you already have open is left alone.
 - Cleanup history: a long history no longer slows the window down. Nothing is removed from it.
 - Session history: a deleted project with many very large transcripts no longer means reading gigabytes on every scan. When some of them could not be checked, the folder is to review instead of safe.
 - Git worktrees: checking for a squash merge takes about a minute per worktree at most. One that needs longer, in a very large repo, counts as not merged and is kept.
-- Session history: a transcript that cannot be read no longer makes the app quit; its folder is kept.
+- Session history: a transcript that cannot be read no longer makes the app quit; its folder is never cleaned automatically.
 
 ## [1.2.3] - 2026-12-28
 
@@ -204,7 +208,8 @@ First public release. Full release notes: [docs/release-notes/1.0.0.md](docs/rel
 - `--scan-json`, a read-only scan from the command line.
 - Signed updates through Sparkle.
 
-[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...HEAD
+[Unreleased]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.4...HEAD
+[1.2.4]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.3...v1.2.4
 [1.2.3]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.2...v1.2.3
 [1.2.2]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.1...v1.2.2
 [1.2.1]: https://github.com/chindnguyen/agent-sweeper/compare/v1.2.0...v1.2.1
