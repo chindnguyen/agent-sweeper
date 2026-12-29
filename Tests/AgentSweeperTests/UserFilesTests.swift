@@ -263,6 +263,35 @@ final class UserFilesTests: XCTestCase {
         XCTAssertEqual(ScanUtil.list(mountRoot), [], "its folder is gone")
     }
 
+    /// Opened by the user after the scan began: `attach` succeeds and returns their mount, which stays.
+    func testAnImageTheUserHasOpenIsReadButNotDetached() throws {
+        let dmg = try env.write(env.base + "/Open.dmg", "x")
+        let volume = try env.mkdir(env.base + "/Volumes/Open")
+        try installApp("Foo", id: "com.example.foo", version: "1.0", in: volume)
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["system-entities": [["mount-point": volume]]], format: .xml, options: 0)
+        let runner = RecordingRunner()
+        runner.fake = { args in
+            args.first == "attach" ? ShellResult(out: String(decoding: plist, as: UTF8.self), err: "", code: 0) : ShellResult(out: "", err: "", code: 1)
+        }
+        let found = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot).inspect(dmg)
+        XCTAssertEqual(found, .app(name: "Foo", bundleID: "com.example.foo", version: "1.0"))
+        XCTAssertFalse(runner.calls.contains { $0.args.first == "detach" })
+        XCTAssertEqual(ScanUtil.list(mountRoot), [])
+    }
+
+    /// Still nothing when the looks are over: its folder stays, so that a later scan finds a late mount.
+    func testTheFolderStaysWhileTheImageMayStillCome() throws {
+        let dmg = try env.write(env.base + "/Late.dmg", "x")
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        let runner = RecordingRunner()
+        runner.fake = { ShellResult(out: "", err: "", code: $0.first == "attach" ? -2 : 1) }
+        let inspector = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot)
+        inspector.settle = 0
+        XCTAssertEqual(inspector.inspect(dmg), .unreadable)
+        XCTAssertEqual(ScanUtil.list(mountRoot).count, 1)
+    }
+
     /// A mount left by a run that quit halfway goes at the next scan; one being read right now stays.
     func testAnOldMountOfOursIsDetached() throws {
         let mountRoot = try env.mkdir(env.base + "/mnt")

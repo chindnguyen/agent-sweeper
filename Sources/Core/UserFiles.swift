@@ -247,7 +247,7 @@ final class HdiutilInspector: DiskImageInspecting {
         let old = images.flatMap(\.mounts).filter(isLeftover)
         if !old.isEmpty {
             for m in old {
-                detach(m)
+                detach(m, force: false)   // someone may be looking at it by now
                 rmdir((m as NSString).deletingLastPathComponent)
             }
             images = attached()
@@ -271,24 +271,36 @@ final class HdiutilInspector: DiskImageInspecting {
         return Date().timeIntervalSince(made) > Self.leftoverAge
     }
 
-    private func detach(_ mount: String) {
-        if hdiutil(["detach", mount]).code != 0 { _ = hdiutil(["detach", mount, "-force"]) }
+    /// `force`: only for a mount this very call made, which nobody else can be using yet.
+    private func detach(_ mount: String, force: Bool) {
+        if hdiutil(["detach", mount]).code != 0, force { _ = hdiutil(["detach", mount, "-force"]) }
+    }
+
+    /// The mounts inside our own folder. `attach` also returns where the user already has the image open.
+    private static func own(_ mounts: [String], in folder: String) -> [String] {
+        let folders = [folder + "/", FS.resolvedOrSelf(folder) + "/"]
+        return mounts.filter { m in folders.contains { m.hasPrefix($0) } }
     }
 
     /// After an `attach` that failed or ran out of time: macOS may have attached the image all the same, or
-    /// do so a moment later. `image` was not attached before, so one without any mount is ours too.
-    private func detachUnfinished(_ image: String, in folder: String, timedOut: Bool) {
-        let image = FS.resolvedOrSelf(image), folders = [folder + "/", FS.resolvedOrSelf(folder) + "/"]
+    /// do so a moment later. False when it may still come.
+    private func detachUnfinished(_ image: String, in folder: String, timedOut: Bool) -> Bool {
+        let image = FS.resolvedOrSelf(image)
         var found = false
+        var unmounted: String?   // attached with no mount at the last look
         for look in 0..<(timedOut ? 5 : 1) {
             if look > 0 { Thread.sleep(forTimeInterval: settle) }
-            let ours = attached().filter { $0.image == image }.flatMap { a -> [String] in
-                a.mounts.isEmpty ? [a.device].compactMap { $0 } : a.mounts.filter { m in folders.contains { m.hasPrefix($0) } }
-            }
-            if ours.isEmpty, found { return }
-            found = found || !ours.isEmpty
-            ours.forEach(detach)
+            let now = attached().filter { $0.image == image }
+            let ours = now.flatMap { Self.own($0.mounts, in: folder) }
+            // No mount yet may be the user opening it right now: only when it stays so.
+            let device = now.first { $0.mounts.isEmpty }?.device
+            if ours.isEmpty, device == nil, found { return true }
+            ours.forEach { detach($0, force: true) }
+            if let device, device == unmounted { detach(device, force: false); found = true }
+            if !ours.isEmpty { found = true }
+            unmounted = device
         }
+        return !timedOut
     }
 
     func inspect(_ path: String) -> DiskImageContent {
@@ -309,17 +321,19 @@ final class HdiutilInspector: DiskImageInspecting {
         }
         let folder = (mountRoot as NSString).appendingPathComponent(Self.mountFolderPrefix + UUID().uuidString)
         guard (try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)) != nil else { return .unreadable }
-        // Only ever an empty folder: with something still mounted in it, it stays.
-        defer { rmdir(folder) }
+        // Only ever an empty folder. It stays while the image may still be mounted in it, so that a later
+        // scan finds that mount.
+        var done = true
+        defer { if done { rmdir(folder) } }
         let attach = hdiutil(["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify",
                               "-mountrandom", folder, "-plist", path])
         guard attach.code == 0, let d = Self.plist(attach.out) as? [String: Any],
               let entities = d["system-entities"] as? [[String: Any]] else {
-            detachUnfinished(path, in: folder, timedOut: attach.code == -2)
+            done = detachUnfinished(path, in: folder, timedOut: attach.code == -2)
             return .unreadable
         }
         let mounts = entities.compactMap { $0["mount-point"] as? String }
-        defer { mounts.forEach(detach) }
+        defer { Self.own(mounts, in: folder).forEach { detach($0, force: true) } }
         for m in mounts {
             for name in ScanUtil.list(m) where name.hasSuffix(".app") {
                 if let app = InstalledApps.read(m + "/" + name) {
