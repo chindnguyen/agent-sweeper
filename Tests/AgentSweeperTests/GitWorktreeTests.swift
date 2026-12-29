@@ -80,6 +80,17 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(info.cleanItem(idleDays: 0).safety, .keep)
     }
 
+    /// Merged into a local main only, and the unpushed count gives no answer: not "nothing unpushed".
+    func testAnUnpushedCountWithNoAnswerKeepsTheWorktree() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try git.git(repo, "remote", "remove", "origin")
+        let runner = RecordingRunner()
+        runner.fake = { $0.contains("rev-list") ? ShellResult(out: "", err: "timed out after 120 s", code: -2) : nil }
+        let info = try XCTUnwrap(WorktreeInspector(runner: runner).inspectOne(repo: repo, path: wt))
+        XCTAssertTrue(info.merged)
+        XCTAssertEqual(info.cleanItem(idleDays: 0).safety, .keep)
+    }
+
     /// Claude Code writes `.claude/settings.local.json` and `launch.json` into every worktree it opens:
     /// not work. The worktree is safe and removed (those files first, never --force); a real
     /// untracked file next to them keeps it, and then nothing is touched.
@@ -598,6 +609,16 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertEqual(out.first?.result, .skipped, out.first?.reason ?? "")
         XCTAssertFalse(runner.gitArgs.contains(["worktree", "prune"]))
         XCTAssertEqual(WorktreeInspector().listWorktrees(repo: repo).count, 2, "nothing pruned")
+    }
+
+    /// A list git could not give is not "no other worktrees": nothing is pruned.
+    func testPruneRefusedWhenGitCannotListTheWorktrees() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        try FileManager.default.removeItem(atPath: wt)
+        let runner = RecordingRunner()
+        runner.fake = { $0.contains("list") ? ShellResult(out: "", err: "timed out after 120 s", code: -2) : nil }
+        XCTAssertNotNil(Executor.unsafePruneSibling(repo: repo, except: wt, runner: runner))
+        XCTAssertNil(Executor.unsafePruneSibling(repo: repo, except: wt, runner: ProcessRunner()))
     }
 
     /// `git worktree remove` stopped halfway: `.git` is gone, the rest is not. Never "folder is gone".

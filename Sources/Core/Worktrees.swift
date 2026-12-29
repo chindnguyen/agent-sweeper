@@ -171,8 +171,13 @@ struct WorktreeInspector {
 
     private func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
 
-    func listWorktrees(repo: String) -> [RawWT] {
-        let out = git(["worktree", "list", "--porcelain"], repo).out
+    func listWorktrees(repo: String) -> [RawWT] { readWorktrees(repo: repo) ?? [] }
+
+    /// nil when git gave no list, which is not "no worktrees".
+    func readWorktrees(repo: String) -> [RawWT]? {
+        let listing = git(["worktree", "list", "--porcelain"], repo)
+        guard listing.code == 0 else { return nil }
+        let out = listing.out
         var res: [RawWT] = []
         var cur: RawWT?
         for line in out.components(separatedBy: "\n") {
@@ -322,8 +327,8 @@ struct WorktreeInspector {
         var unpushed = 0, isPushed = true
         if !(merged && facts?.mainIsRemote == true) {
             let r = git(["rev-list", "--count", "HEAD", "--not", "--remotes"], wt)
-            unpushed = Int(r.out) ?? 0
-            isPushed = r.code == 0 && r.out == "0"   // a failed count is not "nothing unpushed"
+            unpushed = r.code == 0 ? Int(r.out) ?? 1 : 1   // a failed count is not "nothing unpushed"
+            isPushed = unpushed == 0
         }
         let inside = nested ?? Self.checkoutInside(wt)
         // Only when nothing else keeps it: this takes several more commands. A detached HEAD must be on a
