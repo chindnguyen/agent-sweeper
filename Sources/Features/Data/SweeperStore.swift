@@ -660,6 +660,8 @@ final class SweeperStore: ObservableObject {
         let startedAt = Date()
         let minimum = Self.minimumProgressTime
         let lock = cleanLock
+        let source = provider
+        let suggestsSharing = sharePromptEnabled()
         Task.detached(priority: .userInitiated) { [weak self] in
             // The Executor runs items one by one on this thread; each step sends a copy of the
             // running totals to the main actor, which keeps only the newest one.
@@ -679,7 +681,9 @@ final class SweeperStore: ObservableObject {
             // just flash it.
             let left = minimum - Date().timeIntervalSince(startedAt)
             if left > 0 { try? await Task.sleep(nanoseconds: UInt64(left * 1_000_000_000)) }
-            await self?.finishClean(outcomes, freeBefore: before)
+            // Only the share card needs the whole history.
+            let history = suggestsSharing ? source.allHistory() : nil
+            await self?.finishClean(outcomes, freeBefore: before, history: history)
         }
     }
 
@@ -695,14 +699,15 @@ final class SweeperStore: ObservableObject {
         }
     }
 
-    /// `freeBefore`: free space read right before the Executor ran (for the share card).
-    func finishClean(_ outcomes: [ExecutionOutcome], freeBefore: DiskStatus?) {
+    /// `freeBefore`: free space read right before the Executor ran (for the share card). `history`: the whole
+    /// history, already read off the main thread.
+    func finishClean(_ outcomes: [ExecutionOutcome], freeBefore: DiskStatus?, history all: [HistoryEntry]? = nil) {
         isCleaning = false
         cleanProgress = nil
         report = CleanReport(outcomes: outcomes)
         share = sharePromptEnabled()
             ? ShareSummary.make(outcomes: outcomes, trigger: .manual, before: freeBefore,
-                                after: provider.diskStatus(), history: provider.allHistory())
+                                after: provider.diskStatus(), history: all ?? provider.allHistory())
             : nil
         rescan()
         // The rescan this clean starts keeps the card; the one after it removes it.

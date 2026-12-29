@@ -68,6 +68,18 @@ final class GitWorktreeTests: XCTestCase {
         XCTAssertNoThrow(try git.git(repo, "rev-parse", "--verify", "feature"))
     }
 
+    /// `git status` out of time says nothing: that is not a worktree with nothing changed.
+    func testAStatusWithNoAnswerKeepsTheWorktree() throws {
+        let (repo, wt) = try git.repoWithWorktree()
+        let runner = RecordingRunner()
+        runner.fake = { args in
+            args.contains("status") && !args.contains("--ignored=traditional")
+                ? ShellResult(out: "", err: "timed out after 120 s", code: -2) : nil
+        }
+        let info = try XCTUnwrap(WorktreeInspector(runner: runner).inspectOne(repo: repo, path: wt))
+        XCTAssertEqual(info.cleanItem(idleDays: 0).safety, .keep)
+    }
+
     /// Claude Code writes `.claude/settings.local.json` and `launch.json` into every worktree it opens:
     /// not work. The worktree is safe and removed (those files first, never --force); a real
     /// untracked file next to them keeps it, and then nothing is touched.

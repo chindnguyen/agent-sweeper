@@ -227,6 +227,89 @@ final class UserFilesTests: XCTestCase {
         for flag in ["-readonly", "-nobrowse", "-noautoopen", "-noverify"] { XCTAssertTrue(attach.contains(flag), flag) }
     }
 
+    /// An `attach` stopped at its time limit may still attach the image, even after it returned.
+    func testAnImageAttachedAfterTheTimeLimitIsDetached() throws {
+        let dmg = try env.write(env.base + "/Slow.dmg", "x")
+        let mine = try env.mkdir(env.base + "/Volumes/Slow")   // the same image, opened by the user
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        func info(_ mounts: [String]) -> ShellResult {
+            let images: [[String: Any]] = mounts.isEmpty ? [] : [["image-path": dmg, "system-entities": mounts.map { ["mount-point": $0] }]]
+            let d = try! PropertyListSerialization.data(fromPropertyList: ["images": images], format: .xml, options: 0)
+            return ShellResult(out: String(decoding: d, as: UTF8.self), err: "", code: 0)
+        }
+        let runner = RecordingRunner()
+        var mounted: String?, looks = 0, detached: [String] = []
+        runner.fake = { args in
+            switch args.first {
+            case "attach":
+                let folder = args[args.firstIndex(of: "-mountrandom")! + 1]
+                mounted = folder + "/dmg.abc"
+                return ShellResult(out: "", err: "timed out after 30 s", code: -2)
+            case "info":
+                looks += 1
+                return info(looks < 3 ? [] : [mine] + (mounted.map { [$0] } ?? []))
+            case "detach":
+                detached.append(args[1])
+                mounted = nil
+                return ShellResult(out: "", err: "", code: 0)
+            default: return ShellResult(out: "", err: "", code: 1)
+            }
+        }
+        let inspector = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot)
+        inspector.settle = 0
+        XCTAssertEqual(inspector.inspect(dmg), .unreadable)
+        XCTAssertEqual(detached.count, 1)
+        XCTAssertTrue(detached.first?.hasSuffix("/dmg.abc") ?? false, "never the user's own mount")
+        XCTAssertEqual(ScanUtil.list(mountRoot), [], "its folder is gone")
+    }
+
+    /// Opened by the user after the scan began: `attach` succeeds and returns their mount, which stays.
+    func testAnImageTheUserHasOpenIsReadButNotDetached() throws {
+        let dmg = try env.write(env.base + "/Open.dmg", "x")
+        let volume = try env.mkdir(env.base + "/Volumes/Open")
+        try installApp("Foo", id: "com.example.foo", version: "1.0", in: volume)
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        let plist = try PropertyListSerialization.data(fromPropertyList: ["system-entities": [["mount-point": volume]]], format: .xml, options: 0)
+        let runner = RecordingRunner()
+        runner.fake = { args in
+            args.first == "attach" ? ShellResult(out: String(decoding: plist, as: UTF8.self), err: "", code: 0) : ShellResult(out: "", err: "", code: 1)
+        }
+        let found = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot).inspect(dmg)
+        XCTAssertEqual(found, .app(name: "Foo", bundleID: "com.example.foo", version: "1.0"))
+        XCTAssertFalse(runner.calls.contains { $0.args.first == "detach" })
+        XCTAssertEqual(ScanUtil.list(mountRoot), [])
+    }
+
+    /// Still nothing when the looks are over: its folder stays, so that a later scan finds a late mount.
+    func testTheFolderStaysWhileTheImageMayStillCome() throws {
+        let dmg = try env.write(env.base + "/Late.dmg", "x")
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        let runner = RecordingRunner()
+        runner.fake = { ShellResult(out: "", err: "", code: $0.first == "attach" ? -2 : 1) }
+        let inspector = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot)
+        inspector.settle = 0
+        XCTAssertEqual(inspector.inspect(dmg), .unreadable)
+        XCTAssertEqual(ScanUtil.list(mountRoot).count, 1)
+    }
+
+    /// A mount left by a run that quit halfway goes at the next scan; one being read right now stays.
+    func testAnOldMountOfOursIsDetached() throws {
+        let mountRoot = try env.mkdir(env.base + "/mnt")
+        let old = try env.mkdir(mountRoot + "/" + HdiutilInspector.mountFolderPrefix + "old/dmg.a")
+        let new = try env.mkdir(mountRoot + "/" + HdiutilInspector.mountFolderPrefix + "new/dmg.b")
+        let other = try env.mkdir(mountRoot + "/else/dmg.c")
+        for p in [old, other] {
+            try FileManager.default.setAttributes([.modificationDate: Date(timeIntervalSinceNow: -3600)],
+                                                  ofItemAtPath: (p as NSString).deletingLastPathComponent)
+        }
+        let images = [old, new, other].map { ["image-path": "/x" + $0, "system-entities": [["mount-point": $0]]] as [String: Any] }
+        let xml = String(decoding: try PropertyListSerialization.data(fromPropertyList: ["images": images], format: .xml, options: 0), as: UTF8.self)
+        let runner = RecordingRunner()
+        runner.fake = { $0.first == "info" ? ShellResult(out: xml, err: "", code: 0) : ShellResult(out: "", err: "", code: 0) }
+        _ = HdiutilInspector(runner: runner, cache: nil, mountRoot: mountRoot).mountedImages()
+        XCTAssertEqual(runner.calls.filter { $0.args.first == "detach" }.map { $0.args[1] }, [FS.resolvedOrSelf(old)])
+    }
+
     // MARK: §5.8 Screenshots
 
     @discardableResult

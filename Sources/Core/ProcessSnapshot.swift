@@ -427,13 +427,15 @@ enum SecretMasker {
     // A prefix is allowed: --db-password, --githubToken, --api_key…
     private static let flagRule = #"(?i)(?<![\w-])(--[\w-]*?(?:"# + flagNames + #"))(=|\s+)(\S+)"#
     private static let jsonRule = #"(?i)("[\w.-]*(?:"# + keyWords + #")[\w.-]*"\s*:\s*)"[^"]*""#
-    private static let pairRule = #"(?i)([\w.-]*(?:"# + keyWords + #"))=([^\s&"']+)"#
+    private static let pairRule = #"(?i)("# + keyWords + #")=([^\s&"']+)"#
 
+    // No rule may begin with an open-ended run (`[\w.-]*`): on one long word, such as a base64 argument,
+    // it is tried again from every character, which took minutes for 40 KB. A rule starts at what follows it.
     private static let ruleSources: [(String, String)] = [
         // https://user:password@host → https://user:***@host
-        (#"(?i)([a-z][a-z0-9+.-]*://[^\s/:@]+):[^\s/@]+@"#, "$1:***@"),
+        (#"(?i)([a-z0-9+.-]://[^\s/:@]+):[^\s/@]+@"#, "$1:***@"),
         // https://<token>@host (a long user name is a token)
-        (#"(?i)([a-z][a-z0-9+.-]*://)[^\s/:@]{12,}@"#, "$1***@"),
+        (#"(?i)([a-z0-9+.-]://)[^\s/:@]{12,}@"#, "$1***@"),
         // curl -u user:password
         (#"(?<![\w-])(-u|--user)(=|\s+)([^\s:]+):\S+"#, "$1$2$3:***"),
         // --header "Name: value" (ps drops the quotes, so the value may be the next word or two)

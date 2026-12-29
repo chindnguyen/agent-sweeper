@@ -188,36 +188,12 @@ protocol DiskImageInspecting {
     func inspect(_ path: String) -> DiskImageContent
 }
 
-/// Runs a process with a time limit; stdin is empty, so nothing can wait on a prompt.
+/// Runs a process with a short time limit; stdin is empty, so nothing can wait on a prompt.
 struct TimedProcessRunner: CommandRunning {
     var timeout: TimeInterval = 30
 
     func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult {
-        let p = Process()
-        p.executableURL = URL(fileURLWithPath: executable)
-        p.arguments = args
-        p.environment = environment
-        let out = Pipe(), err = Pipe()
-        p.standardOutput = out
-        p.standardError = err
-        p.standardInput = FileHandle.nullDevice
-        let done = DispatchSemaphore(value: 0)
-        p.terminationHandler = { _ in done.signal() }
-        do { try p.run() } catch { return ShellResult(out: "", err: error.localizedDescription, code: -1) }
-        var outData = Data(), errData = Data()
-        let readers = DispatchGroup()
-        DispatchQueue.global().async(group: readers) { outData = out.fileHandleForReading.readDataToEndOfFile() }
-        DispatchQueue.global().async(group: readers) { errData = err.fileHandleForReading.readDataToEndOfFile() }
-        if done.wait(timeout: .now() + timeout) == .timedOut {
-            p.terminate()
-            _ = done.wait(timeout: .now() + 5)
-            _ = readers.wait(timeout: .now() + 2)
-            return ShellResult(out: "", err: "timed out", code: -2)
-        }
-        _ = readers.wait(timeout: .now() + 5)
-        return ShellResult(out: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           err: String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           code: p.terminationStatus)
+        ProcessRunner(timeout: timeout).run(executable, args, environment: environment)
     }
 }
 
@@ -247,11 +223,84 @@ final class HdiutilInspector: DiskImageInspecting {
         return try? PropertyListSerialization.propertyList(from: Data(text[start.lowerBound...].utf8), format: nil)
     }
 
-    func mountedImages() -> Set<String> {
+    /// A disk image attached right now, with what it can be detached by.
+    private struct Attached {
+        var image: String
+        var device: String?
+        var mounts: [String]
+    }
+
+    private func attached() -> [Attached] {
         let r = hdiutil(["info", "-plist"])
         guard r.code == 0, let root = Self.plist(r.out) as? [String: Any],
               let images = root["images"] as? [[String: Any]] else { return [] }
-        return Set(images.compactMap { $0["image-path"] as? String }.map(FS.resolvedOrSelf))
+        return images.compactMap { i in
+            guard let path = i["image-path"] as? String else { return nil }
+            let entities = i["system-entities"] as? [[String: Any]] ?? []
+            return Attached(image: FS.resolvedOrSelf(path), device: entities.compactMap { $0["dev-entry"] as? String }.first,
+                            mounts: entities.compactMap { $0["mount-point"] as? String }.map(FS.resolvedOrSelf))
+        }
+    }
+
+    func mountedImages() -> Set<String> {
+        var images = attached()
+        let old = images.flatMap(\.mounts).filter(isLeftover)
+        if !old.isEmpty {
+            for m in old {
+                detach(m, force: false)   // someone may be looking at it by now
+                rmdir((m as NSString).deletingLastPathComponent)
+            }
+            images = attached()
+        }
+        return Set(images.map(\.image))
+    }
+
+    /// Each image is attached in a folder of its own with this name, so a mount of ours is never taken for
+    /// one the user opened.
+    static let mountFolderPrefix = "agent-sweeper-image-"
+    /// No reading takes this long: an older mount of ours was left by a run that stopped halfway.
+    static let leftoverAge: TimeInterval = 600
+    /// Wait between two looks for an image that `hdiutil` may still be attaching.
+    var settle: TimeInterval = 1
+
+    private func isLeftover(_ mount: String) -> Bool {
+        let folder = (mount as NSString).deletingLastPathComponent
+        guard (folder as NSString).lastPathComponent.hasPrefix(Self.mountFolderPrefix),
+              (folder as NSString).deletingLastPathComponent == WalkCache.normalize(FS.resolvedOrSelf(mountRoot)),
+              let made = FS.mtime(folder) else { return false }
+        return Date().timeIntervalSince(made) > Self.leftoverAge
+    }
+
+    /// `force`: only for a mount this very call made, which nobody else can be using yet.
+    private func detach(_ mount: String, force: Bool) {
+        if hdiutil(["detach", mount]).code != 0, force { _ = hdiutil(["detach", mount, "-force"]) }
+    }
+
+    /// The mounts inside our own folder. `attach` also returns where the user already has the image open.
+    private static func own(_ mounts: [String], in folder: String) -> [String] {
+        let folders = [folder + "/", FS.resolvedOrSelf(folder) + "/"]
+        return mounts.filter { m in folders.contains { m.hasPrefix($0) } }
+    }
+
+    /// After an `attach` that failed or ran out of time: macOS may have attached the image all the same, or
+    /// do so a moment later. False when it may still come.
+    private func detachUnfinished(_ image: String, in folder: String, timedOut: Bool) -> Bool {
+        let image = FS.resolvedOrSelf(image)
+        var found = false
+        var unmounted: String?   // attached with no mount at the last look
+        for look in 0..<(timedOut ? 5 : 1) {
+            if look > 0 { Thread.sleep(forTimeInterval: settle) }
+            let now = attached().filter { $0.image == image }
+            let ours = now.flatMap { Self.own($0.mounts, in: folder) }
+            // No mount yet may be the user opening it right now: only when it stays so.
+            let device = now.first { $0.mounts.isEmpty }?.device
+            if ours.isEmpty, device == nil, found { return true }
+            ours.forEach { detach($0, force: true) }
+            if let device, device == unmounted { detach(device, force: false); found = true }
+            if !ours.isEmpty { found = true }
+            unmounted = device
+        }
+        return !timedOut
     }
 
     func inspect(_ path: String) -> DiskImageContent {
@@ -270,14 +319,21 @@ final class HdiutilInspector: DiskImageInspecting {
             if Self.find("Software License Agreement", in: d) == true { return .licenseAgreement }
             if Self.find("Encrypted", in: d) == true { return .encrypted }
         }
+        let folder = (mountRoot as NSString).appendingPathComponent(Self.mountFolderPrefix + UUID().uuidString)
+        guard (try? FileManager.default.createDirectory(atPath: folder, withIntermediateDirectories: true)) != nil else { return .unreadable }
+        // Only ever an empty folder. It stays while the image may still be mounted in it, so that a later
+        // scan finds that mount.
+        var done = true
+        defer { if done { rmdir(folder) } }
         let attach = hdiutil(["attach", "-readonly", "-nobrowse", "-noautoopen", "-noverify",
-                              "-mountrandom", mountRoot, "-plist", path])
+                              "-mountrandom", folder, "-plist", path])
         guard attach.code == 0, let d = Self.plist(attach.out) as? [String: Any],
-              let entities = d["system-entities"] as? [[String: Any]] else { return .unreadable }
-        let mounts = entities.compactMap { $0["mount-point"] as? String }
-        defer {
-            for m in mounts where hdiutil(["detach", m]).code != 0 { _ = hdiutil(["detach", m, "-force"]) }
+              let entities = d["system-entities"] as? [[String: Any]] else {
+            done = detachUnfinished(path, in: folder, timedOut: attach.code == -2)
+            return .unreadable
         }
+        let mounts = entities.compactMap { $0["mount-point"] as? String }
+        defer { Self.own(mounts, in: folder).forEach { detach($0, force: true) } }
         for m in mounts {
             for name in ScanUtil.list(m) where name.hasSuffix(".app") {
                 if let app = InstalledApps.read(m + "/" + name) {

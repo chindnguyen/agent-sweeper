@@ -92,11 +92,21 @@ struct SessionScanner: Scanner {
     /// Looks at the last 1 MB, or the last 8 MB when that holds none. [] = the transcript names no folder;
     /// nil = cannot tell (unreadable, or none in the last 8 MB of a larger file).
     static func recentCwds(fromTranscript path: String) -> [String]? {
+        var once = 1
+        return recentCwds(fromTranscript: path, longReads: &once)
+    }
+
+    /// `longReads`: how many more times the last 8 MB may be read. With none left the answer is nil.
+    static func recentCwds(fromTranscript path: String, longReads: inout Int) -> [String]? {
         guard let h = FileHandle(forReadingAtPath: path) else { return nil }
         defer { try? h.close() }
         guard let size = try? h.seekToEnd() else { return nil }
         let windows: [UInt64] = [1024 * 1024, 8 * 1024 * 1024]
         for window in windows {
+            if window > windows[0] {
+                guard longReads > 0 else { return nil }
+                longReads -= 1
+            }
             let found: [String]? = autoreleasepool {
                 do {
                     try h.seek(toOffset: size > window ? size - window : 0)
@@ -126,6 +136,9 @@ struct SessionScanner: Scanner {
 
     /// How many transcripts of one folder are read; with more, the folder is never `safe`.
     static let maxTranscripts = 200
+    /// How many of them may take a long read (8 MB). Rarely any does; hundreds that do would be gigabytes on
+    /// every scan. With more, the folder is never `safe`.
+    static let maxLongReads = 8
 
     /// `cwd`, and the folder above it the project folder `name` stands for: a session may last have worked
     /// in a subfolder that is gone while its worktree is still there.
@@ -169,8 +182,9 @@ struct SessionScanner: Scanner {
         if !presences.contains(.present) {
             // The sessions may have moved to another folder since their first lines.
             var later: [String] = []
+            var longReads = maxLongReads
             for t in checked {
-                guard let c = recentCwds(fromTranscript: t) else { uncertain = true; continue }
+                guard let c = recentCwds(fromTranscript: t, longReads: &longReads) else { uncertain = true; continue }
                 later += c
             }
             later = (later + cwds).flatMap { withProjectFolder($0, name: name) }

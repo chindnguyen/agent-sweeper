@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 // MARK: - Process running
@@ -13,7 +14,7 @@ protocol CommandRunning {
     func run(_ executable: String, _ args: [String], environment: [String: String]) -> ShellResult
 }
 
-/// Runs a real process, draining stdout and stderr concurrently so neither pipe can fill up and block.
+/// Runs a real process, draining stdout and stderr together so neither pipe can fill up and block.
 struct ProcessRunner: CommandRunning {
     /// Longest a command may run before it is stopped (it then counts as failed).
     var timeout: TimeInterval = 120
@@ -51,40 +52,90 @@ struct ProcessRunner: CommandRunning {
         p.standardOutput = out
         p.standardError = err
         p.standardInput = FileHandle.nullDevice
+        let exit = DispatchSemaphore(value: 0)
+        p.terminationHandler = { _ in exit.signal() }
         do { try p.run() } catch { return ShellResult(out: "", err: error.localizedDescription, code: -1) }
-        // A hung command (git on a network drive, a stuck lock) must not hang a scan or a clean.
-        // A timer source, not asyncAfter: cancelling it releases its handler at once. An asyncAfter
-        // work item stays queued (holding the process and both pipes) for the whole timeout even
-        // when cancelled, which piled up thousands of open pipes during a scan until spawning a
-        // command failed with "Bad file descriptor". The handler holds the process weakly anyway.
-        let timedOut = Flag()
-        let watchdog = DispatchSource.makeTimerSource(queue: .global())
-        watchdog.setEventHandler { [weak p] in
-            if let p, p.isRunning { timedOut.set(); p.terminate() }
-        }
-        let limit = Shell.timeLimit(executable, args, usual: timeout)
-        watchdog.schedule(deadline: .now() + limit)
-        watchdog.resume()
-        defer { watchdog.cancel() }
         let outHandle = out.fileHandleForReading, errHandle = err.fileHandleForReading
         defer { try? outHandle.close(); try? errHandle.close() }
-        var errData = Data()
-        let errReader = Thread { errData = errHandle.readDataToEndOfFile() }
-        errReader.start()
-        let outData = outHandle.readDataToEndOfFile()
-        p.waitUntilExit()
-        while !errReader.isFinished { usleep(1000) }
-        if timedOut.value { return ShellResult(out: "", err: "timed out after \(Int(limit)) s", code: -2) }
-        return ShellResult(out: String(decoding: outData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           err: String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines),
-                           code: p.terminationStatus)
+
+        // A hung command (git on a network drive, a stuck lock) must not hang a scan or a clean. So
+        // nothing here waits without a limit: a command may ignore SIGTERM or be stuck in the kernel,
+        // and a program it left running may hold its pipes open long after it ended.
+        // `DispatchTime`, not `Date`: time the Mac spends asleep does not count.
+        let limit = Shell.timeLimit(executable, args, usual: timeout)
+        var deadline = DispatchTime.now() + limit
+        var output = PipeOutput(fd: outHandle.fileDescriptor), errors = PipeOutput(fd: errHandle.fileDescriptor)
+        var exited = false, stopping = false, readAll = false
+        while true {
+            if !exited, exit.wait(timeout: .now()) == .success {
+                exited = true
+                if !stopping { deadline = min(deadline, DispatchTime.now() + Self.grace) }
+            }
+            if output.ended, errors.ended {
+                readAll = true
+                if exited || exit.wait(timeout: deadline) == .success { exited = true; break }
+            }
+            if DispatchTime.now() >= deadline {
+                if exited || stopping { break }
+                stopping = true
+                p.terminate()
+                deadline = .now() + Self.grace
+                continue
+            }
+            // Once it has ended, all it wrote is in the pipes: nothing left to read means all of it was
+            // read, even while another program still holds them open.
+            if !PipeOutput.read(&output, &errors, wait: exited ? 0 : Self.tick), exited { readAll = true; break }
+        }
+        // `terminationStatus` raises an exception while the process runs: only read it after its end.
+        if stopping || !exited || !readAll { return ShellResult(out: "", err: "timed out after \(Int(limit)) s", code: -2) }
+        // Part of an output must never pass for all of it (`git status` with nothing in it is a clean folder).
+        if output.failed || errors.failed { return ShellResult(out: "", err: "its output could not be read", code: -1) }
+        return ShellResult(out: output.text, err: errors.text, code: p.terminationStatus)
     }
 
-    private final class Flag {
-        private let lock = NSLock()
-        private var v = false
-        func set() { lock.lock(); v = true; lock.unlock() }
-        var value: Bool { lock.lock(); defer { lock.unlock() }; return v }
+    /// How long a command gets to end once asked to stop, and its output to be read once it ended.
+    static let grace: TimeInterval = 5
+    /// How often a command whose pipes are quiet is checked, in milliseconds.
+    private static let tick: Int32 = 100
+
+    /// What came out of one of the command's pipes so far. Read with `poll`, because
+    /// `readDataToEndOfFile` cannot be given up on, and raises an exception when a read fails.
+    private struct PipeOutput {
+        let fd: Int32
+        var data = Data()
+        var ended = false
+        /// Ended by a read that failed: the rest is missing.
+        var failed = false
+
+        init(fd: Int32) { self.fd = fd }
+
+        var text: String { String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines) }
+
+        /// Waits up to `wait` ms for either pipe, then reads what is there. False when there was nothing.
+        static func read(_ a: inout PipeOutput, _ b: inout PipeOutput, wait: Int32) -> Bool {
+            // `poll` skips a negative descriptor.
+            var fds = [pollfd(fd: a.ended ? -1 : a.fd, events: Int16(POLLIN), revents: 0),
+                       pollfd(fd: b.ended ? -1 : b.fd, events: Int16(POLLIN), revents: 0)]
+            let n = poll(&fds, 2, wait)
+            // Not known: ask again, until the time is up.
+            if n < 0 { usleep(1000); return true }
+            if fds[0].revents != 0 { a.readOnce() }
+            if fds[1].revents != 0 { b.readOnce() }
+            return n > 0
+        }
+
+        private mutating func readOnce() {
+            var buffer = [UInt8](repeating: 0, count: 65_536)
+            let n = Darwin.read(fd, &buffer, buffer.count)
+            if n > 0 {
+                data.append(contentsOf: buffer[0..<n])
+            } else if n == 0 {
+                ended = true
+            } else if errno != EINTR, errno != EAGAIN {
+                ended = true
+                failed = true
+            }
+        }
     }
 }
 

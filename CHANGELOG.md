@@ -10,6 +10,13 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 - First run: the setup steps now scroll, and Back and Continue stay in view. Before, with several project folders found or added, the Folders step was taller than its window and Continue could not be reached.
 - Scan: the app no longer quits when a git worktree's branch changed more than about 4,000 files.
+- Scanning and cleaning: a command that does not stop when its time is up, or that leaves another program running behind it, no longer makes the app wait forever. This could happen with a git repo on a network drive that stopped answering. A git worktree whose changes could not be read in time is kept.
+- Scanning: checking which folders changed since the last scan stays fast after a very large number of file changes, and can no longer crash when macOS answers late.
+- Running processes: a process with a very long argument, such as a file passed as base64, no longer freezes the list.
+- Installers: a disk image that takes more than 30 seconds to open is detached again, at the latest by a later scan, instead of staying mounted. An image you opened yourself during a scan is never detached.
+- Cleanup history: a long history no longer slows the window down. Nothing is removed from it.
+- Session history: a deleted project with many very large transcripts no longer means reading gigabytes on every scan. When some of them could not be checked, the folder is to review instead of safe.
+- Git worktrees: checking for a squash merge takes about a minute per worktree at most. One that needs longer, in a very large repo, counts as not merged and is kept.
 - Session history: a transcript that cannot be read no longer makes the app quit; its folder is kept.
 
 ## [1.2.3] - 2026-12-28

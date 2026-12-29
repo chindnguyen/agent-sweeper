@@ -166,6 +166,8 @@ struct WorktreeInspector {
     }
 
     var runner: CommandRunning = ProcessRunner()
+    /// Longest the check for a squash merge may take for one worktree, in seconds; then it counts as not merged.
+    var squashTime: TimeInterval = 60
 
     private func git(_ args: [String], _ dir: String) -> ShellResult { Shell.git(args, in: dir, runner: runner) }
 
@@ -305,7 +307,9 @@ struct WorktreeInspector {
         }
         // newest edit among changed / untracked files
         // One walk of the worktree instead of two (`diff --name-only HEAD` + `ls-files --others`).
-        let (statusChanged, allUntracked) = Self.parseStatus(git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], wt).out)
+        let status = git(["status", "--porcelain=v1", "-z", "--untracked-files=normal"], wt)
+        // No answer (it ran out of time) is not "nothing changed": keep it.
+        let (statusChanged, allUntracked) = status.code == 0 ? Self.parseStatus(status.out) : (["."], [])
         let (untrackedFiles, agentFiles) = Self.splitAgentNoise(allUntracked, in: wt)
         // Only when nothing else keeps it.
         let changedFiles = statusChanged.isEmpty && untrackedFiles.isEmpty && !raw.locked ? hiddenFiles(in: wt) : statusChanged
